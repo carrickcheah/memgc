@@ -21,7 +21,7 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 - [x] **M8b-D** — BM25 implementation + Mem0 query-adaptive sigmoid
 - [x] **M8b-E** — Concurrent hybrid recall (vector + BM25 → ID-merge)
 - [x] **M8b-F** — Spread-attenuated entity boost rolled into M7b's diversity component
-- [ ] **M8b-G** — Quality gate + docs (PLAN, README, comparison)
+- [x] **M8b-G** — Quality gate + docs (PLAN, README, comparison)
 
 ## LongMemEval benchmark
 
@@ -53,7 +53,7 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 ## Done definition (cumulative)
 
 All four boxes checked when:
-- [ ] M8b — vector retrieval ships with ~200 tests passing
+- [x] M8b — vector retrieval ships with ~200 tests passing (actual: 268)
 - [ ] LongMemEval R@5 reported honestly in `docs/validation/<date>-longmemeval-held-out.md`
 - [ ] M9 — `uv add agentgc` works on macOS + Linux + Windows
 - [ ] Local UI — `agentgc-ui --storage sqlite://path` boots and all 5 views render correctly
