@@ -34,7 +34,7 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 
 ## M9 — Python wheel via maturin
 
-- [ ] **M9-A** — Tooling + cross-compile setup (pyproject.toml, maturin develop locally)
+- [x] **M9-A** — Tooling + cross-compile setup (pyproject.toml, maturin develop locally)
 - [ ] **M9-B** — GitHub Actions cross-compile matrix (manylinux + macos + windows)
 - [ ] **M9-C** — TestPyPI staging
 - [ ] **M9-D** — Production PyPI publish + smoke test
