@@ -252,6 +252,10 @@ fn row_to_memory(row: &sqlx::sqlite::SqliteRow) -> Result<Memory> {
     let recall_days_json: String = row.try_get("recall_days").map_err(sqlx_err)?;
     let recall_days: Vec<NaiveDate> = serde_json::from_str(&recall_days_json).map_err(sqlx_err)?;
 
+    // SQLite stores INTEGER as signed 64-bit. The Rust field is u32, so
+    // clamp out-of-range values rather than crashing — a third-party
+    // writer could have stuffed a negative or > u32::MAX value into the
+    // column. Clamp to [0, u32::MAX] then narrow.
     let recall_count_i64: i64 = row.try_get("recall_count").map_err(sqlx_err)?;
     let recall_count = recall_count_i64.clamp(0, u32::MAX as i64) as u32;
 
