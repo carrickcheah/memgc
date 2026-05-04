@@ -115,7 +115,7 @@ Each milestone has a hard "go/no-go" gate. We do not start the next milestone un
 
 **Done when:**
 - `cd rust-now && cargo build --release && uniffi-bindgen generate ...` produces a wheel
-- From a fresh venv, `pip install <wheel> && python -c "from agentgc import AgentGC; ..."` works
+- From a fresh `uv venv`, `uv pip install <wheel> && uv run python -c "from agentgc import AgentGC; ..."` works
 - The Python surface matches the SDK example in the master plan: `gc.consolidate(agent_id=..., payload=..., llm_client=..., model=...)`
 
 **Estimated effort:** ~150 lines of UDL + binding glue. uniffi does the heavy lifting.
