@@ -7,12 +7,16 @@
 
 pub mod anthropic;
 pub mod azure_openai;
+pub mod embedder;
 pub mod mock;
 pub mod openai;
 mod openai_shared;
 
 pub use anthropic::AnthropicClient;
 pub use azure_openai::AzureOpenAIClient;
+pub use embedder::{
+    AzureOpenAIEmbedder, EmbedError, Embedder, MockEmbedder, OpenAIEmbedder, VoyageEmbedder,
+};
 pub use mock::MockLlmClient;
 pub use openai::OpenAIClient;
 

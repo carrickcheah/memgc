@@ -16,7 +16,7 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 ## M8b — Vector retrieval + hybrid recall
 
 - [x] **M8b-A** — ADRs Q7 (SQLite vector strategy) + Q8 (pgvector column type) + Q9 (Embedder trait shape)
-- [ ] **M8b-B** — Embedder trait + 3 pre-built impls (OpenAI, Voyage, AzureOpenAI)
+- [x] **M8b-B** — Embedder trait + 3 pre-built impls (OpenAI, Voyage, AzureOpenAI)
 - [ ] **M8b-C** — PostgresStorage adapter + migrations + testcontainers
 - [ ] **M8b-D** — BM25 implementation + Mem0 query-adaptive sigmoid
 - [ ] **M8b-E** — Concurrent hybrid recall (vector + BM25 → ID-merge)
@@ -24,6 +24,8 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 - [ ] **M8b-G** — Quality gate + docs (PLAN, README, comparison)
 
 ## LongMemEval benchmark
+
+**Embedder credentials:** user's Azure deployment is `text-embedding-3-large` (3072 dims) at `https://bbbbbjhgrehhg.cognitiveservices.azure.com`. Loaded from env vars `AZURE_EMBEDDING_API_KEY`, `AZURE_EMBEDDING_ENDPOINT`, `AZURE_EMBEDDING_DEPLOYMENT`, `AZURE_EMBEDDING_API_VERSION` (mirrors the existing `validation_suite.rs` env pattern). Never bake into source. Source: `/Users/carrickcheah/Project/root_ai/z_API/API/AZURE2EMBEDDING.md`.
 
 - [ ] **LME-A** — Harness + dataset (borrow `lme_split_50_450.json` from mempalace)
 - [ ] **LME-B** — Tune on dev 50 (do NOT touch held-out)
