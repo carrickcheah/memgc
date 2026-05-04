@@ -34,28 +34,24 @@ pub async fn retrieve<S: Storage>(
     query_text: &str,
     limit: usize,
 ) -> Result<Vec<Memory>> {
-    let q = Query {
+    let query = Query {
         scope: scope.to_string(),
         limit,
         offset: 0,
         tags: Vec::new(),
-        text: if query_text.is_empty() {
-            None
-        } else {
-            Some(query_text.to_string())
-        },
+        text: (!query_text.is_empty()).then(|| query_text.to_string()),
         vector: None,
     };
 
-    let memories = storage.query(&q).await?;
+    let memories = storage.query(&query).await?;
 
     // Update last_accessed for each retrieved row. Errors here are
     // intentionally swallowed — touching is a best-effort metric, not a
     // hard correctness invariant. If a backend's touch fails, retrieval
     // still returned correct data.
     let now = Utc::now();
-    for m in &memories {
-        let _ = storage.touch(m.id, now).await;
+    for memory in &memories {
+        let _ = storage.touch(memory.id, now).await;
     }
 
     Ok(memories)

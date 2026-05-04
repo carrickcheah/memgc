@@ -27,6 +27,13 @@ pub enum ExtractError {
     /// The LLM returned empty whitespace where text or `SKIP` was expected.
     #[error("LLM returned empty extraction")]
     Empty,
+
+    /// The LLM returned multi-line output, suggesting preamble bleed-through
+    /// (e.g. "Sure! Here's the fact:\n\nUser prefers...") rather than a
+    /// single declarative sentence. Refuse rather than save the polluted
+    /// content. The original text is preserved for diagnostics.
+    #[error("LLM returned malformed extraction: {0}")]
+    Malformed(String),
 }
 
 /// Convenience alias.
@@ -84,12 +91,20 @@ pub async fn extract<S: Storage, L: LlmClient>(
         })
         .await?;
 
-    let text = response.text.trim();
+    let text = response.text.trim().trim_matches('"');
     if text.is_empty() {
         return Err(ExtractError::Empty);
     }
-    if text == SKIP_SENTINEL {
+    // Case-insensitive SKIP check. Real LLMs occasionally return "Skip",
+    // "skip", or quoted variants — the prompt says exactly "SKIP" but
+    // model compliance varies. Be lenient here, strict in our prompts.
+    if text.eq_ignore_ascii_case(SKIP_SENTINEL) {
         return Ok(None);
+    }
+    // Multi-line output means preamble bleed-through (e.g. "Sure! Here's
+    // the fact:\nUser prefers..."). Refuse rather than save polluted text.
+    if text.contains('\n') {
+        return Err(ExtractError::Malformed(text.to_string()));
     }
 
     let memory = Memory::new(scope, text);
@@ -144,6 +159,45 @@ mod tests {
 
         let stored = storage.query(&Query::for_scope("user:bob")).await.unwrap();
         assert!(stored.is_empty(), "SKIP must not write a memory to storage");
+    }
+
+    #[tokio::test]
+    async fn skip_sentinel_is_case_insensitive() {
+        // Real LLMs return "Skip" / "skip" / "SKIP" inconsistently. Treat
+        // them all as the sentinel — better to over-skip than to save
+        // "skip" as a memory.
+        for variant in &["skip", "Skip", "SKIP", "SkIp"] {
+            let storage = InMemoryStorage::new();
+            let llm = MockLlmClient::with_response(*variant);
+            let result = extract(&storage, &llm, "m", "u", "x").await.unwrap();
+            assert!(result.is_none(), "variant {variant:?} should be SKIP");
+        }
+    }
+
+    #[tokio::test]
+    async fn quoted_skip_is_treated_as_sentinel() {
+        // Some models wrap the answer in quotes despite the prompt.
+        let storage = InMemoryStorage::new();
+        let llm = MockLlmClient::with_response("\"SKIP\"");
+        let result = extract(&storage, &llm, "m", "u", "x").await.unwrap();
+        assert!(result.is_none());
+    }
+
+    #[tokio::test]
+    async fn multi_line_output_returns_malformed() {
+        // Preamble bleed-through is a common LLM failure: "Sure! Here's
+        // the fact:\nUser prefers blue." We refuse rather than save
+        // polluted text — better to drop the extraction than to corrupt
+        // storage.
+        let storage = InMemoryStorage::new();
+        let llm = MockLlmClient::with_response("Sure! Here's the fact:\nUser prefers blue.");
+        let err = extract(&storage, &llm, "m", "u", "I like blue")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ExtractError::Malformed(_)));
+
+        let stored = storage.query(&Query::for_scope("u")).await.unwrap();
+        assert!(stored.is_empty(), "malformed must not save anything");
     }
 
     #[tokio::test]
