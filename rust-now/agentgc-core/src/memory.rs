@@ -6,9 +6,20 @@
 //! `schema.rs`), which is generated fresh by `consolidate()` and never
 //! persisted.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+/// FIFO cap for `Memory::query_hashes`. Borrowed verbatim from openclaw
+/// `short-term-promotion.ts:22-23` — 32 distinct query hashes is the
+/// diversity-component window for the future scored sweep (M7b).
+pub const MAX_QUERY_HASHES: usize = 32;
+
+/// FIFO cap for `Memory::recall_days`. Borrowed verbatim from openclaw
+/// `short-term-promotion.ts:22-23` — 16 days is the consolidation /
+/// spaced-repetition window. Rolling 16-day signal is enough resolution
+/// because the score saturates as the array fills.
+pub const MAX_RECALL_DAYS: usize = 16;
 
 /// One atomic memory row. Q4 / Q4b locked the field set; field types here
 /// are deliberately storage-agnostic — the SQLite and Postgres adapters
@@ -25,6 +36,19 @@ pub struct Memory {
     pub ttl_seconds: Option<i64>,
     pub embedding: Option<Vec<f32>>,
     pub metadata: serde_json::Value,
+    /// Recall-signal counter. Incremented every time `retrieve()` returns
+    /// this row. Wired up in M7a phase 2; until then this stays at 0.
+    /// Powers the `frequency` component of the future scored sweep (M7b).
+    pub recall_count: u32,
+    /// FIFO ring (cap [`MAX_QUERY_HASHES`]) of distinct query-text hashes
+    /// that retrieved this row. Powers the `diversity` score component
+    /// (how many *different* contexts asked for this memory).
+    pub query_hashes: Vec<String>,
+    /// FIFO ring (cap [`MAX_RECALL_DAYS`]) of distinct ISO dates this row
+    /// was recalled on. Powers the `consolidation` (spaced-repetition)
+    /// score component. Date-only granularity is intentional: multiple
+    /// recalls in one day collapse to one entry.
+    pub recall_days: Vec<NaiveDate>,
 }
 
 impl Memory {
@@ -47,6 +71,9 @@ impl Memory {
             ttl_seconds: None,
             embedding: None,
             metadata: serde_json::Value::Object(serde_json::Map::new()),
+            recall_count: 0,
+            query_hashes: Vec::new(),
+            recall_days: Vec::new(),
         }
     }
 
@@ -160,6 +187,27 @@ mod tests {
         let m = Memory::new("u", "x").with_importance(f64::NAN);
         assert!(!m.importance.is_nan());
         assert_eq!(m.importance, 0.5, "NaN falls back to default");
+    }
+
+    #[test]
+    fn memory_new_initialises_recall_signals_to_empty() {
+        // Phase 1 contract: new memories start with no recall history.
+        // Defaulting to non-empty here would silently corrupt the future
+        // scored-sweep math (a brand-new memory with `recall_count=1`
+        // looks like it was already touched).
+        let m = Memory::new("u", "x");
+        assert_eq!(m.recall_count, 0);
+        assert!(m.query_hashes.is_empty());
+        assert!(m.recall_days.is_empty());
+    }
+
+    #[test]
+    fn fifo_caps_match_openclaw_constants() {
+        // Locks the borrowed values from openclaw
+        // `short-term-promotion.ts:22-23` — diverging from upstream is a
+        // decision that needs to be made deliberately, not by typo.
+        assert_eq!(MAX_QUERY_HASHES, 32);
+        assert_eq!(MAX_RECALL_DAYS, 16);
     }
 
     #[test]

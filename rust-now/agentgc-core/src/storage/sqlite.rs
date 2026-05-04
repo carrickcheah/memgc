@@ -48,14 +48,17 @@ impl Storage for SqliteStorage {
         let tags_json = serde_json::to_string(&memory.tags).map_err(sqlx_err)?;
         let metadata_json = serde_json::to_string(&memory.metadata).map_err(sqlx_err)?;
         let embedding_blob = memory.embedding.as_ref().map(|v| embedding_to_bytes(v));
+        let query_hashes_json = serde_json::to_string(&memory.query_hashes).map_err(sqlx_err)?;
+        let recall_days_json = serde_json::to_string(&memory.recall_days).map_err(sqlx_err)?;
 
         sqlx::query(
             r#"
             INSERT INTO agentgc_memories (
                 id, scope, content, importance, tags, created_at,
-                last_accessed, ttl_seconds, embedding, metadata
+                last_accessed, ttl_seconds, embedding, metadata,
+                recall_count, query_hashes, recall_days
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 scope         = excluded.scope,
                 content       = excluded.content,
@@ -65,7 +68,10 @@ impl Storage for SqliteStorage {
                 last_accessed = excluded.last_accessed,
                 ttl_seconds   = excluded.ttl_seconds,
                 embedding     = excluded.embedding,
-                metadata      = excluded.metadata
+                metadata      = excluded.metadata,
+                recall_count  = excluded.recall_count,
+                query_hashes  = excluded.query_hashes,
+                recall_days   = excluded.recall_days
             "#,
         )
         .bind(memory.id.to_string())
@@ -78,6 +84,9 @@ impl Storage for SqliteStorage {
         .bind(memory.ttl_seconds)
         .bind(embedding_blob)
         .bind(&metadata_json)
+        .bind(memory.recall_count)
+        .bind(&query_hashes_json)
+        .bind(&recall_days_json)
         .execute(&self.pool)
         .await
         .map_err(sqlx_err)?;
@@ -93,7 +102,8 @@ impl Storage for SqliteStorage {
         let rows = sqlx::query(
             r#"
             SELECT id, scope, content, importance, tags, created_at,
-                   last_accessed, ttl_seconds, embedding, metadata
+                   last_accessed, ttl_seconds, embedding, metadata,
+                   recall_count, query_hashes, recall_days
             FROM agentgc_memories
             WHERE scope = ?
             "#,
@@ -236,6 +246,16 @@ fn row_to_memory(row: &sqlx::sqlite::SqliteRow) -> Result<Memory> {
     let embedding_blob: Option<Vec<u8>> = row.try_get("embedding").map_err(sqlx_err)?;
     let embedding = embedding_blob.map(|b| bytes_to_embedding(&b));
 
+    let query_hashes_json: String = row.try_get("query_hashes").map_err(sqlx_err)?;
+    let query_hashes: Vec<String> = serde_json::from_str(&query_hashes_json).map_err(sqlx_err)?;
+
+    let recall_days_json: String = row.try_get("recall_days").map_err(sqlx_err)?;
+    let recall_days: Vec<chrono::NaiveDate> =
+        serde_json::from_str(&recall_days_json).map_err(sqlx_err)?;
+
+    let recall_count_i64: i64 = row.try_get("recall_count").map_err(sqlx_err)?;
+    let recall_count = u32::try_from(recall_count_i64.max(0)).unwrap_or(u32::MAX);
+
     Ok(Memory {
         id,
         scope: row.try_get("scope").map_err(sqlx_err)?,
@@ -247,6 +267,9 @@ fn row_to_memory(row: &sqlx::sqlite::SqliteRow) -> Result<Memory> {
         ttl_seconds: row.try_get("ttl_seconds").map_err(sqlx_err)?,
         embedding,
         metadata,
+        recall_count,
+        query_hashes,
+        recall_days,
     })
 }
 
@@ -348,6 +371,49 @@ mod tests {
     #[tokio::test]
     async fn sweep_decay_then_collect_in_one_call() {
         contract::sweep_decay_then_collect_in_one_call(fresh().await).await;
+    }
+
+    /// SQLite-only: round-trip every recall-signal field with non-default
+    /// values to catch the "miss one half of the upsert" risk called out
+    /// in the M7a plan — the INSERT and ON CONFLICT clauses each list
+    /// every column, and a typo in either half goes silently undetected
+    /// without a non-default value to compare against.
+    #[tokio::test]
+    async fn sqlite_specific_recall_signals_round_trip() {
+        use chrono::NaiveDate;
+
+        let storage = fresh().await;
+        let mut m = Memory::new("u", "with recall signals");
+        m.recall_count = 7;
+        m.query_hashes = vec!["abc123".into(), "deadbeef".into()];
+        m.recall_days = vec![
+            NaiveDate::from_ymd_opt(2026, 5, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 5, 4).unwrap(),
+        ];
+        let id = m.id;
+
+        // First save tests the INSERT path.
+        storage.save(m.clone()).await.unwrap();
+
+        // Second save with mutated values tests the ON CONFLICT DO UPDATE
+        // path — without this, a missing column in the upsert mirror would
+        // silently keep the original values.
+        m.recall_count = 9;
+        m.query_hashes.push("99999999".into());
+        storage.save(m.clone()).await.unwrap();
+
+        let results = storage.query(&Query::for_scope("u")).await.unwrap();
+        assert_eq!(results.len(), 1, "upsert must not duplicate");
+        let fetched = &results[0];
+        assert_eq!(fetched.id, id);
+        assert_eq!(fetched.recall_count, 9);
+        assert_eq!(fetched.query_hashes.len(), 3);
+        assert_eq!(fetched.query_hashes[2], "99999999");
+        assert_eq!(fetched.recall_days.len(), 2);
+        assert_eq!(
+            fetched.recall_days[0],
+            NaiveDate::from_ymd_opt(2026, 5, 1).unwrap()
+        );
     }
 
     /// SQLite-only smoke test: round-trip the embedding `Vec<f32>` through
