@@ -2,6 +2,8 @@
 
 **AgentGC gives your AI agent a memory — without taking your data or breaking your budget.**
 
+> **AgentGC:** *"We only fix one problem — mathematically pruning agent context so they don't hallucinate or bankrupt you."*
+
 AgentGC is a stateless memory layer for AI agents. You bring your own database (Postgres, S3, SQLite, anything). AgentGC provides the intelligence: what to remember, how to retrieve it, and when to forget.
 
 - 🔓 **Stateless by design** — we never store your data. You keep full control.
@@ -24,6 +26,49 @@ Most "memory" solutions are just vector search wrappers. They miss:
 - Full data ownership
 
 AgentGC solves all of that.
+
+---
+
+## The Cache Trap (Why Caching Isn't Enough)
+
+> *"Cost savings is a side-effect. Building an agent that never crashes is the actual product."*
+
+**How caching works (the good part).**
+If the agent adds a new log to the very end of the book (page 101), the LLM uses its cache. It says: *"I already read the first 100 pages, I only need to read page 101."* That's cheap and lightning fast.
+
+**The cache trap (why it fails for agents).**
+Agents don't just append. They constantly update their internal state and modify variables. The moment your agent goes back and changes a single word on page 5, **the cache breaks**.
+
+Because LLMs read sequentially, the model says: *"Page 5 changed? I have to throw away my memory and re-read pages 5 through 100 all over again."* This is **cache invalidation** — and because agents are constantly mutating their working memory, they constantly break the cache and **pay full price**.
+
+![LLM Context Strategy: invalidated cache forces re-computation across all later chunks](docs/images/cache-trap.png)
+
+### A closer look — watch the cache invalidation cascade
+
+Drop the math for a second and look at this visually. The AI builds its understanding **word by word, from left to right**. Two snapshots from the same simulation tell the whole story:
+
+**Snapshot 1 — agent at rest, everything cached.**
+
+![LLM Prefix Caching: all 11 log chunks fully cached, total API cost 38 tokens](docs/images/cache-healthy.png)
+
+System prompt, status, and every log line are locked **CACHED** (green padlocks). Total cost to keep going: **~38 tokens**. The cache is doing exactly what it's supposed to do — the agent's memory is free to re-read.
+
+**Snapshot 2 — agent updates its status, cascade fires.**
+
+![LLM Prefix Caching: a single status change near the top forces 13 downstream logs to re-read at a cost of 116 tokens](docs/images/cache-cascade.png)
+
+The agent changed one word near the top. The system prompt is still cached, but every single line below the mutation is now **RE-READING** (red) — **116 tokens** are being recomputed for a one-word change. Cost has jumped roughly **3×**, and this happens *every time the agent updates its status*.
+
+> **The AI is blind to anything except what is exactly in front of it.**
+>
+> Change one word near the start of the prompt, and the model assumes the whole story might mean something different — so it throws away its memory and re-reads the entire document from that point forward.
+
+Because AI agents constantly update their **status fields** (which usually sit near the top of their context), they constantly force the model to throw away its cache and re-read everything. This is not an edge case — it is the *default operating mode* of an autonomous agent.
+
+**How AgentGC fixes it.**
+AgentGC doesn't try to make the cache smarter — it makes the *content* denser. Instead of a 1,000-line log that the model has to re-read every time the cache breaks, AgentGC squashes it down to **3 distilled lines**.
+
+Even when the cache inevitably breaks, re-reading 3 lines is instant and costs almost nothing. Caching optimizes *storage* of the past; AgentGC optimizes the *signal-to-noise ratio* in the present.
 
 ---
 
@@ -261,19 +306,6 @@ gc.consolidate(scope="user:alice")
 ```bash
 agentgc ui --port 7676
 # Opens http://localhost:7676 — visualize memory graph, inspect scopes
-```
-
-### Using with LangChain
-
-```python
-from langchain.memory import AgentGCMemory
-from agentgc import AgentGC
-
-memory = AgentGCMemory(
-    adapter=AgentGC(storage="postgresql://..."),
-    scope="chat_session_123",
-)
-# Works as a drop-in replacement for ConversationBufferMemory
 ```
 
 ---
