@@ -51,6 +51,7 @@ use agentgc_core::llm::{AzureOpenAIEmbedder, Embedder, MockEmbedder};
 use agentgc_core::memory::Memory;
 use agentgc_core::retrieve::{RetrieveConfig, retrieve_hybrid};
 use agentgc_core::storage::{InMemoryStorage, Storage};
+use agentgc_core::tokenize::truncate_to_token_budget;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::env;
@@ -179,7 +180,21 @@ async fn main() -> Result<(), Box<dyn Error>> {
         LocalEmbedder::Azure(azure_embedder_from_env()?)
     };
 
-    let cfg = RetrieveConfig::default();
+    let mut cfg = RetrieveConfig::default();
+    if let Some(v) = cli.vector_weight {
+        cfg.vector_weight = v;
+    }
+    if let Some(b) = cli.bm25_weight {
+        cfg.bm25_weight = b;
+    }
+    if let Some(c) = cli.candidate_multiplier {
+        cfg.candidate_multiplier = c;
+    }
+    eprintln!(
+        "  RetrieveConfig: vector_weight={:.2} bm25_weight={:.2} candidate_multiplier={}",
+        cfg.vector_weight, cfg.bm25_weight, cfg.candidate_multiplier
+    );
+
     let ks: Vec<usize> = vec![1, 3, 5, 10, 30, 50];
     let max_k = *ks.iter().max().unwrap();
 
@@ -220,17 +235,33 @@ async fn main() -> Result<(), Box<dyn Error>> {
             continue;
         }
 
-        // Embed the corpus + the query in one batch each. Cheaper than
-        // embedding session-by-session; the AzureOpenAI embedder
-        // accepts batches up to its provider limit (256+).
-        let texts: Vec<String> = session_docs.iter().map(|(_, t)| t.clone()).collect();
+        // Embed the corpus in chunks of `EMBED_BATCH` to respect the
+        // AzureOpenAIEmbedder's 16-input batch cap (we hit it for
+        // questions with >16 haystack sessions, which is the common
+        // case in LongMemEval-S). Each input is also truncated to
+        // `EMBED_TOKEN_BUDGET` because text-embedding-3-large rejects
+        // > 8192-token inputs with HTTP 400 — about 5% of LongMemEval-S
+        // sessions blow that limit.
+        const EMBED_TOKEN_BUDGET: usize = 7500;
+        let texts: Vec<String> = session_docs
+            .iter()
+            .map(|(_, t)| {
+                truncate_to_token_budget(t, EMBED_TOKEN_BUDGET, 0.5, 0.45).into_owned()
+            })
+            .collect();
         let mut embeddings: Vec<Vec<f32>> = if cli.lexical_only {
             // For the lexical-only path, populate with zero vectors so
             // search_by_embedding returns empty (norm=0 short-circuit
             // in InMemoryStorage::search_by_embedding).
             vec![vec![0.0; embedder.dimensions()]; texts.len()]
         } else {
-            embedder.embed(texts).await?
+            const EMBED_BATCH: usize = 16;
+            let mut out: Vec<Vec<f32>> = Vec::with_capacity(texts.len());
+            for chunk in texts.chunks(EMBED_BATCH) {
+                let batch: Vec<String> = chunk.to_vec();
+                out.extend(embedder.embed(batch).await?);
+            }
+            out
         };
 
         for ((sid, content), embedding) in session_docs.iter().zip(embeddings.drain(..)) {
@@ -366,6 +397,10 @@ struct Cli {
     subset: SubsetChoice,
     limit: Option<usize>,
     lexical_only: bool,
+    /// LME-B tuning knobs. Overrides `RetrieveConfig::default()`.
+    vector_weight: Option<f64>,
+    bm25_weight: Option<f64>,
+    candidate_multiplier: Option<usize>,
 }
 
 impl Cli {
@@ -375,6 +410,9 @@ impl Cli {
         let mut subset = SubsetChoice::Dev;
         let mut limit: Option<usize> = None;
         let mut lexical_only = false;
+        let mut vector_weight: Option<f64> = None;
+        let mut bm25_weight: Option<f64> = None;
+        let mut candidate_multiplier: Option<usize> = None;
 
         let mut iter = args.into_iter();
         while let Some(a) = iter.next() {
@@ -399,6 +437,21 @@ impl Cli {
                 "--lexical-only" => {
                     lexical_only = true;
                 }
+                "--vector-weight" => {
+                    vector_weight =
+                        Some(iter.next().ok_or("--vector-weight requires a number")?.parse()?);
+                }
+                "--bm25-weight" => {
+                    bm25_weight =
+                        Some(iter.next().ok_or("--bm25-weight requires a number")?.parse()?);
+                }
+                "--candidate-multiplier" => {
+                    candidate_multiplier = Some(
+                        iter.next()
+                            .ok_or("--candidate-multiplier requires a number")?
+                            .parse()?,
+                    );
+                }
                 "-h" | "--help" => {
                     println!("{}", USAGE);
                     std::process::exit(0);
@@ -413,6 +466,9 @@ impl Cli {
             subset,
             limit,
             lexical_only,
+            vector_weight,
+            bm25_weight,
+            candidate_multiplier,
         })
     }
 }
@@ -427,6 +483,9 @@ Options:
   --subset <CHOICE>    dev | held-out | all [default: dev]
   --limit <N>          Cap to first N entries (after subset filter)
   --lexical-only       Skip embedder, run BM25-only (LME-A scaffold path)
+  --vector-weight <F>      Override RetrieveConfig.vector_weight [default: 0.6]
+  --bm25-weight <F>        Override RetrieveConfig.bm25_weight [default: 0.4]
+  --candidate-multiplier <N>  Override RetrieveConfig.candidate_multiplier [default: 3]
   -h, --help           Show this help and exit
 ";
 
