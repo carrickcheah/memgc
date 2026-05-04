@@ -16,7 +16,7 @@
 //! replaces the existing row. Adapters needing different semantics (raise
 //! on conflict, merge) must override and document.
 
-use crate::memory::{Memory, Query};
+use crate::memory::{Memory, Query, ScoreWeights};
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
@@ -41,56 +41,63 @@ pub enum StorageError {
 /// Convenience alias for `Result<T, StorageError>`.
 pub type Result<T> = std::result::Result<T, StorageError>;
 
-/// Knobs for [`Storage::sweep`] — the periodic GC pass that turns the
-/// memory layer's "decay" promise into a real, measurable thing.
+/// Knobs for [`Storage::sweep`] — the periodic GC pass that decides
+/// which memories survive based on a 6-component weighted score.
 ///
-/// Three independent phases run in order on every sweep:
+/// **M7b — sweep is score-based, not phase-based.** Each row's
+/// [`Memory::score`] is computed under the supplied `weights` and
+/// `half_life`, then deleted if it falls at or below
+/// `survival_threshold`. TTL-expired rows are deleted unconditionally
+/// when `enforce_ttl` is true. The fetch + score + delete cycle runs
+/// inside a single transaction (Q6 ADR locks Option B).
 ///
-/// 1. **Decay**: rows whose last touch (`last_accessed`, falling back to
-///    `created_at` when never accessed) is older than `decay_after` have
-///    `decay_amount` subtracted from their importance, clamped at zero.
-/// 2. **TTL**: rows whose `ttl_seconds` has elapsed since `created_at`
-///    are deleted (only when `enforce_ttl` is `true`).
-/// 3. **GC**: rows whose `importance` is `<= gc_threshold` are deleted.
-///
-/// Phase 3 runs after phase 1 in the same call, so a row decayed to zero
-/// in this sweep is collected in this sweep — no second pass needed.
+/// [`Memory::score`]: crate::memory::Memory::score
 #[derive(Debug, Clone)]
 pub struct SweepConfig {
-    /// Importance subtracted from each stale row (clamped at 0.0). Set to
-    /// `0.0` to skip the decay phase entirely.
-    pub decay_amount: f64,
-    /// A row counts as "stale" when `coalesce(last_accessed, created_at)`
-    /// is older than `now - decay_after`. Defaults to 7 days.
-    pub decay_after: Duration,
-    /// When `true`, delete rows whose TTL has elapsed.
+    /// Per-component weights for [`Memory::score`]. Defaults sum to
+    /// 1.0, so `survival_threshold` is directly interpretable as a
+    /// fraction of theoretical max score.
+    ///
+    /// [`Memory::score`]: crate::memory::Memory::score
+    pub weights: ScoreWeights,
+    /// Half-life for the recency component. Defaults to 14 days,
+    /// matching openclaw's `DEFAULT_RECENCY_HALF_LIFE_DAYS`.
+    pub half_life: Duration,
+    /// Rows scoring at or below this threshold are deleted. Defaults
+    /// to 0.05 — a freshly-extracted memory with no recalls scores
+    /// ~0.30 (relevance 0.5 × 0.30 + recency 1.0 × 0.15), well above
+    /// the threshold.
+    pub survival_threshold: f64,
+    /// When `true`, rows whose TTL has elapsed are deleted regardless
+    /// of score. TTL is a hard contract (caller said "this dies in
+    /// N seconds"); score-based collection is policy.
     pub enforce_ttl: bool,
-    /// Rows with `importance <= gc_threshold` are deleted in phase 3.
-    /// Defaults to `0.0` (collect only fully-decayed rows).
-    pub gc_threshold: f64,
 }
 
 impl Default for SweepConfig {
     fn default() -> Self {
         Self {
-            decay_amount: 0.1,
-            decay_after: Duration::days(7),
+            weights: ScoreWeights::default(),
+            half_life: Duration::days(14),
+            survival_threshold: 0.05,
             enforce_ttl: true,
-            gc_threshold: 0.0,
         }
     }
 }
 
-/// Counts returned from a [`Storage::sweep`] call. Each phase is reported
-/// independently so observability dashboards can tell *why* the row count
-/// dropped (decay pressure vs. TTL cleanup vs. importance collection).
+/// Counts returned from a [`Storage::sweep`] call.
+///
+/// `scanned − expired − collected = survivors`, useful for telemetry
+/// (sweep efficiency, survival ratio) without a second query.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SweepStats {
-    /// Rows whose importance was lowered by the decay phase.
-    pub decayed: u64,
+    /// Total rows visited by the sweep (i.e. all rows in the storage
+    /// at the time `sweep()` ran).
+    pub scanned: u64,
     /// Rows deleted because their TTL had elapsed.
     pub expired: u64,
-    /// Rows deleted because their importance fell at or below `gc_threshold`.
+    /// Rows deleted because their score fell at or below
+    /// `survival_threshold`.
     pub collected: u64,
 }
 
@@ -149,13 +156,28 @@ pub trait Storage: Send + Sync {
         }
     }
 
-    /// Apply one GC pass: decay stale rows, expire TTLs, delete rows whose
-    /// importance fell to or below `config.gc_threshold`. See [`SweepConfig`]
-    /// for the phase-by-phase contract.
+    /// Apply one GC pass: TTL-expire rows whose deadline has elapsed,
+    /// then delete rows whose [`Memory::score`] falls at or below
+    /// `config.survival_threshold`. See [`SweepConfig`] for the
+    /// score-based contract.
     ///
-    /// This is the operation that backs the README's "memory decay" claim —
-    /// without it, importance is just a number that nobody ever lowers.
+    /// This is the operation that backs the README's "memory decay"
+    /// claim — without it, the recall-signal fields are just numbers
+    /// that nobody acts on.
+    ///
+    /// [`Memory::score`]: crate::memory::Memory::score
     fn sweep(&self, config: &SweepConfig) -> impl Future<Output = Result<SweepStats>> + Send;
+}
+
+/// True when `m` has a TTL that has elapsed at `now`. Shared by both
+/// adapters so the boundary semantics (`now >= deadline`) live in one
+/// place. Mirrors the existing `expired` test contract: a row created
+/// at `t` with `ttl_seconds = s` is expired at exactly `t + s · 1000` ms.
+pub(crate) fn is_ttl_expired(m: &Memory, now: DateTime<Utc>) -> bool {
+    m.ttl_seconds.is_some_and(|s| {
+        let deadline = m.created_at + Duration::seconds(s);
+        now >= deadline
+    })
 }
 
 /// Apply the post-fetch filter, sort, and pagination contract that every

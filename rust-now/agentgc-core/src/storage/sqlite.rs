@@ -5,7 +5,7 @@
 
 use crate::memory::{Memory, Query};
 use crate::storage::{
-    Result, Storage, StorageError, SweepConfig, SweepStats, filter_sort_paginate,
+    Result, Storage, StorageError, SweepConfig, SweepStats, filter_sort_paginate, is_ttl_expired,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::Row;
@@ -142,69 +142,73 @@ impl Storage for SqliteStorage {
     }
 
     async fn sweep(&self, config: &SweepConfig) -> Result<SweepStats> {
-        let now_ms = Utc::now().timestamp_millis();
-        let decay_cutoff_ms = now_ms - config.decay_after.num_milliseconds();
-
-        // All three phases share one transaction so a concurrent `save()`
-        // between phases can't insert a low-importance row that phase 3
-        // then collects as collateral. The in-memory adapter holds the
-        // mutex across all three phases, so this closes the consistency
-        // gap between adapters under concurrent writers.
+        // Q6 ADR Option B: fetch all rows in a transaction snapshot,
+        // score them in Rust, batch-DELETE the collected ids inside the
+        // same transaction. SQLite's missing EXP() makes the in-SQL
+        // approach non-portable; this code path is identical to the
+        // in-memory adapter's logic.
+        //
+        // sqlx's `pool.begin()` issues `BEGIN DEFERRED` on SQLite, not
+        // `BEGIN IMMEDIATE`. That's fine for our purposes: the SELECT
+        // acquires a SHARED lock and the chunked DELETE upgrades to
+        // RESERVED. A concurrent writer hitting `SQLITE_BUSY` is
+        // surfaced as an error from this call, which is the right
+        // failure mode — better than silently dropping rows that
+        // arrived mid-sweep.
+        let now = Utc::now();
         let mut tx = self.pool.begin().await.map_err(sqlx_err)?;
 
-        // Phase 1 — decay. `COALESCE(last_accessed, created_at)` mirrors
-        // the in-memory adapter's "fall back to created_at when never
-        // touched" rule. `MAX(0.0, ...)` clamps the floor.
-        let decayed = if config.decay_amount > 0.0 {
-            sqlx::query(
-                r#"
-                UPDATE agentgc_memories
-                SET importance = MAX(0.0, importance - ?)
-                WHERE COALESCE(last_accessed, created_at) < ?
-                "#,
-            )
-            .bind(config.decay_amount)
-            .bind(decay_cutoff_ms)
-            .execute(&mut *tx)
-            .await
-            .map_err(sqlx_err)?
-            .rows_affected()
-        } else {
-            0
-        };
+        let rows = sqlx::query(
+            r#"
+            SELECT id, scope, content, importance, tags, created_at,
+                   last_accessed, ttl_seconds, embedding, metadata,
+                   recall_count, query_hashes, recall_days
+            FROM agentgc_memories
+            "#,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(sqlx_err)?;
 
-        // Phase 2 — TTL expiry. ttl_seconds is stored as seconds; multiply
-        // to compare against millisecond `now`.
-        let expired = if config.enforce_ttl {
-            sqlx::query(
-                r#"
-                DELETE FROM agentgc_memories
-                WHERE ttl_seconds IS NOT NULL
-                  AND created_at + (ttl_seconds * 1000) <= ?
-                "#,
-            )
-            .bind(now_ms)
-            .execute(&mut *tx)
-            .await
-            .map_err(sqlx_err)?
-            .rows_affected()
-        } else {
-            0
-        };
+        let memories: Vec<Memory> = rows.iter().map(row_to_memory).collect::<Result<Vec<_>>>()?;
+        let scanned = memories.len() as u64;
 
-        // Phase 3 — collect zero / sub-threshold rows. Runs after decay
-        // so a row pushed to zero in this same call gets collected here.
-        let collected = sqlx::query("DELETE FROM agentgc_memories WHERE importance <= ?")
-            .bind(config.gc_threshold)
-            .execute(&mut *tx)
-            .await
-            .map_err(sqlx_err)?
-            .rows_affected();
+        let mut expired: u64 = 0;
+        let mut collected: u64 = 0;
+        let to_delete: Vec<String> = memories
+            .iter()
+            .filter_map(|m| {
+                if config.enforce_ttl && is_ttl_expired(m, now) {
+                    expired += 1;
+                    return Some(m.id.to_string());
+                }
+                let score = m.score(now, &config.weights, config.half_life);
+                if score <= config.survival_threshold {
+                    collected += 1;
+                    return Some(m.id.to_string());
+                }
+                None
+            })
+            .collect();
+
+        if !to_delete.is_empty() {
+            // SQLite's parameter limit is ~999 by default; chunk to stay
+            // well under it. 500 is a comfortable batch size.
+            for chunk in to_delete.chunks(500) {
+                let placeholders = vec!["?"; chunk.len()].join(",");
+                let sql = format!("DELETE FROM agentgc_memories WHERE id IN ({placeholders})");
+                let mut q = sqlx::query(&sql);
+                for id in chunk {
+                    q = q.bind(id);
+                }
+                q.execute(&mut *tx).await.map_err(sqlx_err)?;
+            }
+        }
 
         tx.commit().await.map_err(sqlx_err)?;
 
         Ok(SweepStats {
-            decayed,
+            scanned,
             expired,
             collected,
         })
@@ -348,16 +352,16 @@ mod tests {
         contract::sweep_empty_storage_is_noop(fresh().await).await;
     }
     #[tokio::test]
-    async fn sweep_decays_stale_rows() {
-        contract::sweep_decays_stale_rows(fresh().await).await;
+    async fn sweep_collects_low_scoring_stale_rows() {
+        contract::sweep_collects_low_scoring_stale_rows(fresh().await).await;
     }
     #[tokio::test]
-    async fn sweep_skips_recently_touched() {
-        contract::sweep_skips_recently_touched(fresh().await).await;
+    async fn sweep_keeps_recently_touched_rows() {
+        contract::sweep_keeps_recently_touched_rows(fresh().await).await;
     }
     #[tokio::test]
-    async fn sweep_decay_clamps_at_zero() {
-        contract::sweep_decay_clamps_at_zero(fresh().await).await;
+    async fn sweep_recency_uses_half_life_decay() {
+        contract::sweep_recency_uses_half_life_decay(fresh().await).await;
     }
     #[tokio::test]
     async fn sweep_expires_ttl_rows() {
@@ -368,12 +372,16 @@ mod tests {
         contract::sweep_ttl_disabled_keeps_expired(fresh().await).await;
     }
     #[tokio::test]
-    async fn sweep_collects_zero_importance() {
-        contract::sweep_collects_zero_importance(fresh().await).await;
+    async fn sweep_score_dominates_over_legacy_importance() {
+        contract::sweep_score_dominates_over_legacy_importance(fresh().await).await;
     }
     #[tokio::test]
-    async fn sweep_decay_then_collect_in_one_call() {
-        contract::sweep_decay_then_collect_in_one_call(fresh().await).await;
+    async fn sweep_stats_report_scanned_count() {
+        contract::sweep_stats_report_scanned_count(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_zero_weights_collects_everything() {
+        contract::sweep_zero_weights_collects_everything(fresh().await).await;
     }
 
     /// SQLite-only: round-trip every recall-signal field with non-default

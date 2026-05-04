@@ -263,19 +263,23 @@ learned_rules:
     }
 
     #[tokio::test]
-    async fn sweep_via_handle_collects_zero_importance() {
+    async fn sweep_via_handle_collects_low_scoring_row() {
         // End-to-end: AgentGC::sweep delegates to Storage::sweep and
-        // surfaces the stats unchanged. Use a zero-importance row so the
-        // GC phase fires regardless of decay timing.
+        // surfaces the stats unchanged. M7b uses score-based collection,
+        // so we construct a deliberately low-score row (ancient, no
+        // recall, no importance) to trip the default threshold.
         use crate::memory::Memory;
         use crate::storage::SweepConfig;
+        use chrono::{Duration, Utc};
         let storage = InMemoryStorage::new();
         let mut dead = Memory::new("u", "dead");
         dead.importance = 0.0;
+        dead.created_at = Utc::now() - Duration::days(120); // recency ≈ 0.003
         storage.save(dead).await.unwrap();
 
         let gc = AgentGC::new(storage, MockLlmClient::new(vec![]), "test-model");
         let stats = gc.sweep(&SweepConfig::default()).await.unwrap();
+        assert_eq!(stats.scanned, 1);
         assert_eq!(stats.collected, 1);
 
         let remaining = gc.retrieve("u", "", 10).await.unwrap();

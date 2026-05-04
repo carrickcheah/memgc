@@ -6,7 +6,7 @@
 //! `schema.rs`), which is generated fresh by `consolidate()` and never
 //! persisted.
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -20,6 +20,59 @@ pub const MAX_QUERY_HASHES: usize = 32;
 /// spaced-repetition window. Rolling 16-day signal is enough resolution
 /// because the score saturates as the array fills.
 pub const MAX_RECALL_DAYS: usize = 16;
+
+/// Diversity component normalizer. A row with this many distinct query
+/// hashes saturates the diversity component; more hashes don't raise
+/// the score further. Borrowed from openclaw `short-term-promotion.ts`
+/// (`contextDiversity / 5` in their formula). Smaller than
+/// [`MAX_QUERY_HASHES`] because the storage cap is "how many do we
+/// remember" and this is "how many do we need to count as diverse."
+pub const DIVERSITY_SATURATION: f64 = 5.0;
+
+/// Conceptual component normalizer. Number of tags that saturates the
+/// conceptual component. From openclaw `conceptTags.length / 6`.
+pub const CONCEPTUAL_SATURATION: f64 = 6.0;
+
+/// Frequency component normalizer. The log1p mapping
+/// `ln(1 + recall_count) / ln(1 + 10)` saturates near recall_count = 10.
+const FREQUENCY_SATURATION: f64 = 10.0;
+
+/// Per-component weights for [`Memory::score`]. Defaults match openclaw
+/// `short-term-promotion.ts:43-50` — these were the production values
+/// when the M7b plan was authored. Sum of defaults = 1.0, so a "perfect"
+/// row (all components saturate) scores exactly 1.0; this makes the
+/// `survival_threshold` directly interpretable as a fraction of theoretical max.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScoreWeights {
+    /// How many times this row was retrieved. Saturates at 10 recalls.
+    pub frequency: f64,
+    /// How "important" the row was at extract time. Caller-set via
+    /// `Memory::with_importance` or directly. Already in [0, 1].
+    pub relevance: f64,
+    /// How many *distinct* contexts have asked for this row.
+    /// Saturates at 5 distinct query hashes.
+    pub diversity: f64,
+    /// How recently the row was touched. Half-life decay.
+    pub recency: f64,
+    /// Spaced-repetition proxy: more distinct days = stronger memory.
+    /// Saturates at [`MAX_RECALL_DAYS`].
+    pub consolidation: f64,
+    /// Tag coverage. Saturates at 6 tags.
+    pub conceptual: f64,
+}
+
+impl Default for ScoreWeights {
+    fn default() -> Self {
+        Self {
+            frequency: 0.24,
+            relevance: 0.30,
+            diversity: 0.15,
+            recency: 0.15,
+            consolidation: 0.10,
+            conceptual: 0.06,
+        }
+    }
+}
 
 /// One atomic memory row. Q4 / Q4b locked the field set; field types here
 /// are deliberately storage-agnostic — the SQLite and Postgres adapters
@@ -88,6 +141,60 @@ impl Memory {
     pub fn with_importance(mut self, v: f64) -> Self {
         self.importance = if v.is_nan() { 0.5 } else { v.clamp(0.0, 1.0) };
         self
+    }
+
+    /// Compute the 6-component sweep score for this memory. Each
+    /// component is normalized to `[0, 1]`, multiplied by its weight,
+    /// and summed. With default weights summing to 1.0, the maximum
+    /// theoretical score is 1.0 (a row in which every component
+    /// saturates), so a `survival_threshold` is directly interpretable
+    /// as a fraction of theoretical max.
+    ///
+    /// Borrowed math:
+    /// - frequency: `ln(1 + recall_count) / ln(1 + 10)` (openclaw)
+    /// - recency: `exp(-ln(2) · age_days / half_life_days)` — exponential
+    ///   half-life decay, the same shape every spaced-repetition system
+    ///   has used since Ebbinghaus.
+    /// - consolidation: `distinct_recall_days / MAX_RECALL_DAYS`,
+    ///   capped at 1.0.
+    /// - diversity: `distinct_query_hashes / DIVERSITY_SATURATION`, capped.
+    /// - conceptual: `tags.len() / CONCEPTUAL_SATURATION`, capped.
+    /// - relevance: `importance` (already in [0, 1]).
+    ///
+    /// `now` is supplied by the caller so tests can pin a clock; in
+    /// production the storage adapter passes `Utc::now()`.
+    pub fn score(&self, now: DateTime<Utc>, weights: &ScoreWeights, half_life: Duration) -> f64 {
+        // log1p saturates near recall_count = 10. Beyond that the
+        // numerator keeps growing, so clamp to keep the component
+        // properly normalized in [0, 1].
+        let frequency = ((1.0 + f64::from(self.recall_count)).ln()
+            / (1.0 + FREQUENCY_SATURATION).ln())
+        .min(1.0);
+
+        let relevance = self.importance.clamp(0.0, 1.0);
+
+        let diversity = (self.query_hashes.len() as f64 / DIVERSITY_SATURATION).min(1.0);
+
+        // Exponential half-life decay: `exp(-ln(2) · age / half_life)`.
+        // `last_accessed` falls back to `created_at` so a never-touched
+        // row decays from its birth, not from epoch. The `.max(0)` clamp
+        // pins recency to 1.0 for tests that construct future timestamps;
+        // without it, a negative age yields `inf`.
+        let last_touch = self.last_accessed.unwrap_or(self.created_at);
+        let age_seconds = (now - last_touch).num_seconds().max(0) as f64;
+        let half_life_seconds = half_life.num_seconds().max(1) as f64;
+        let recency = (-std::f64::consts::LN_2 * age_seconds / half_life_seconds).exp();
+
+        let consolidation = (self.recall_days.len() as f64 / MAX_RECALL_DAYS as f64).min(1.0);
+
+        let conceptual = (self.tags.len() as f64 / CONCEPTUAL_SATURATION).min(1.0);
+
+        weights.frequency * frequency
+            + weights.relevance * relevance
+            + weights.diversity * diversity
+            + weights.recency * recency
+            + weights.consolidation * consolidation
+            + weights.conceptual * conceptual
     }
 }
 
@@ -208,6 +315,197 @@ mod tests {
         // decision that needs to be made deliberately, not by typo.
         assert_eq!(MAX_QUERY_HASHES, 32);
         assert_eq!(MAX_RECALL_DAYS, 16);
+    }
+
+    #[test]
+    fn default_weights_sum_to_one() {
+        // The "perfect row scores 1.0" property only holds when weights
+        // sum to 1.0. Lock the property here so any future weight tweak
+        // also retunes survival_threshold.
+        let w = ScoreWeights::default();
+        let total =
+            w.frequency + w.relevance + w.diversity + w.recency + w.consolidation + w.conceptual;
+        assert!((total - 1.0).abs() < 1e-9, "weights sum {total}, want 1.0");
+    }
+
+    #[test]
+    fn score_grows_with_recall_count() {
+        // Frequency component: log1p(recall_count). More recalls →
+        // higher frequency contribution → higher score.
+        let now = Utc::now();
+        let weights = ScoreWeights::default();
+        let half_life = Duration::days(14);
+
+        let mut quiet = Memory::new("u", "x");
+        quiet.recall_count = 0;
+        let mut noisy = Memory::new("u", "x");
+        noisy.recall_count = 10;
+        // Tie all other inputs so the only delta is recall_count.
+        noisy.created_at = quiet.created_at;
+        noisy.importance = quiet.importance;
+
+        let s_quiet = quiet.score(now, &weights, half_life);
+        let s_noisy = noisy.score(now, &weights, half_life);
+        assert!(s_noisy > s_quiet, "noisy={s_noisy} quiet={s_quiet}");
+    }
+
+    #[test]
+    fn score_recency_uses_half_life_decay() {
+        // A row touched 14 days ago (one half-life) has recency = 0.5.
+        // A row touched 0 days ago has recency = 1.0.
+        let now = Utc::now();
+        let weights = ScoreWeights::default();
+        let half_life = Duration::days(14);
+
+        let mut fresh = Memory::new("u", "x");
+        fresh.created_at = now;
+        fresh.last_accessed = Some(now);
+
+        let mut aged = Memory::new("u", "x");
+        aged.created_at = now - half_life;
+        aged.last_accessed = Some(now - half_life);
+        // Tie everything else.
+        aged.importance = fresh.importance;
+
+        let s_fresh = fresh.score(now, &weights, half_life);
+        let s_aged = aged.score(now, &weights, half_life);
+        // Recency is the only differing component, weighted at 0.15.
+        // fresh recency = 1.0, aged = 0.5. Difference ≈ 0.075.
+        let delta = s_fresh - s_aged;
+        assert!(
+            (delta - 0.075).abs() < 0.01,
+            "expected ~0.075 delta, got {delta}"
+        );
+    }
+
+    #[test]
+    fn score_recency_falls_back_to_created_at_when_never_accessed() {
+        // last_accessed is None → fall back to created_at. A row created
+        // one half-life ago and never touched should have recency = 0.5.
+        let now = Utc::now();
+        let weights = ScoreWeights::default();
+        let half_life = Duration::days(14);
+
+        let mut never = Memory::new("u", "x");
+        never.created_at = now - half_life;
+        never.last_accessed = None;
+
+        let mut touched = Memory::new("u", "x");
+        touched.created_at = now - Duration::days(365); // ancient
+        touched.last_accessed = Some(now - half_life); // touched one half-life ago
+        touched.importance = never.importance;
+
+        let s_never = never.score(now, &weights, half_life);
+        let s_touched = touched.score(now, &weights, half_life);
+        // Both should have recency ≈ 0.5; only created_at differs.
+        // The created_at ancientness shouldn't affect the score.
+        assert!(
+            (s_never - s_touched).abs() < 1e-6,
+            "fall-back path should be equivalent: never={s_never} touched={s_touched}"
+        );
+    }
+
+    #[test]
+    fn score_diversity_caps_at_saturation() {
+        // 5+ distinct query hashes saturates the diversity component.
+        // Going from 5 to 32 should not increase the score.
+        let now = Utc::now();
+        let weights = ScoreWeights::default();
+        let half_life = Duration::days(14);
+
+        let mut at_saturation = Memory::new("u", "x");
+        at_saturation.query_hashes = (0..5).map(|i| format!("h{i}")).collect();
+
+        let mut past_saturation = Memory::new("u", "x");
+        past_saturation.query_hashes = (0..32).map(|i| format!("h{i}")).collect();
+        past_saturation.created_at = at_saturation.created_at;
+        past_saturation.importance = at_saturation.importance;
+
+        let s_at = at_saturation.score(now, &weights, half_life);
+        let s_past = past_saturation.score(now, &weights, half_life);
+        assert!((s_at - s_past).abs() < 1e-9, "diversity must cap");
+    }
+
+    #[test]
+    fn score_consolidation_grows_with_distinct_days() {
+        // More distinct recall_days = stronger consolidation. The
+        // spaced-rep proxy: a memory recalled on 8 different days is
+        // better consolidated than one recalled on 1 day.
+        use chrono::NaiveDate;
+        let now = Utc::now();
+        let weights = ScoreWeights::default();
+        let half_life = Duration::days(14);
+
+        let mk = |days: usize| {
+            let mut m = Memory::new("u", "x");
+            m.recall_days = (0..days)
+                .map(|i| {
+                    NaiveDate::from_ymd_opt(2026, 5, 1)
+                        .unwrap()
+                        .checked_add_days(chrono::Days::new(i as u64))
+                        .unwrap()
+                })
+                .collect();
+            m
+        };
+
+        let one_day = mk(1);
+        let eight_days = mk(8);
+        let s_one = one_day.score(now, &weights, half_life);
+        let s_eight = eight_days.score(now, &weights, half_life);
+        assert!(s_eight > s_one, "8 days={s_eight} > 1 day={s_one}");
+    }
+
+    #[test]
+    fn score_perfect_row_approaches_one() {
+        // A row that saturates every component should score ≈ 1.0
+        // because the default weights sum to 1.0. Tiny epsilon allows
+        // for `recency = 1.0` only when last_touch == now exactly.
+        use chrono::NaiveDate;
+        let now = Utc::now();
+        let weights = ScoreWeights::default();
+        let half_life = Duration::days(14);
+
+        let mut perfect = Memory::new("u", "x");
+        perfect.importance = 1.0;
+        perfect.recall_count = 100; // > saturation of 10
+        perfect.query_hashes = (0..32).map(|i| format!("h{i}")).collect();
+        perfect.recall_days = (0..16)
+            .map(|i| {
+                NaiveDate::from_ymd_opt(2026, 1, 1)
+                    .unwrap()
+                    .checked_add_days(chrono::Days::new(i as u64))
+                    .unwrap()
+            })
+            .collect();
+        perfect.tags = (0..6).map(|i| format!("t{i}")).collect();
+        perfect.last_accessed = Some(now); // recency = 1.0 exactly
+
+        let score = perfect.score(now, &weights, half_life);
+        assert!(
+            score > 0.99,
+            "perfect row should score near 1.0, got {score}"
+        );
+        assert!(score <= 1.0 + 1e-9, "should not exceed 1.0, got {score}");
+    }
+
+    #[test]
+    fn score_brand_new_memory_is_above_default_threshold() {
+        // Sanity: a freshly-created memory with importance=0.5, no
+        // recalls, no tags should still score above the default
+        // survival_threshold. Otherwise sweep would delete every
+        // newly-extracted memory the first time it runs.
+        let now = Utc::now();
+        let weights = ScoreWeights::default();
+        let half_life = Duration::days(14);
+
+        let m = Memory::new("u", "x"); // defaults
+        let score = m.score(now, &weights, half_life);
+        // Fresh: relevance=0.5*0.30=0.15, recency=1.0*0.15=0.15. Sum=0.30.
+        assert!(
+            score > 0.05,
+            "fresh memory should survive default threshold, got {score}"
+        );
     }
 
     #[test]

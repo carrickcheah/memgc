@@ -7,7 +7,7 @@
 //! Test isolation: every contract function takes ownership of a fresh
 //! `S: Storage` instance, so state never leaks between tests.
 
-use crate::memory::{Memory, Query};
+use crate::memory::{Memory, Query, ScoreWeights};
 use crate::storage::{Storage, SweepConfig};
 use chrono::{Duration, Utc};
 use uuid::Uuid;
@@ -248,84 +248,80 @@ fn mk_aged(scope: &str, content: &str, age: Duration) -> Memory {
 
 pub async fn sweep_empty_storage_is_noop<S: Storage>(storage: S) {
     let stats = storage.sweep(&SweepConfig::default()).await.unwrap();
-    assert_eq!(stats.decayed, 0);
+    assert_eq!(stats.scanned, 0);
     assert_eq!(stats.expired, 0);
     assert_eq!(stats.collected, 0);
 }
 
-pub async fn sweep_decays_stale_rows<S: Storage>(storage: S) {
-    // A row whose only timestamp is older than `decay_after` should lose
-    // `decay_amount` from its importance.
-    let mut stale = mk_aged("u", "stale", Duration::days(30));
-    stale.importance = 0.8;
-    let id = stale.id;
+pub async fn sweep_collects_low_scoring_stale_rows<S: Storage>(storage: S) {
+    // A row that's old (decayed recency), unimportant (low relevance),
+    // and never recalled (zero frequency / diversity / consolidation /
+    // conceptual) scores well below the default threshold.
+    let mut stale = mk_aged("u", "stale", Duration::days(120));
+    stale.importance = 0.0; // kill the relevance contribution too
     storage.save(stale).await.unwrap();
 
-    let cfg = SweepConfig {
-        decay_amount: 0.1,
-        decay_after: Duration::days(7),
-        enforce_ttl: false,
-        gc_threshold: 0.0,
-    };
-    let stats = storage.sweep(&cfg).await.unwrap();
-    assert_eq!(stats.decayed, 1);
-    assert_eq!(stats.collected, 0);
-
-    let results = storage.query(&Query::for_scope("u")).await.unwrap();
-    assert_eq!(results.len(), 1);
-    assert_eq!(results[0].id, id);
-    assert!(
-        (results[0].importance - 0.7).abs() < 1e-9,
-        "0.8 - 0.1 = 0.7, got {}",
-        results[0].importance
+    let stats = storage.sweep(&SweepConfig::default()).await.unwrap();
+    assert_eq!(stats.scanned, 1);
+    assert_eq!(
+        stats.collected, 1,
+        "stale + low-importance row must be collected"
     );
+    assert_eq!(stats.expired, 0);
+
+    let remaining = storage.query(&Query::for_scope("u")).await.unwrap();
+    assert!(remaining.is_empty());
 }
 
-pub async fn sweep_skips_recently_touched<S: Storage>(storage: S) {
-    // A row whose `last_accessed` is recent must NOT be decayed even if
-    // `created_at` is ancient — `coalesce(last_accessed, created_at)` is
-    // the staleness rule.
-    let mut fresh = mk_aged("u", "fresh", Duration::days(30));
-    fresh.importance = 0.8;
+pub async fn sweep_keeps_recently_touched_rows<S: Storage>(storage: S) {
+    // A recent touch dominates the recency component (≈ 1.0). Even a
+    // row with ancient `created_at` and importance = 0 scores
+    // 0.15·1.0 = 0.15 from recency alone — comfortably above the
+    // default 0.05 threshold.
+    let mut fresh = mk_aged("u", "fresh", Duration::days(120));
+    fresh.importance = 0.0;
     let id = fresh.id;
     storage.save(fresh).await.unwrap();
     storage.touch(id, Utc::now()).await.unwrap();
 
     let stats = storage.sweep(&SweepConfig::default()).await.unwrap();
-    assert_eq!(stats.decayed, 0, "recently-touched rows must not decay");
+    assert_eq!(stats.collected, 0, "recently-touched row must survive");
 
-    let results = storage.query(&Query::for_scope("u")).await.unwrap();
-    assert_eq!(results.len(), 1);
-    assert!((results[0].importance - 0.8).abs() < 1e-9);
+    let remaining = storage.query(&Query::for_scope("u")).await.unwrap();
+    assert_eq!(remaining.len(), 1);
 }
 
-pub async fn sweep_decay_clamps_at_zero<S: Storage>(storage: S) {
-    // Decay must never push importance below 0.0 — otherwise pagination
-    // sort order breaks and the GC threshold check stops being monotonic.
-    let mut nearly_dead = mk_aged("u", "nearly", Duration::days(30));
-    nearly_dead.importance = 0.05;
-    storage.save(nearly_dead).await.unwrap();
+pub async fn sweep_recency_uses_half_life_decay<S: Storage>(storage: S) {
+    // A row aged 2× the configured half-life has recency ≈ 0.25.
+    // With every other component at 0 and only the recency-weight
+    // contributing, it scores ≈ 0.0375. A `survival_threshold` of 0.05
+    // collects it; 0.03 keeps it.
+    let mut aged = mk_aged("u", "aged", Duration::days(28));
+    aged.importance = 0.0;
+    storage.save(aged.clone()).await.unwrap();
 
-    let cfg = SweepConfig {
-        decay_amount: 0.5,
-        decay_after: Duration::days(7),
-        // Skip phase 3 so we can observe the clamped value before the GC
-        // collects it.
+    let collect_cfg = SweepConfig {
+        half_life: Duration::days(14),
+        survival_threshold: 0.05,
         enforce_ttl: false,
-        gc_threshold: -1.0,
+        ..SweepConfig::default()
     };
-    let stats = storage.sweep(&cfg).await.unwrap();
-    assert_eq!(stats.decayed, 1);
-    assert_eq!(stats.collected, 0);
+    let stats = storage.sweep(&collect_cfg).await.unwrap();
+    assert_eq!(stats.collected, 1, "score ~0.0375 < threshold 0.05");
 
-    let results = storage.query(&Query::for_scope("u")).await.unwrap();
-    assert_eq!(results.len(), 1);
-    assert_eq!(results[0].importance, 0.0);
+    // Re-save and re-sweep with a lower threshold — should now survive.
+    storage.save(aged).await.unwrap();
+    let keep_cfg = SweepConfig {
+        survival_threshold: 0.03,
+        ..collect_cfg
+    };
+    let stats = storage.sweep(&keep_cfg).await.unwrap();
+    assert_eq!(stats.collected, 0, "score ~0.0375 > threshold 0.03");
 }
 
 pub async fn sweep_expires_ttl_rows<S: Storage>(storage: S) {
-    // A row created an hour ago with ttl=60s should be deleted by the
-    // TTL phase. A row with no TTL should survive.
+    // A row created an hour ago with ttl=60s is TTL-deleted regardless
+    // of score. A row with no TTL stays.
     let mut expired = mk_aged("u", "expired", Duration::hours(1));
     expired.ttl_seconds = Some(60);
 
@@ -335,84 +331,112 @@ pub async fn sweep_expires_ttl_rows<S: Storage>(storage: S) {
     storage.save(expired).await.unwrap();
     storage.save(forever).await.unwrap();
 
-    let cfg = SweepConfig {
-        // Disable decay so we isolate the TTL phase.
-        decay_amount: 0.0,
-        decay_after: Duration::days(365),
+    // Threshold = 0 disables score-based collection so we isolate TTL.
+    let isolate_ttl = SweepConfig {
+        survival_threshold: 0.0,
         enforce_ttl: true,
-        gc_threshold: -1.0,
+        ..SweepConfig::default()
     };
-    let stats = storage.sweep(&cfg).await.unwrap();
+    let stats = storage.sweep(&isolate_ttl).await.unwrap();
     assert_eq!(stats.expired, 1);
+    assert_eq!(stats.collected, 0);
 
-    let results = storage.query(&Query::for_scope("u")).await.unwrap();
-    assert_eq!(results.len(), 1);
-    assert_eq!(results[0].content, "forever");
+    let remaining = storage.query(&Query::for_scope("u")).await.unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].content, "forever");
 }
 
 pub async fn sweep_ttl_disabled_keeps_expired<S: Storage>(storage: S) {
-    // With `enforce_ttl=false`, even an expired row must survive — the
-    // TTL phase is opt-in.
+    // With `enforce_ttl = false`, even an expired row survives. Score
+    // collection is also disabled (threshold = -1) so this is the pure
+    // "do nothing" path.
     let mut expired = mk_aged("u", "expired", Duration::hours(1));
     expired.ttl_seconds = Some(60);
     storage.save(expired).await.unwrap();
 
-    let cfg = SweepConfig {
-        decay_amount: 0.0,
-        decay_after: Duration::days(365),
+    let do_nothing = SweepConfig {
+        survival_threshold: -1.0,
         enforce_ttl: false,
-        gc_threshold: -1.0,
+        ..SweepConfig::default()
     };
-    let stats = storage.sweep(&cfg).await.unwrap();
+    let stats = storage.sweep(&do_nothing).await.unwrap();
     assert_eq!(stats.expired, 0);
+    assert_eq!(stats.collected, 0);
 
-    let results = storage.query(&Query::for_scope("u")).await.unwrap();
-    assert_eq!(results.len(), 1);
+    let remaining = storage.query(&Query::for_scope("u")).await.unwrap();
+    assert_eq!(remaining.len(), 1);
 }
 
-pub async fn sweep_collects_zero_importance<S: Storage>(storage: S) {
-    // Phase 3 deletes rows at or below the threshold. A row with
-    // importance=0.0 is collected when threshold=0.0; a row with 0.1 is
-    // not.
-    let mut dead = Memory::new("u", "dead");
-    dead.importance = 0.0;
-    let mut alive = Memory::new("u", "alive");
-    alive.importance = 0.1;
-    storage.save(dead).await.unwrap();
-    storage.save(alive).await.unwrap();
+pub async fn sweep_score_dominates_over_legacy_importance<S: Storage>(storage: S) {
+    // M7b changes the GC contract: a row's survival is decided by its
+    // *score*, not just `importance`. A "low-importance" row that has
+    // been recalled many times across many days has a high frequency +
+    // diversity + consolidation contribution and survives, even though
+    // its importance alone would have been collected pre-M7b.
+    use chrono::NaiveDate;
+    let mut popular = Memory::new("u", "popular");
+    popular.importance = 0.0; // would be collected by old gc_threshold=0
+    popular.recall_count = 20;
+    popular.query_hashes = (0..10).map(|i| format!("h{i}")).collect();
+    popular.recall_days = (0..16)
+        .map(|i| {
+            NaiveDate::from_ymd_opt(2026, 1, 1)
+                .unwrap()
+                .checked_add_days(chrono::Days::new(i as u64))
+                .unwrap()
+        })
+        .collect();
+    storage.save(popular).await.unwrap();
 
-    let cfg = SweepConfig {
-        decay_amount: 0.0, // disable phase 1 to isolate phase 3
-        decay_after: Duration::days(365),
-        enforce_ttl: false,
-        gc_threshold: 0.0,
-    };
-    let stats = storage.sweep(&cfg).await.unwrap();
-    assert_eq!(stats.collected, 1);
+    let stats = storage.sweep(&SweepConfig::default()).await.unwrap();
+    assert_eq!(
+        stats.collected, 0,
+        "high-frequency row must survive low importance"
+    );
+    assert_eq!(stats.scanned, 1);
 
-    let results = storage.query(&Query::for_scope("u")).await.unwrap();
-    assert_eq!(results.len(), 1);
-    assert_eq!(results[0].content, "alive");
+    let remaining = storage.query(&Query::for_scope("u")).await.unwrap();
+    assert_eq!(remaining.len(), 1);
 }
 
-pub async fn sweep_decay_then_collect_in_one_call<S: Storage>(storage: S) {
-    // The end-to-end GC promise: a single sweep can decay an importance
-    // to zero AND collect it in the same call. If this fails, decay is
-    // just a number nobody enforces.
-    let mut stale = mk_aged("u", "doomed", Duration::days(30));
-    stale.importance = 0.05;
-    storage.save(stale).await.unwrap();
+pub async fn sweep_stats_report_scanned_count<S: Storage>(storage: S) {
+    // `scanned` is the new SweepStats field — useful telemetry: lets
+    // callers compute survival ratio without a follow-up COUNT query.
+    storage.save(Memory::new("u", "a")).await.unwrap();
+    storage.save(Memory::new("u", "b")).await.unwrap();
+    storage.save(Memory::new("u", "c")).await.unwrap();
+
+    // Default config keeps fresh memories (recency = 1.0 → score ≈ 0.30).
+    let stats = storage.sweep(&SweepConfig::default()).await.unwrap();
+    assert_eq!(stats.scanned, 3);
+    assert_eq!(stats.collected, 0);
+    assert_eq!(stats.expired, 0);
+}
+
+pub async fn sweep_zero_weights_collects_everything<S: Storage>(storage: S) {
+    // Edge case: zero out every weight → every row scores 0 → every
+    // row falls below any positive threshold and gets collected. This
+    // is the "evict everything" escape hatch and proves the
+    // weight-driven contract is honored.
+    storage.save(Memory::new("u", "a")).await.unwrap();
+    storage.save(Memory::new("u", "b")).await.unwrap();
 
     let cfg = SweepConfig {
-        decay_amount: 0.1,
-        decay_after: Duration::days(7),
-        enforce_ttl: true,
-        gc_threshold: 0.0,
+        weights: ScoreWeights {
+            frequency: 0.0,
+            relevance: 0.0,
+            diversity: 0.0,
+            recency: 0.0,
+            consolidation: 0.0,
+            conceptual: 0.0,
+        },
+        survival_threshold: 0.001, // any positive threshold
+        ..SweepConfig::default()
     };
     let stats = storage.sweep(&cfg).await.unwrap();
-    assert_eq!(stats.decayed, 1);
-    assert_eq!(stats.collected, 1);
+    assert_eq!(stats.scanned, 2);
+    assert_eq!(stats.collected, 2);
 
-    let results = storage.query(&Query::for_scope("u")).await.unwrap();
-    assert!(results.is_empty(), "row should be GC'd in same sweep");
+    let remaining = storage.query(&Query::for_scope("u")).await.unwrap();
+    assert!(remaining.is_empty());
 }
