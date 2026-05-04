@@ -6,17 +6,21 @@
 pub mod agent;
 pub mod consolidate;
 pub mod extract;
+pub mod governor;
 pub mod llm;
 pub mod memory;
 pub mod retrieve;
 pub mod schema;
 pub mod storage;
+pub mod tokenize;
 
 // Top-level re-exports — the recommended public API for AgentGC users.
 // The `AgentGC` handle is the entry point for almost all callers; the
 // free functions below are kept for fine-grained / advanced use.
-pub use agent::AgentGC;
+pub use agent::{AgentError, AgentGC};
 pub use consolidate::consolidate;
 pub use extract::extract;
+pub use governor::{Decision, Governor, GovernorConfig, GovernorError};
 pub use retrieve::retrieve;
 pub use schema::AgentState;
+pub use tokenize::count_tokens;

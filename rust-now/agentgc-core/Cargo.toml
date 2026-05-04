@@ -26,6 +26,8 @@ reqwest = { version = "0.12", default-features = false, features = [
     "json",
     "rustls-tls",
 ] }
+tiktoken-rs = "0.6"
+jsonwebtoken = "9"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "macros"] }

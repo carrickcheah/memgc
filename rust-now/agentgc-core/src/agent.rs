@@ -1,44 +1,87 @@
 //! `AgentGC<S, L>` — the top-level handle.
 //!
-//! Wraps a storage backend and an LLM client. Every public memory operation
-//! flows through this struct — that's where M5's governor will intercept
-//! calls (use counter, 50k token cap, license-key gating). M6's uniffi
-//! bindings will expose this same struct as the Python entry point.
+//! Wraps a storage backend, an LLM client, and an optional governor.
+//! Every public memory operation flows through this struct — the
+//! governor (if attached) intercepts `extract` and `consolidate` to
+//! enforce the 1k-free-uses / 50k-token-cap / license-key contract.
 //!
 //! The free functions (`extract`, `retrieve`, `consolidate`) remain
-//! accessible via their modules for callers who need fine-grained control,
-//! but the `AgentGC` methods are the recommended path.
+//! accessible via their modules for callers who need to bypass the
+//! governor; the `AgentGC` methods are the recommended path.
 
 use crate::consolidate::{self, ConsolidateError};
 use crate::extract::{self, ExtractError};
+use crate::governor::{Decision, Governor, GovernorError};
 use crate::llm::LlmClient;
 use crate::memory::Memory;
 use crate::retrieve::{self, RetrieveError};
 use crate::schema::AgentState;
 use crate::storage::Storage;
+use crate::tokenize::count_tokens;
 
-/// Top-level AgentGC handle. Construct once per process; clone is cheap if
-/// the underlying storage and LLM client implement `Clone`.
+/// Top-level error type covering everything that can go wrong on an
+/// `AgentGC` operation.
+#[derive(Debug, thiserror::Error)]
+pub enum AgentError {
+    /// The governor refused the call (cap exceeded, license invalid).
+    #[error("governor: {0}")]
+    Governor(#[from] GovernorError),
+
+    /// Extraction failure (LLM, storage, or output validation).
+    #[error("extract: {0}")]
+    Extract(#[from] ExtractError),
+
+    /// Retrieve failure.
+    #[error("retrieve: {0}")]
+    Retrieve(#[from] RetrieveError),
+
+    /// Consolidation failure.
+    #[error("consolidate: {0}")]
+    Consolidate(#[from] ConsolidateError),
+}
+
+/// Top-level AgentGC handle.
+///
+/// Build with [`AgentGC::new`] for the no-governor path, or chain
+/// [`Self::with_governor`] / [`Self::with_license`] for the governed path.
 pub struct AgentGC<S, L> {
     storage: S,
     llm: L,
     model: String,
+    governor: Option<Governor>,
+    license_key: Option<String>,
 }
 
 impl<S: Storage, L: LlmClient> AgentGC<S, L> {
-    /// Build a new handle with the given storage, LLM client, and default
-    /// model identifier. The model is used for every LLM call unless
-    /// overridden by a future per-call API.
+    /// Build a new handle. No governor by default — use
+    /// [`Self::with_governor`] to attach one.
     pub fn new(storage: S, llm: L, model: impl Into<String>) -> Self {
         Self {
             storage,
             llm,
             model: model.into(),
+            governor: None,
+            license_key: None,
         }
     }
 
-    /// Borrow the underlying storage. Useful for direct queries that don't
-    /// need to go through the AgentGC API.
+    /// Attach a governor. When attached, every `extract` and
+    /// `consolidate` call counts tokens via `tiktoken-rs` and asks the
+    /// governor for permission before proceeding. `retrieve` is read-only
+    /// and bypasses the governor.
+    pub fn with_governor(mut self, governor: Governor) -> Self {
+        self.governor = Some(governor);
+        self
+    }
+
+    /// Attach a license key. Forwarded to the governor on every gated
+    /// call; if valid, removes the size cap.
+    pub fn with_license(mut self, key: impl Into<String>) -> Self {
+        self.license_key = Some(key.into());
+        self
+    }
+
+    /// Borrow the underlying storage.
     pub fn storage(&self) -> &S {
         &self.storage
     }
@@ -53,41 +96,57 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
         &self.model
     }
 
+    /// Borrow the attached governor, if any.
+    pub fn governor(&self) -> Option<&Governor> {
+        self.governor.as_ref()
+    }
+
     /// Distill one message into a `Memory` row, save it. Returns `None`
-    /// when the LLM judged the message non-durable (SKIP sentinel).
-    pub async fn extract(
-        &self,
-        scope: &str,
-        message: &str,
-    ) -> Result<Option<Memory>, ExtractError> {
-        extract::extract(&self.storage, &self.llm, &self.model, scope, message).await
+    /// when the LLM judged the message non-durable. Gated by the governor
+    /// when one is attached.
+    pub async fn extract(&self, scope: &str, message: &str) -> Result<Option<Memory>, AgentError> {
+        self.gate(message)?;
+        Ok(extract::extract(&self.storage, &self.llm, &self.model, scope, message).await?)
     }
 
     /// Find up to `limit` memories in `scope` whose content matches
-    /// `query_text` (case-insensitive substring; pass `""` for no filter).
+    /// `query_text`. **Not gated** — retrieve is a read-only operation.
     pub async fn retrieve(
         &self,
         scope: &str,
         query_text: &str,
         limit: usize,
-    ) -> Result<Vec<Memory>, RetrieveError> {
-        retrieve::retrieve(&self.storage, scope, query_text, limit).await
+    ) -> Result<Vec<Memory>, AgentError> {
+        Ok(retrieve::retrieve(&self.storage, scope, query_text, limit).await?)
     }
 
-    /// Compress a noisy agent log into a structured `AgentState` snapshot
-    /// for the next LLM turn. Does not touch storage (Q2 lock).
+    /// Compress a noisy agent log into a structured `AgentState` snapshot.
+    /// Gated by the governor when one is attached.
     pub async fn consolidate(
         &self,
         agent_id: &str,
         payload: &str,
-    ) -> Result<AgentState, ConsolidateError> {
-        consolidate::consolidate(agent_id, payload, &self.llm, &self.model).await
+    ) -> Result<AgentState, AgentError> {
+        self.gate(payload)?;
+        Ok(consolidate::consolidate(agent_id, payload, &self.llm, &self.model).await?)
+    }
+
+    /// Internal: ask the governor whether `payload` is allowed. No-op when
+    /// no governor is attached.
+    fn gate(&self, payload: &str) -> Result<Option<Decision>, AgentError> {
+        let Some(governor) = &self.governor else {
+            return Ok(None);
+        };
+        let tokens = count_tokens(payload);
+        let decision = governor.check(tokens, self.license_key.as_deref())?;
+        Ok(Some(decision))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::governor::GovernorConfig;
     use crate::llm::MockLlmClient;
     use crate::storage::InMemoryStorage;
 
@@ -149,8 +208,70 @@ learned_rules:
     async fn accessor_methods_expose_internals() {
         let gc = build();
         assert_eq!(gc.model(), "test-model");
-        // storage() and llm() borrows compile and produce non-null refs:
+        assert!(gc.governor().is_none(), "no governor by default");
         let _: &InMemoryStorage = gc.storage();
         let _: &MockLlmClient = gc.llm();
+    }
+
+    /// Wire the governor to allow only 2 free uses, then verify a third
+    /// large call is rejected with a PayloadTooLarge translated through
+    /// AgentError::Governor.
+    #[tokio::test]
+    async fn governor_blocks_large_payload_after_free_pool_exhausted() {
+        let gov = Governor::new(
+            GovernorConfig {
+                free_uses_limit: 2,
+                token_cap: 5, // tiny cap to make rejection easy
+                license_pubkey_pem: None,
+            },
+            0,
+        );
+        let gc = AgentGC::new(
+            InMemoryStorage::new(),
+            MockLlmClient::new(vec!["User likes blue.".into(), "User likes red.".into()]),
+            "test-model",
+        )
+        .with_governor(gov);
+
+        // First two calls — free pool, any size allowed.
+        assert!(gc.extract("u", "I like blue").await.is_ok());
+        assert!(gc.extract("u", "I like red").await.is_ok());
+
+        // Third call — exceeds the 5-token cap (tiktoken counts ~4-6 for
+        // this kind of phrase, so a longer payload definitely fails).
+        let err = gc
+            .extract(
+                "u",
+                "this is a long message that exceeds the tiny test cap easily",
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AgentError::Governor(_)));
+    }
+
+    #[tokio::test]
+    async fn retrieve_bypasses_governor() {
+        // retrieve() is read-only and should NOT count against the
+        // governor. Even with a 0-call free pool and 0-token cap, it
+        // should still work.
+        let gov = Governor::new(
+            GovernorConfig {
+                free_uses_limit: 0,
+                token_cap: 0,
+                license_pubkey_pem: None,
+            },
+            999, // pool already burned
+        );
+        let storage = InMemoryStorage::new();
+        storage
+            .save(Memory::new("u", "preserved fact"))
+            .await
+            .unwrap();
+
+        let gc = AgentGC::new(storage, MockLlmClient::new(vec![]), "test-model").with_governor(gov);
+
+        // Should succeed despite governor's restrictive config.
+        let results = gc.retrieve("u", "", 10).await.unwrap();
+        assert_eq!(results.len(), 1);
     }
 }
