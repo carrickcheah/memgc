@@ -2,8 +2,8 @@
 //! drops everything on process exit. Not suitable for production.
 
 use crate::memory::{Memory, Query};
-use crate::storage::{Result, Storage, filter_sort_paginate};
-use chrono::{DateTime, Utc};
+use crate::storage::{Result, Storage, SweepConfig, SweepStats, filter_sort_paginate};
+use chrono::{DateTime, Duration, Utc};
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 use uuid::Uuid;
@@ -59,6 +59,61 @@ impl Storage for InMemoryStorage {
             m.last_accessed = Some(at);
         }
         Ok(())
+    }
+
+    async fn sweep(&self, config: &SweepConfig) -> Result<SweepStats> {
+        let now = Utc::now();
+        let decay_cutoff = now - config.decay_after;
+        let mut map = self.map();
+
+        // Phase 1 — decay stale rows. A row counts as stale when its last
+        // touch (last_accessed if set, else created_at) is older than the
+        // cutoff. NaN-guard via `total_cmp` mirrors the storage sort path.
+        let mut decayed: u64 = 0;
+        if config.decay_amount > 0.0 {
+            for memory in map.values_mut() {
+                let last_touch = memory.last_accessed.unwrap_or(memory.created_at);
+                if last_touch < decay_cutoff {
+                    memory.importance = (memory.importance - config.decay_amount).max(0.0);
+                    decayed += 1;
+                }
+            }
+        }
+
+        // Phase 2 — TTL expiry. Skip rows without a TTL entirely.
+        let mut expired: u64 = 0;
+        if config.enforce_ttl {
+            let to_delete: Vec<Uuid> = map
+                .values()
+                .filter_map(|m| {
+                    let ttl_secs = m.ttl_seconds?;
+                    let deadline = m.created_at + Duration::seconds(ttl_secs);
+                    (now >= deadline).then_some(m.id)
+                })
+                .collect();
+            for id in to_delete {
+                map.remove(&id);
+                expired += 1;
+            }
+        }
+
+        // Phase 3 — collect rows at or below the threshold. Runs after
+        // decay so a row pushed to zero in this sweep is collected here.
+        let to_collect: Vec<Uuid> = map
+            .values()
+            .filter(|m| m.importance <= config.gc_threshold)
+            .map(|m| m.id)
+            .collect();
+        let collected = to_collect.len() as u64;
+        for id in to_collect {
+            map.remove(&id);
+        }
+
+        Ok(SweepStats {
+            decayed,
+            expired,
+            collected,
+        })
     }
 }
 
@@ -126,5 +181,37 @@ mod tests {
     #[tokio::test]
     async fn touch_missing_id_is_silent() {
         contract::touch_missing_id_is_silent(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_empty_storage_is_noop() {
+        contract::sweep_empty_storage_is_noop(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_decays_stale_rows() {
+        contract::sweep_decays_stale_rows(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_skips_recently_touched() {
+        contract::sweep_skips_recently_touched(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_decay_clamps_at_zero() {
+        contract::sweep_decay_clamps_at_zero(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_expires_ttl_rows() {
+        contract::sweep_expires_ttl_rows(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_ttl_disabled_keeps_expired() {
+        contract::sweep_ttl_disabled_keeps_expired(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_collects_zero_importance() {
+        contract::sweep_collects_zero_importance(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_decay_then_collect_in_one_call() {
+        contract::sweep_decay_then_collect_in_one_call(fresh().await).await;
     }
 }

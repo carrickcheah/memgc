@@ -37,6 +37,9 @@ pub enum AgentError {
 
     #[error("consolidate: {0}")]
     Consolidate(String),
+
+    #[error("storage: {0}")]
+    Storage(String),
 }
 
 impl From<CoreAgentError> for AgentError {
@@ -46,6 +49,7 @@ impl From<CoreAgentError> for AgentError {
             CoreAgentError::Extract(_) => AgentError::Extract(err.to_string()),
             CoreAgentError::Retrieve(_) => AgentError::Retrieve(err.to_string()),
             CoreAgentError::Consolidate(_) => AgentError::Consolidate(err.to_string()),
+            CoreAgentError::Storage(_) => AgentError::Storage(err.to_string()),
         }
     }
 }

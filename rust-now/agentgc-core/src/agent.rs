@@ -16,7 +16,7 @@ use crate::llm::LlmClient;
 use crate::memory::Memory;
 use crate::retrieve::{self, RetrieveError};
 use crate::schema::AgentState;
-use crate::storage::Storage;
+use crate::storage::{Storage, StorageError, SweepConfig, SweepStats};
 use crate::tokenize::count_tokens;
 
 /// Top-level error type covering everything that can go wrong on an
@@ -38,6 +38,10 @@ pub enum AgentError {
     /// Consolidation failure.
     #[error("consolidate: {0}")]
     Consolidate(#[from] ConsolidateError),
+
+    /// A direct storage call failed (sweep, etc.).
+    #[error("storage: {0}")]
+    Storage(#[from] StorageError),
 }
 
 /// Top-level AgentGC handle.
@@ -129,6 +133,14 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
     ) -> Result<AgentState, AgentError> {
         self.gate(payload)?;
         Ok(consolidate::consolidate(agent_id, payload, &self.llm, &self.model).await?)
+    }
+
+    /// Run one GC pass against the underlying storage. **Not gated** — the
+    /// sweep is housekeeping (it does not call the LLM) and free pools /
+    /// token caps are not the right knobs to throttle it. The caller is
+    /// expected to schedule sweeps at their preferred cadence.
+    pub async fn sweep(&self, config: &SweepConfig) -> Result<SweepStats, AgentError> {
+        Ok(self.storage.sweep(config).await?)
     }
 
     /// Internal: ask the governor whether `payload` is allowed. No-op when
@@ -248,6 +260,26 @@ learned_rules:
             .await
             .unwrap_err();
         assert!(matches!(err, AgentError::Governor(_)));
+    }
+
+    #[tokio::test]
+    async fn sweep_via_handle_collects_zero_importance() {
+        // End-to-end: AgentGC::sweep delegates to Storage::sweep and
+        // surfaces the stats unchanged. Use a zero-importance row so the
+        // GC phase fires regardless of decay timing.
+        use crate::memory::Memory;
+        use crate::storage::SweepConfig;
+        let storage = InMemoryStorage::new();
+        let mut dead = Memory::new("u", "dead");
+        dead.importance = 0.0;
+        storage.save(dead).await.unwrap();
+
+        let gc = AgentGC::new(storage, MockLlmClient::new(vec![]), "test-model");
+        let stats = gc.sweep(&SweepConfig::default()).await.unwrap();
+        assert_eq!(stats.collected, 1);
+
+        let remaining = gc.retrieve("u", "", 10).await.unwrap();
+        assert!(remaining.is_empty());
     }
 
     #[tokio::test]

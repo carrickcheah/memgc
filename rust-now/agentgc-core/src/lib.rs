@@ -23,4 +23,5 @@ pub use extract::extract;
 pub use governor::{Decision, Governor, GovernorConfig, GovernorError};
 pub use retrieve::retrieve;
 pub use schema::AgentState;
+pub use storage::{SweepConfig, SweepStats};
 pub use tokenize::count_tokens;

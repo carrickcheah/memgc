@@ -44,7 +44,7 @@ If asking would feel faster, ask yourself first whether the answer is on disk. I
 - **No Python source code in this repo.** The Python prototype was scrapped on the Rust-first pivot. The Python *bindings* will exist later as auto-generated `uniffi` output, but no hand-written Python lives in `src/` or anywhere else.
 - **No framework integrations** in the README or first-party examples (LangChain, LlamaIndex, etc). AgentGC is intentionally framework-agnostic; integrations belong as third-party PRs.
 - **No Docker, no `agentgc serve` mode** unless explicitly asked. AgentGC is a library that ships as a binary, not a hosted service.
-- **`consolidate()` is the spearhead.** When choosing what to demo, lead with `consolidate`. `extract` and `retrieve` are supporting cast.
+- **`consolidate()` is the spearhead.** When choosing what to demo, lead with `consolidate`. `extract` and `retrieve` are supporting cast. `sweep()` is the GC pass that makes the "memory decay" claim real — see `Storage::sweep` and `AgentGC::sweep`.
 - **Repo is private** on `github.com/carrickcheah/agentgc`. README image refs only render to authenticated viewers — this is expected, not a bug. Do not flip visibility without explicit user instruction.
 - **Image assets live in `docs/images/`** with descriptive names. Do not create a parallel `images/` folder at the repo root — that pattern was deliberately consolidated.
 - **Conventional Commits** with the `Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>` trailer.

@@ -81,7 +81,7 @@ axes if we choose to.
 
 1. Run LongMemEval against AgentGC. Land somewhere between 50% (v1) and 80% (with vector retrieval).
 2. Run MemoryAgentBench's FactConsolidation. Direct match for `consolidate()`.
-3. Add storage-growth benchmark (after 1000 / 10,000 / 100,000 extracts, measure DB size). Directly tests the GC claim once `gc.sweep()` lands.
+3. Add storage-growth benchmark (after 1000 / 10,000 / 100,000 extracts, measure DB size before and after `gc.sweep()`). Now that `sweep()` ships, this directly tests the GC claim end-to-end.
 4. Add cache-survival empirical test (real prompt-caching with mutations) instead of the analytical model.
 
 ## Sources

@@ -4,7 +4,9 @@
 //! Uses `sqlx` 0.8 with the `runtime-tokio` and `sqlite` features.
 
 use crate::memory::{Memory, Query};
-use crate::storage::{Result, Storage, StorageError, filter_sort_paginate};
+use crate::storage::{
+    Result, Storage, StorageError, SweepConfig, SweepStats, filter_sort_paginate,
+};
 use chrono::{DateTime, Utc};
 use sqlx::Row;
 use sqlx::sqlite::{SqlitePool, SqlitePoolOptions};
@@ -128,6 +130,75 @@ impl Storage for SqliteStorage {
         // the trait contract.
         Ok(())
     }
+
+    async fn sweep(&self, config: &SweepConfig) -> Result<SweepStats> {
+        let now_ms = Utc::now().timestamp_millis();
+        let decay_cutoff_ms = now_ms - config.decay_after.num_milliseconds();
+
+        // All three phases share one transaction so a concurrent `save()`
+        // between phases can't insert a low-importance row that phase 3
+        // then collects as collateral. The in-memory adapter holds the
+        // mutex across all three phases, so this closes the consistency
+        // gap between adapters under concurrent writers.
+        let mut tx = self.pool.begin().await.map_err(sqlx_err)?;
+
+        // Phase 1 — decay. `COALESCE(last_accessed, created_at)` mirrors
+        // the in-memory adapter's "fall back to created_at when never
+        // touched" rule. `MAX(0.0, ...)` clamps the floor.
+        let decayed = if config.decay_amount > 0.0 {
+            sqlx::query(
+                r#"
+                UPDATE agentgc_memories
+                SET importance = MAX(0.0, importance - ?)
+                WHERE COALESCE(last_accessed, created_at) < ?
+                "#,
+            )
+            .bind(config.decay_amount)
+            .bind(decay_cutoff_ms)
+            .execute(&mut *tx)
+            .await
+            .map_err(sqlx_err)?
+            .rows_affected()
+        } else {
+            0
+        };
+
+        // Phase 2 — TTL expiry. ttl_seconds is stored as seconds; multiply
+        // to compare against millisecond `now`.
+        let expired = if config.enforce_ttl {
+            sqlx::query(
+                r#"
+                DELETE FROM agentgc_memories
+                WHERE ttl_seconds IS NOT NULL
+                  AND created_at + (ttl_seconds * 1000) <= ?
+                "#,
+            )
+            .bind(now_ms)
+            .execute(&mut *tx)
+            .await
+            .map_err(sqlx_err)?
+            .rows_affected()
+        } else {
+            0
+        };
+
+        // Phase 3 — collect zero / sub-threshold rows. Runs after decay
+        // so a row pushed to zero in this same call gets collected here.
+        let collected = sqlx::query("DELETE FROM agentgc_memories WHERE importance <= ?")
+            .bind(config.gc_threshold)
+            .execute(&mut *tx)
+            .await
+            .map_err(sqlx_err)?
+            .rows_affected();
+
+        tx.commit().await.map_err(sqlx_err)?;
+
+        Ok(SweepStats {
+            decayed,
+            expired,
+            collected,
+        })
+    }
 }
 
 fn sqlx_err<E: std::fmt::Display>(e: E) -> StorageError {
@@ -245,6 +316,38 @@ mod tests {
     #[tokio::test]
     async fn touch_missing_id_is_silent() {
         contract::touch_missing_id_is_silent(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_empty_storage_is_noop() {
+        contract::sweep_empty_storage_is_noop(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_decays_stale_rows() {
+        contract::sweep_decays_stale_rows(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_skips_recently_touched() {
+        contract::sweep_skips_recently_touched(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_decay_clamps_at_zero() {
+        contract::sweep_decay_clamps_at_zero(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_expires_ttl_rows() {
+        contract::sweep_expires_ttl_rows(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_ttl_disabled_keeps_expired() {
+        contract::sweep_ttl_disabled_keeps_expired(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_collects_zero_importance() {
+        contract::sweep_collects_zero_importance(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_decay_then_collect_in_one_call() {
+        contract::sweep_decay_then_collect_in_one_call(fresh().await).await;
     }
 
     /// SQLite-only smoke test: round-trip the embedding `Vec<f32>` through

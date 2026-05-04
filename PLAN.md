@@ -55,12 +55,15 @@ Each milestone has a hard "go/no-go" gate. We do not start the next milestone un
 
 ### M2 — Storage trait + reference adapters
 
-**What:** Async `Storage` trait with `save`, `query`, `delete` (+ default `batch_save` / `batch_delete`). Two implementations: `InMemoryStorage` (for tests) and `SqliteStorage` (rusqlite, production default). Same contract suite runs against both via a shared test harness.
+**What:** Async `Storage` trait with `save`, `query`, `delete`, `touch`, `sweep` (+ default `batch_save` / `batch_delete`). Two implementations: `InMemoryStorage` (for tests) and `SqliteStorage` (sqlx, production default). Same contract suite runs against both via a shared test harness.
+
+`sweep()` is what makes the README's "memory decay" claim real: a single call decays stale rows, expires TTLs, and collects sub-threshold importance — wrapped in a transaction in SQL adapters so concurrent writers can't slip rows past the GC.
 
 **Done when:**
-- Both adapters pass an identical set of contract tests
+- Both adapters pass an identical set of contract tests (including 8 sweep tests)
 - SQLite adapter persists across process restarts (verified by a test that opens, writes, drops the connection, reopens, reads)
 - Storing an `AgentState` and retrieving by `agent_id` round-trips with full fidelity (timestamp precision included)
+- `sweep()` returns deterministic `SweepStats { decayed, expired, collected }` and observably mutates the store
 
 **Estimated effort:** ~250 lines + ~150 lines of tests.
 

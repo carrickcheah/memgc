@@ -17,7 +17,7 @@
 //! on conflict, merge) must override and document.
 
 use crate::memory::{Memory, Query};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
 pub mod in_memory;
@@ -40,6 +40,59 @@ pub enum StorageError {
 
 /// Convenience alias for `Result<T, StorageError>`.
 pub type Result<T> = std::result::Result<T, StorageError>;
+
+/// Knobs for [`Storage::sweep`] — the periodic GC pass that turns the
+/// memory layer's "decay" promise into a real, measurable thing.
+///
+/// Three independent phases run in order on every sweep:
+///
+/// 1. **Decay**: rows whose last touch (`last_accessed`, falling back to
+///    `created_at` when never accessed) is older than `decay_after` have
+///    `decay_amount` subtracted from their importance, clamped at zero.
+/// 2. **TTL**: rows whose `ttl_seconds` has elapsed since `created_at`
+///    are deleted (only when `enforce_ttl` is `true`).
+/// 3. **GC**: rows whose `importance` is `<= gc_threshold` are deleted.
+///
+/// Phase 3 runs after phase 1 in the same call, so a row decayed to zero
+/// in this sweep is collected in this sweep — no second pass needed.
+#[derive(Debug, Clone)]
+pub struct SweepConfig {
+    /// Importance subtracted from each stale row (clamped at 0.0). Set to
+    /// `0.0` to skip the decay phase entirely.
+    pub decay_amount: f64,
+    /// A row counts as "stale" when `coalesce(last_accessed, created_at)`
+    /// is older than `now - decay_after`. Defaults to 7 days.
+    pub decay_after: Duration,
+    /// When `true`, delete rows whose TTL has elapsed.
+    pub enforce_ttl: bool,
+    /// Rows with `importance <= gc_threshold` are deleted in phase 3.
+    /// Defaults to `0.0` (collect only fully-decayed rows).
+    pub gc_threshold: f64,
+}
+
+impl Default for SweepConfig {
+    fn default() -> Self {
+        Self {
+            decay_amount: 0.1,
+            decay_after: Duration::days(7),
+            enforce_ttl: true,
+            gc_threshold: 0.0,
+        }
+    }
+}
+
+/// Counts returned from a [`Storage::sweep`] call. Each phase is reported
+/// independently so observability dashboards can tell *why* the row count
+/// dropped (decay pressure vs. TTL cleanup vs. importance collection).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SweepStats {
+    /// Rows whose importance was lowered by the decay phase.
+    pub decayed: u64,
+    /// Rows deleted because their TTL had elapsed.
+    pub expired: u64,
+    /// Rows deleted because their importance fell at or below `gc_threshold`.
+    pub collected: u64,
+}
 
 /// The contract every storage adapter must satisfy.
 ///
@@ -95,6 +148,14 @@ pub trait Storage: Send + Sync {
             Ok(())
         }
     }
+
+    /// Apply one GC pass: decay stale rows, expire TTLs, delete rows whose
+    /// importance fell to or below `config.gc_threshold`. See [`SweepConfig`]
+    /// for the phase-by-phase contract.
+    ///
+    /// This is the operation that backs the README's "memory decay" claim —
+    /// without it, importance is just a number that nobody ever lowers.
+    fn sweep(&self, config: &SweepConfig) -> impl Future<Output = Result<SweepStats>> + Send;
 }
 
 /// Apply the post-fetch filter, sort, and pagination contract that every
