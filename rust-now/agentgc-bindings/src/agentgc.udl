@@ -1,0 +1,49 @@
+// AgentGC public surface for FFI bindings (Python via uniffi, TypeScript later).
+//
+// Concrete-type binding: SqliteStorage + AzureOpenAIClient. Other backend
+// combinations are exposed via separate constructor functions or future
+// binding crates. This avoids the AFIT/dyn-trait incompatibility that
+// would otherwise force runtime polymorphism through every call.
+
+namespace agentgc {};
+
+[Error]
+enum AgentError {
+    "Governor",
+    "Extract",
+    "Retrieve",
+    "Consolidate",
+};
+
+dictionary MemoryRow {
+    string id;
+    string scope;
+    string content;
+    f64 importance;
+    sequence<string> tags;
+    string created_at_iso;
+};
+
+dictionary AgentStateRow {
+    string id;
+    string last_gc_timestamp_iso;
+    sequence<string> learned_rules;
+};
+
+interface AgentGC {
+    // Constructor: SQLite storage + Azure OpenAI client.
+    [Throws=AgentError, Async]
+    constructor(string sqlite_url, string azure_endpoint, string azure_api_key, string azure_deployment, string azure_api_version, string model);
+
+    // Distill one message → optional Memory row. Returns null on SKIP.
+    [Throws=AgentError, Async]
+    MemoryRow? extract(string scope, string message);
+
+    // Find up to `limit` memories matching `query_text` in `scope`.
+    [Throws=AgentError, Async]
+    sequence<MemoryRow> retrieve(string scope, string query_text, u32 limit);
+
+    // Compress noisy log → AgentState snapshot.
+    [Throws=AgentError, Async]
+    AgentStateRow consolidate(string agent_id, string payload);
+};
