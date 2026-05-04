@@ -24,6 +24,21 @@ This rule applies to:
 
 If you catch yourself about to type `pip`, stop. Use `uv`.
 
+### Forbidden: asking the user to do work, unless truly necessary
+
+Don't ask the user to:
+- Pick a file path, database name, or column when you can grep / inspect the filesystem yourself
+- Paste data into chat that you can read off disk
+- Run a command you can run via Bash
+- Choose between options when you can pick a sensible default and proceed
+
+Default to **doing the work, then reporting what you did**. Only ask the user when:
+- The action is irreversible (deleting files outside `target/`, force-pushing, sending external messages)
+- A real product/strategy decision the user owns (e.g. "rename the public API")
+- You genuinely cannot infer intent from context
+
+If asking would feel faster, ask yourself first whether the answer is on disk. If it is, find it.
+
 ### Other locked rules
 
 - **No Python source code in this repo.** The Python prototype was scrapped on the Rust-first pivot. The Python *bindings* will exist later as auto-generated `uniffi` output, but no hand-written Python lives in `src/` or anywhere else.
