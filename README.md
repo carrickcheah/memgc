@@ -28,6 +28,9 @@ Most "memory" solutions are just vector search wrappers. They miss:
 - **Recall-aware retrieval** — every `retrieve()` records frequency and recency signals so the sweep makes principled keep/drop decisions
 - **Curation, not just compression** — `gc.sweep()` scores every memory on six signals (frequency, relevance, diversity, recency, consolidation, conceptual) instead of treating them all as equally collectable
 - **Calibrated decay** — half-life-based forgetting with documented defaults (14-day half-life, six tunable weights), no magic numbers
+- **Dedup-correct writes** — `extract()` short-circuits on identical content in the same scope; storage doesn't accumulate verbatim clones
+- **Resilient to oversized inputs** — `consolidate()` middle-truncates payloads above 50k tokens before the LLM call; failed-retry cost replaced with graceful degradation
+- **Auditable memory** — every row carries `status` and `version`; updates archive-not-delete and `gc.history(lineage_id)` returns the full chain — compliance and rollback for free
 
 AgentGC solves all of that.
 

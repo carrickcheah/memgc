@@ -38,21 +38,25 @@ Numbers measured with the harness in
 [`rust-now/agentgc-core/examples/validation_suite.rs`](../../rust-now/agentgc-core/examples/validation_suite.rs).
 Latest report: [`2026-05-04-cost-and-latency.md`](2026-05-04-cost-and-latency.md).
 
-## Capability matrix (post-M7b, 2026-05-04)
+## Capability matrix (post-M8a, 2026-05-04)
 
 Borrowed-from-the-field defenses that nothing else in the table currently
 ships in a stateless library. Background:
 [`docs/plans/M7-scored-sweep-and-injection-safety.md`](../plans/M7-scored-sweep-and-injection-safety.md),
+[`docs/plans/M8a-dedup-truncation-archive.md`](../plans/M8a-dedup-truncation-archive.md),
 [`docs/decisions/Q6-scored-sweep-sql-strategy.md`](../decisions/Q6-scored-sweep-sql-strategy.md).
 
-| Capability | OMEGA | Mem0 | Mastra | Zep | OpenAI | AgentGC (post-M7b) |
-| --- | --- | --- | --- | --- | --- | --- |
-| Injection-safe `extract()` (rejects 6 openclaw patterns) | ❌ | ❌ | ❌ | ❌ | partial | ✅ |
-| `<relevant-memories>` wrap on `consolidate()` (with closing-tag escape) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
-| Query sanitizer on `retrieve()` (200-char threshold) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
-| Recall-signal tracking (frequency + diversity + consolidation) | ❌ | partial | ❌ | partial | ❌ | ✅ |
-| Scored sweep (6-component weighted GC) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
-| Calibrated decay (documented half-life, tunable weights) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Capability | OMEGA | Mem0 | Mastra | Zep | OpenAI | Letta | MemOS | AgentGC (post-M8a) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Injection-safe `extract()` (rejects 6 openclaw patterns) | ❌ | ❌ | ❌ | ❌ | partial | ❌ | ❌ | ✅ |
+| `<relevant-memories>` wrap on `consolidate()` (with closing-tag escape) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Query sanitizer on `retrieve()` (200-char threshold) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Recall-signal tracking (frequency + diversity + consolidation) | ❌ | partial | ❌ | partial | ❌ | ❌ | partial | ✅ |
+| Scored sweep (6-component weighted GC) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Calibrated decay (documented half-life, tunable weights) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Dedup-correct writes (verbatim hash check) | ❌ | partial (LLM judge) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Oversized-payload graceful degradation | ❌ | ❌ | ❌ | ❌ | ❌ | partial (server) | ❌ | ✅ |
+| Auditable memory (status + version + history chain) | ❌ | partial (SQL log) | ❌ | ❌ | ❌ | ❌ | partial (status only) | ✅ |
 
 ## What each benchmark actually measures
 

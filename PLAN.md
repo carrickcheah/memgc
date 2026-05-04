@@ -197,6 +197,52 @@ breakdown is structurally available for future `gc.explain()`).
 
 ---
 
+### M8a — Dedup + truncation + auditable memory (✅ shipped 2026-05-04)
+
+**What:** Three patterns borrowed from a Letta + Mem0 + MemOS study.
+All stateless, zero-LLM-cost, additive on top of M7b. Detailed plan:
+[`docs/plans/M8a-dedup-truncation-archive.md`](docs/plans/M8a-dedup-truncation-archive.md).
+
+Three shipped pieces:
+
+1. **MD5/SHA-1 hash dedup on `extract()`.** Each `Memory` row carries a
+   `content_hash` (SHA-1 hex). `extract()` checks `find_by_hash` before
+   writing; on hit, returns the existing row instead of producing a
+   duplicate. SQLite enforces a `UNIQUE(scope, content_hash) WHERE
+   content_hash != ''` partial index for race safety. Borrowed from
+   Mem0 `main.py:799-803` (they used MD5; we picked SHA-1 for
+   collision-resistance edge).
+
+2. **Middle-truncation pre-pass on `consolidate()`.** Payloads above
+   50k tokens (matches M5 governor cap) get keep-30%-head-+-30%-tail
+   compression with a marker before the LLM call. Failed-retry cost
+   replaced with single-call success path. Borrowed from Letta's
+   `middle_truncate_text`. UTF-8 boundary-walk preserves CJK and
+   emoji at slice boundaries (FIX-FIRST from reviewer).
+
+3. **Status state machine + version + lineage.** Every `Memory` row
+   carries `status: MemoryStatus`, `version: u32`, `lineage_id: Uuid`.
+   New `Storage::archive(id)` and `Storage::history(lineage_id)` trait
+   methods. `Query::include_archived: bool` (default false). Sweep
+   skips Archived rows; `find_by_hash` skips Archived rows. Audit /
+   rollback / compliance unlocked at zero LLM cost. Borrowed from
+   MemOS `item.py:101-119`.
+
+**Done when:** ✅ five commits — `325a92d`, `0a6d4f6`, `8e3185b`,
+`2ef5c2e`. 173 tests passing (was 146 pre-M8a). clippy clean. fmt
+clean.
+
+**Three more defensible README claims** unlocked by M8a:
+- **Dedup-correct writes** — none of the seven systems in our matrix
+  dedupes verbatim writes (Mem0 atomizes-and-discards, mempalace
+  stores everything raw).
+- **Resilient to oversized inputs** — Letta has middle-truncation
+  inside a daemon; we give it as a stateless function.
+- **Auditable memory** — none of the seven systems track version
+  history. Compliance moat.
+
+---
+
 ## Open questions (must resolve before M3)
 
 These are decisions the master plan didn't fully answer. We resolve them in writing before we write the prompt.
