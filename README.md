@@ -437,7 +437,7 @@ No token caps. No "pay per storage". You only pay for the memory intelligence or
 - [x] Cost validation harness (4 scenarios, live Azure gpt-5.5)
 - [x] M8b — vector retrieval (`PostgresStorage` + pgvector, BM25 hybrid recall, query-adaptive sigmoid)
 - [ ] M9 — Python wheel via `maturin`, npm publish, `uv add agentgc` works
-- [ ] LongMemEval benchmark run (target ≥ 80% R@5 with M8b vector retrieval)
+- [x] LongMemEval benchmark run — **R@5 = 0.984** on the 450-question held-out split with M8b hybrid retrieval + Azure text-embedding-3-large (target was ≥ 80%). Methodology + reproduction in [`docs/validation/2026-05-05-longmemeval-held-out.md`](docs/validation/2026-05-05-longmemeval-held-out.md).
 - [ ] Local Web UI (read-only memory inspection)
 - [ ] Cloud API tier
 - [ ] Enterprise local (SSO, audit logs)

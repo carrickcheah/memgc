@@ -245,9 +245,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         const EMBED_TOKEN_BUDGET: usize = 7500;
         let texts: Vec<String> = session_docs
             .iter()
-            .map(|(_, t)| {
-                truncate_to_token_budget(t, EMBED_TOKEN_BUDGET, 0.5, 0.45).into_owned()
-            })
+            .map(|(_, t)| truncate_to_token_budget(t, EMBED_TOKEN_BUDGET, 0.5, 0.45).into_owned())
             .collect();
         let mut embeddings: Vec<Vec<f32>> = if cli.lexical_only {
             // For the lexical-only path, populate with zero vectors so
@@ -438,12 +436,18 @@ impl Cli {
                     lexical_only = true;
                 }
                 "--vector-weight" => {
-                    vector_weight =
-                        Some(iter.next().ok_or("--vector-weight requires a number")?.parse()?);
+                    vector_weight = Some(
+                        iter.next()
+                            .ok_or("--vector-weight requires a number")?
+                            .parse()?,
+                    );
                 }
                 "--bm25-weight" => {
-                    bm25_weight =
-                        Some(iter.next().ok_or("--bm25-weight requires a number")?.parse()?);
+                    bm25_weight = Some(
+                        iter.next()
+                            .ok_or("--bm25-weight requires a number")?
+                            .parse()?,
+                    );
                 }
                 "--candidate-multiplier" => {
                     candidate_multiplier = Some(

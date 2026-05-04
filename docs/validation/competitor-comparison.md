@@ -23,7 +23,7 @@ different things** — see "What each benchmark actually measures" below.
 | Anthropic Claude memory | sub-task only (abstention 86–93%) | Filesystem-based, recently extended to Managed Agents. |
 | Google Gemini | not measured | Memory only in Code Assist (narrow scope). |
 | xAI Grok | not measured | Reviewers explicitly call out "lack of memory is a real handicap." |
-| **AgentGC** | **TBD** | Run on May 2026 baseline pending |
+| **AgentGC** | **98.4%** (R@5, M8b hybrid + Azure text-embedding-3-large, no LLM rerank) | See [`2026-05-05-longmemeval-held-out.md`](2026-05-05-longmemeval-held-out.md). Pure retrieval; tuned on dev-50, scored once on the 450-question held-out split (`lme_split_50_450.json`, copied verbatim from mempalace). Note: most competitor numbers above are answer-accuracy on the full QA pipeline (retrieval + LLM); AgentGC's 98.4% measures retrieval recall@5 only. The numbers are not directly comparable in shape. |
 
 ## AgentGC's measured numbers (the things our README claims)
 
