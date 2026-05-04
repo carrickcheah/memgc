@@ -7,7 +7,7 @@ use crate::memory::{Memory, Query};
 use crate::storage::{
     Result, Storage, StorageError, SweepConfig, SweepStats, filter_sort_paginate,
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::Row;
 use sqlx::sqlite::{SqlitePool, SqlitePoolOptions};
 use uuid::Uuid;
@@ -250,11 +250,10 @@ fn row_to_memory(row: &sqlx::sqlite::SqliteRow) -> Result<Memory> {
     let query_hashes: Vec<String> = serde_json::from_str(&query_hashes_json).map_err(sqlx_err)?;
 
     let recall_days_json: String = row.try_get("recall_days").map_err(sqlx_err)?;
-    let recall_days: Vec<chrono::NaiveDate> =
-        serde_json::from_str(&recall_days_json).map_err(sqlx_err)?;
+    let recall_days: Vec<NaiveDate> = serde_json::from_str(&recall_days_json).map_err(sqlx_err)?;
 
     let recall_count_i64: i64 = row.try_get("recall_count").map_err(sqlx_err)?;
-    let recall_count = u32::try_from(recall_count_i64.max(0)).unwrap_or(u32::MAX);
+    let recall_count = recall_count_i64.clamp(0, u32::MAX as i64) as u32;
 
     Ok(Memory {
         id,

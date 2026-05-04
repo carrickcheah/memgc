@@ -74,17 +74,14 @@ fn sanitize_query(text: &str) -> Cow<'_, str> {
 /// to the previous sentence boundary (or start of text) and return the
 /// trimmed slice from that boundary through `end`. Returns `None` when
 /// the slice is empty after trimming.
+///
+/// The terminator characters `.`, `!`, `?` are all single-byte ASCII, so
+/// any position one past such a terminator (or `0`) is guaranteed to sit
+/// on a UTF-8 char boundary — no extra boundary walk is required here.
 fn trailing_sentence_ending_at(text: &str, end: usize) -> Option<String> {
     debug_assert!(end < text.len() && text.is_char_boundary(end + 1));
     let prefix = &text[..end];
-    // Look for the previous '.', '!', or '?' that ends the *previous*
-    // sentence. If found, the start of our sentence is one past that.
     let start = prefix.rfind(['.', '!', '?']).map(|i| i + 1).unwrap_or(0);
-    // Step over the boundary char so we don't include it.
-    let mut start = start;
-    while start < text.len() && !text.is_char_boundary(start) {
-        start += 1;
-    }
     let slice = text[start..=end].trim();
     if slice.is_empty() {
         None
