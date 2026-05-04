@@ -33,7 +33,7 @@ pub(super) fn build_request_body(request: &CompletionRequest) -> OpenAIRequest {
     OpenAIRequest {
         model: request.model.clone(),
         messages,
-        max_tokens: request.max_tokens,
+        max_completion_tokens: request.max_tokens,
     }
 }
 
@@ -91,12 +91,13 @@ pub(super) fn parse_response(parsed: OpenAIResponse) -> Result<CompletionRespons
 pub(super) struct OpenAIRequest {
     model: String,
     messages: Vec<OpenAIMessage>,
-    // OpenAI is migrating to `max_completion_tokens` for o-series and
-    // gpt-5+ models; `max_tokens` is silently ignored by those models,
-    // which can produce unbounded output. When M4 introduces the
-    // retrieve query path that may use different models, decide per
-    // model whether to emit `max_tokens` or `max_completion_tokens`.
-    max_tokens: u32,
+    // `max_completion_tokens` is the modern field name. Required by
+    // gpt-5+ and o-series models (which reject `max_tokens` with HTTP
+    // 400). Older models (gpt-4-turbo, gpt-3.5-turbo) also accept it.
+    // We use the new name unconditionally; if a deployment is so old
+    // it only accepts `max_tokens`, the caller can pin to the
+    // Anthropic client or wait for a versioned-field upgrade.
+    max_completion_tokens: u32,
 }
 
 #[derive(Serialize)]
