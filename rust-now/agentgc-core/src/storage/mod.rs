@@ -7,8 +7,8 @@
 //! ## Adapters
 //!
 //! - [`InMemoryStorage`] — process-local, for tests and quick demos.
-//! - `SqliteStorage` — local file default (M2 follow-up commit).
-//! - `PostgresStorage` — production with auto-migrate (M2 follow-up commit).
+//! - [`SqliteStorage`] — local file or in-memory SQLite (auto-migrating).
+//! - `PostgresStorage` — production with auto-migrate (M2 follow-up).
 //!
 //! ## Same-id semantics
 //!
@@ -21,7 +21,12 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 pub mod in_memory;
+pub mod sqlite;
 pub use in_memory::InMemoryStorage;
+pub use sqlite::SqliteStorage;
+
+#[cfg(test)]
+pub(crate) mod contract;
 
 /// Errors produced by storage backends.
 #[derive(Debug, thiserror::Error)]
@@ -90,4 +95,41 @@ pub trait Storage: Send + Sync {
             Ok(())
         }
     }
+}
+
+/// Apply the post-fetch filter, sort, and pagination contract that every
+/// adapter must obey. Both `InMemoryStorage::query` and `SqliteStorage::query`
+/// fetch rows by `scope` from their respective backends, then call this
+/// helper to apply `tags`, `text`, sort order, and limit/offset uniformly.
+///
+/// Centralizing this here is what makes the contract test suite meaningful:
+/// every adapter producing the same outputs for the same inputs is a
+/// downstream consequence of sharing this function.
+pub(crate) fn filter_sort_paginate(memories: Vec<Memory>, query: &Query) -> Vec<Memory> {
+    // Hoist the lowercase needle out of the per-row loop.
+    let needle = query.text.as_deref().map(str::to_lowercase);
+
+    let mut results: Vec<Memory> = memories
+        .into_iter()
+        .filter(|m| query.tags.is_empty() || query.tags.iter().any(|t| m.tags.contains(t)))
+        .filter(|m| match &needle {
+            None => true,
+            Some(n) => m.content.to_lowercase().contains(n),
+        })
+        .collect();
+
+    // `total_cmp` gives a deterministic order even for NaN / infinity —
+    // see `Memory::with_importance` for the construction-time clamp that
+    // prevents these in normal use.
+    results.sort_by(|a, b| {
+        b.importance
+            .total_cmp(&a.importance)
+            .then(b.created_at.cmp(&a.created_at))
+    });
+
+    results
+        .into_iter()
+        .skip(query.offset)
+        .take(query.limit)
+        .collect()
 }
