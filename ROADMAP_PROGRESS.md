@@ -29,8 +29,8 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 
 - [x] **LME-A** — Harness + dataset (borrow `lme_split_50_450.json` from mempalace)
 - [x] **LME-B** — Tune on dev 50 (do NOT touch held-out)
-- [ ] **LME-C** — Single held-out 450 run with locked RetrieveConfig
-- [ ] **LME-D** — Disclose per mempalace's Benchmark Integrity pattern
+- [x] **LME-C** — Single held-out 450 run with locked RetrieveConfig (R@5=0.984)
+- [WIP] **LME-D** — Disclose per mempalace's Benchmark Integrity pattern
 
 ## M9 — Python wheel via maturin
 

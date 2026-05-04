@@ -150,3 +150,81 @@ text-embedding-3-large; that's a future bench item.
 The locked R@5 = `0.984` is the publishable number for AgentGC's
 "AgentGC LongMemEval R@5" row in
 `docs/validation/competitor-comparison.md`.
+
+---
+
+## Benchmark Integrity disclosure
+
+(Mirrors the mempalace "Benchmark Integrity" pattern — every claim a
+reviewer might press on, stated explicitly with no hand-waving.)
+
+**What was tuned on dev-50:**
+- `vector_weight` swept over {0.0, 0.5, 0.6, 0.7}
+- `bm25_weight` paired so the two weights summed to 1.0
+- `candidate_multiplier` not swept (default 3 used throughout)
+- BM25 token-bucket boundaries not tuned (default Mem0 bands)
+- Embedder choice not tuned (Azure text-embedding-3-large only)
+- All other `RetrieveConfig` fields unchanged from
+  `RetrieveConfig::default()` apart from `limit = 10`
+
+**What was measured on held-out 450:**
+- The `0.7 / 0.3 / 3` configuration locked from the dev sweep — no
+  re-tuning, no parameter changes between dev and held-out runs.
+- A single execution; no "best of N" selection. The reproduction
+  command above invoked `--subset held-out` exactly once, with the
+  exact CLI flags shown.
+
+**Was an LLM re-rank used?**
+- **No.** The headline R@5 = `0.984` is pure retrieval. No
+  generative reranker, no LLM judge, no abstention layer. The
+  embedder produces a vector, the cosine + BM25 channels rank
+  candidates, and the top-K session_ids are scored against the
+  labelled `answer_session_ids`. Nothing else.
+
+**Embedder + model used:**
+- Azure OpenAI deployment of `text-embedding-3-large`, returning
+  3072-dim vectors. API version `2023-05-15`. Per-input batch
+  size capped at 16 (`AzureOpenAIEmbedder::MAX_BATCH_SIZE`); per-
+  input length capped at 7500 tokens via
+  `tokenize::truncate_to_token_budget` (50% head + 45% tail) so
+  the provider's 8192-token input cap doesn't reject ~5% of
+  longer sessions.
+
+**Reproduction command (verbatim):**
+
+```bash
+AZURE_EMBEDDING_API_KEY=<your-key> \
+AZURE_EMBEDDING_ENDPOINT=https://<resource>.cognitiveservices.azure.com \
+AZURE_EMBEDDING_DEPLOYMENT=text-embedding-3-large \
+AZURE_EMBEDDING_API_VERSION=2023-05-15 \
+cargo run --release --example longmemeval -- \
+  --data /tmp/longmemeval-data/longmemeval_s_cleaned.json \
+  --subset held-out \
+  --vector-weight 0.7 --bm25-weight 0.3 --candidate-multiplier 3
+```
+
+**Data provenance:**
+- `longmemeval_s_cleaned.json` downloaded from
+  https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned
+  on 2026-05-05.
+- `lme_split_50_450.json` copied verbatim from
+  `mempalace/benchmarks/lme_split_50_450.json` so AgentGC's
+  held-out 450 are bit-for-bit the same questions mempalace
+  reports against.
+
+**File-read audit (held-out integrity):**
+The harness reads the held-out 450 question_ids from
+`benchmarks/lme_split_50_450.json` (via `--subset held-out`) and
+the corresponding entries from `longmemeval_s_cleaned.json`. No
+test or dev tooling reads the held-out subset. The dev-50 run
+([`2026-05-05-longmemeval-dev.md`](./2026-05-05-longmemeval-dev.md))
+read only the dev 50 entries via `--subset dev`. The locked
+configuration was committed before this held-out run executed.
+
+**If this configuration is later modified:** the R@5 = 0.984
+becomes contaminated and must be discarded. A re-publishable
+measurement would require either (a) sourcing a fresh held-out
+split that the new configuration has not been exposed to, or
+(b) restoring the locked configuration exactly as committed in
+`docs/validation/2026-05-05-longmemeval-dev.md` (LME-B) and re-
+running on the same held-out 450 once.
