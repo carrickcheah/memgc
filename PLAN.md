@@ -158,11 +158,42 @@ Four shipped pieces:
 `5d739be`, `9cd6cc2`, `ca9432d`, `e3be8e4`. 136 tests passing (was
 125 pre-M7a). clippy clean. fmt clean.
 
-**Deferred to M7b:** the 6-component scored sweep — replaces today's
-linear decay with a weighted score (frequency, relevance, diversity,
-recency, consolidation, conceptual). Blocks on a SQL-strategy ADR
-because SQLite has no built-in `EXP()` for the recency component.
-Recall fields shipped in M7a are the inputs the score will read.
+---
+
+### M7b — Scored sweep (✅ shipped 2026-05-04)
+
+**What:** Replaces M7a's linear-decay sweep with a 6-component weighted
+score borrowed from openclaw `short-term-promotion.ts:43-50`. SQL
+strategy locked by [Q6 ADR](docs/decisions/Q6-scored-sweep-sql-strategy.md):
+fetch in transaction, score in Rust, batch DELETE.
+
+**Components** (each normalized to `[0, 1]`, weighted, summed):
+- frequency `0.24` — `log1p(recall_count) / log1p(10)`
+- relevance `0.30` — `importance`
+- diversity `0.15` — `distinct query hashes / 5`
+- recency `0.15` — `exp(-ln(2) · age / 14d)` (half-life decay)
+- consolidation `0.10` — `distinct recall days / 16`
+- conceptual `0.06` — `tags / 6`
+
+A row scoring at or below `SweepConfig::survival_threshold` (default
+`0.05`) is collected. TTL-expired rows are deleted regardless of score.
+
+**Public API changes (breaking):**
+- `SweepConfig`: drops `decay_amount`/`decay_after`/`gc_threshold`,
+  adds `weights: ScoreWeights`, `half_life: Duration`,
+  `survival_threshold: f64`.
+- `SweepStats`: drops `decayed`, adds `scanned` so callers can compute
+  survival ratio without a follow-up COUNT.
+- `Memory::score(now, &weights, half_life) -> f64` — new public method.
+
+**Done when:** ✅ ADR `cbd03d2`, implementation `dc55756`. 146 tests
+passing (was 136 pre-M7b — 8 score-component tests + 1 handle test +
+9 sweep contract tests rewritten in place). clippy clean. fmt clean.
+
+**Three new defensible README claims** unlocked by M7b: curation (not
+just compression), calibrated decay (no magic numbers — half-life
+borrowed from openclaw), and inspectable scoring (per-component
+breakdown is structurally available for future `gc.explain()`).
 
 ---
 

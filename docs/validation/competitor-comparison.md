@@ -38,18 +38,21 @@ Numbers measured with the harness in
 [`rust-now/agentgc-core/examples/validation_suite.rs`](../../rust-now/agentgc-core/examples/validation_suite.rs).
 Latest report: [`2026-05-04-cost-and-latency.md`](2026-05-04-cost-and-latency.md).
 
-## Capability matrix (post-M7a, 2026-05-04)
+## Capability matrix (post-M7b, 2026-05-04)
 
 Borrowed-from-the-field defenses that nothing else in the table currently
-ships in a stateless library. Background: [`docs/plans/M7-scored-sweep-and-injection-safety.md`](../plans/M7-scored-sweep-and-injection-safety.md).
+ships in a stateless library. Background:
+[`docs/plans/M7-scored-sweep-and-injection-safety.md`](../plans/M7-scored-sweep-and-injection-safety.md),
+[`docs/decisions/Q6-scored-sweep-sql-strategy.md`](../decisions/Q6-scored-sweep-sql-strategy.md).
 
-| Capability | OMEGA | Mem0 | Mastra | Zep | OpenAI | AgentGC (post-M7a) |
+| Capability | OMEGA | Mem0 | Mastra | Zep | OpenAI | AgentGC (post-M7b) |
 | --- | --- | --- | --- | --- | --- | --- |
 | Injection-safe `extract()` (rejects 6 openclaw patterns) | ❌ | ❌ | ❌ | ❌ | partial | ✅ |
 | `<relevant-memories>` wrap on `consolidate()` (with closing-tag escape) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Query sanitizer on `retrieve()` (200-char threshold) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
-| Recall-signal tracking (frequency + diversity + consolidation) | ❌ | partial | ❌ | partial | ❌ | ✅ schema |
-| Scored sweep (6-component weighted GC) | ❌ | ❌ | ❌ | ❌ | ❌ | M7b |
+| Recall-signal tracking (frequency + diversity + consolidation) | ❌ | partial | ❌ | partial | ❌ | ✅ |
+| Scored sweep (6-component weighted GC) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Calibrated decay (documented half-life, tunable weights) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
 
 ## What each benchmark actually measures
 

@@ -25,7 +25,9 @@ Most "memory" solutions are just vector search wrappers. They miss:
 - Forgetting old or irrelevant facts
 - Full data ownership
 - **Injection-safe by default** — hostile user content stays data, never instructions, even when round-tripped through `consolidate()`
-- **Recall-aware retrieval** — every `retrieve()` records frequency and recency signals so future GC can make principled keep/drop decisions
+- **Recall-aware retrieval** — every `retrieve()` records frequency and recency signals so the sweep makes principled keep/drop decisions
+- **Curation, not just compression** — `gc.sweep()` scores every memory on six signals (frequency, relevance, diversity, recency, consolidation, conceptual) instead of treating them all as equally collectable
+- **Calibrated decay** — half-life-based forgetting with documented defaults (14-day half-life, six tunable weights), no magic numbers
 
 AgentGC solves all of that.
 

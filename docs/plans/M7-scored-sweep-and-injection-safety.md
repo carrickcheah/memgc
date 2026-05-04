@@ -1,9 +1,21 @@
 # M7 — Scored sweep + injection-safe memory
 
-Status: **M7a in progress, M7b deferred**
+Status: **✅ Shipped 2026-05-04 — M7a (5 commits) + M7b (2 commits)**
 Authored: 2026-05-04
 Source signal: borrowed from `mempalace` (query sanitizer) and `openclaw` (injection guard, untrusted-data wrapper, scored memory promotion).
-Reviewer signoff: see `docs/plans/M7-evidence-finder-review.md` (this file embeds the review's verdicts inline).
+Reviewer signoff: evidence-finder + code-simplifier + code-reviewer at each phase boundary.
+
+**Final commits:**
+- M7a phase 1: `711f316` — Memory recall fields + sqlite migration
+- M7a phase 3: `5d739be` — Injection guard + `<relevant-memories>` wrap
+- M7a phase 4: `9cd6cc2` — Query sanitizer
+- M7a polish + review fix: `ca9432d`, `e3be8e4`
+- M7a docs: `ac73018`
+- M7b ADR: `cbd03d2` — Q6 SQL strategy locked Option B
+- M7b implementation: `dc55756` — scored sweep, 6-component formula
+- M7b docs: this commit
+
+**Final test count:** 146 (was 125 pre-M7). 21 new tests, zero removed.
 
 ---
 
@@ -268,11 +280,11 @@ One sentence appended to the consolidate-spearhead line:
 
 ---
 
-# M7b — Scored sweep (deferred)
+# M7b — Scored sweep (✅ shipped)
 
-Not built in M7a. Lands as its own milestone after the SQL-strategy ADR.
+Locked by the [Q6 ADR](../decisions/Q6-scored-sweep-sql-strategy.md) and implemented in commit `dc55756`. Section below is preserved as the as-shipped record (option chosen + rationale).
 
-## The decision that gates M7b
+## The decision that gated M7b
 
 SQLite's default build has no `EXP()` function. The current `gc.sweep()` runs three SQL statements in a single transaction (`UPDATE importance - ?` + two `DELETE`s). The 6-component score requires `exp(-ln(2) * age / half_life)` somewhere.
 
