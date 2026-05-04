@@ -7,7 +7,7 @@
 //! Test isolation: every contract function takes ownership of a fresh
 //! `S: Storage` instance, so state never leaks between tests.
 
-use crate::memory::{Memory, Query, ScoreWeights};
+use crate::memory::{Memory, MemoryStatus, Query, ScoreWeights};
 use crate::storage::{Storage, SweepConfig};
 use chrono::{Duration, Utc};
 use uuid::Uuid;
@@ -257,6 +257,129 @@ pub async fn find_by_hash_returns_existing_row<S: Storage>(storage: S) {
         .expect("hash lookup should hit");
     assert_eq!(found.id, id);
     assert_eq!(found.content, "User prefers dark mode.");
+}
+
+pub async fn archive_excludes_row_from_default_query<S: Storage>(storage: S) {
+    // M8a phase 3 — archive() flips a row's status to Archived.
+    // Default query returns Active rows only, so the archived row
+    // disappears from retrieval. The row itself stays in storage.
+    let m = Memory::new("u", "to be archived");
+    let id = m.id;
+    let lineage_id = m.lineage_id;
+    storage.save(m).await.unwrap();
+
+    storage.archive(id).await.unwrap();
+
+    // Default query: archived row is invisible.
+    let active = storage.query(&Query::for_scope("u")).await.unwrap();
+    assert!(
+        active.is_empty(),
+        "archived row must be hidden from default query"
+    );
+
+    // include_archived: archived row is visible again.
+    let q = Query {
+        include_archived: true,
+        ..Query::for_scope("u")
+    };
+    let visible = storage.query(&q).await.unwrap();
+    assert_eq!(visible.len(), 1);
+    assert_eq!(visible[0].status, MemoryStatus::Archived);
+
+    // history(): archived row appears in the chain.
+    let chain = storage.history(lineage_id).await.unwrap();
+    assert_eq!(chain.len(), 1);
+    assert_eq!(chain[0].status, MemoryStatus::Archived);
+}
+
+pub async fn archive_missing_id_is_silent<S: Storage>(storage: S) {
+    // Mirror SQL UPDATE-on-missing-row semantics: archiving an id that
+    // doesn't exist is a no-op, not an error.
+    let result = storage.archive(Uuid::now_v7()).await;
+    assert!(result.is_ok());
+}
+
+pub async fn history_returns_empty_for_unknown_lineage<S: Storage>(storage: S) {
+    let chain = storage.history(Uuid::now_v7()).await.unwrap();
+    assert!(chain.is_empty());
+}
+
+pub async fn history_returns_full_chain_ordered_by_version<S: Storage>(storage: S) {
+    // Three rows in the same lineage at versions 1, 2, 3 with the v3
+    // row Active and v1/v2 Archived. history() returns all three in
+    // ascending version order.
+    let mut v1 = Memory::new("u", "first version");
+    v1.status = MemoryStatus::Archived;
+    let lineage = v1.lineage_id;
+
+    let mut v2 = Memory::new("u", "second version");
+    v2.lineage_id = lineage;
+    v2.version = 2;
+    v2.status = MemoryStatus::Archived;
+
+    let mut v3 = Memory::new("u", "third version");
+    v3.lineage_id = lineage;
+    v3.version = 3;
+    // v3 keeps default Active status.
+
+    storage.save(v1).await.unwrap();
+    storage.save(v2).await.unwrap();
+    storage.save(v3).await.unwrap();
+
+    let chain = storage.history(lineage).await.unwrap();
+    assert_eq!(chain.len(), 3);
+    assert_eq!(chain[0].version, 1);
+    assert_eq!(chain[1].version, 2);
+    assert_eq!(chain[2].version, 3);
+    assert_eq!(chain[0].content, "first version");
+    assert_eq!(chain[2].content, "third version");
+    assert_eq!(chain[2].status, MemoryStatus::Active);
+}
+
+pub async fn sweep_skips_archived_rows<S: Storage>(storage: S) {
+    // Archived rows are immortal until explicit delete() — sweep() must
+    // not touch them, even if their score would otherwise put them at
+    // collection threshold. This is the audit guarantee.
+    let mut ancient_archived = mk_aged("u", "ancient archived", Duration::days(365));
+    ancient_archived.importance = 0.0;
+    ancient_archived.status = MemoryStatus::Archived;
+    storage.save(ancient_archived).await.unwrap();
+
+    let mut ancient_active = mk_aged("u", "ancient active", Duration::days(365));
+    ancient_active.importance = 0.0;
+    storage.save(ancient_active).await.unwrap();
+
+    let stats = storage.sweep(&SweepConfig::default()).await.unwrap();
+    assert_eq!(stats.scanned, 1, "sweep must only scan Active rows");
+    assert_eq!(stats.collected, 1, "active row should be collected");
+
+    // Archived row survives.
+    let q = Query {
+        include_archived: true,
+        ..Query::for_scope("u")
+    };
+    let remaining = storage.query(&q).await.unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].content, "ancient archived");
+}
+
+pub async fn find_by_hash_skips_archived_rows<S: Storage>(storage: S) {
+    // Dedup must not match against an archived row — the user has
+    // moved past that version of the content. Storing the same text
+    // again should produce a fresh active row.
+    let mut archived = Memory::new("u", "shared content");
+    archived.status = MemoryStatus::Archived;
+    let archived_id = archived.id;
+    storage.save(archived).await.unwrap();
+
+    let hit = storage
+        .find_by_hash("u", &Memory::compute_hash("shared content"))
+        .await
+        .unwrap();
+    assert!(
+        hit.is_none() || hit.as_ref().unwrap().id != archived_id,
+        "dedup must not match an archived row"
+    );
 }
 
 pub async fn find_by_hash_is_scope_isolated<S: Storage>(storage: S) {

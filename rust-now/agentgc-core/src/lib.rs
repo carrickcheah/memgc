@@ -21,6 +21,7 @@ pub use agent::{AgentError, AgentGC};
 pub use consolidate::consolidate;
 pub use extract::extract;
 pub use governor::{Decision, Governor, GovernorConfig, GovernorError};
+pub use memory::{Memory, MemoryStatus};
 pub use retrieve::retrieve;
 pub use schema::AgentState;
 pub use storage::{SweepConfig, SweepStats};

@@ -143,6 +143,22 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
         Ok(self.storage.sweep(config).await?)
     }
 
+    /// Archive a memory by id. The row stays in storage but is filtered
+    /// out of `retrieve()` and `sweep()`. Use [`history`] to walk the
+    /// full version chain including archived versions.
+    ///
+    /// [`history`]: Self::history
+    pub async fn archive(&self, id: uuid::Uuid) -> Result<(), AgentError> {
+        Ok(self.storage.archive(id).await?)
+    }
+
+    /// Return every version of a memory's lineage chain, ordered by
+    /// `version` ascending. Includes Active + Archived + Deleted rows
+    /// so audit and rollback flows have a complete picture.
+    pub async fn history(&self, lineage_id: uuid::Uuid) -> Result<Vec<Memory>, AgentError> {
+        Ok(self.storage.history(lineage_id).await?)
+    }
+
     /// Internal: ask the governor whether `payload` is allowed. No-op when
     /// no governor is attached. Both call sites discard the `Decision` so
     /// we don't propagate it.

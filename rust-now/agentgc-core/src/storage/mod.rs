@@ -156,6 +156,26 @@ pub trait Storage: Send + Sync {
         }
     }
 
+    /// Mark a memory as archived. Archived rows stay in storage (the
+    /// audit guarantee) but are excluded from default `query`,
+    /// `find_by_hash`, and `sweep` operations. Use [`history`] to walk
+    /// the version chain including archived rows.
+    ///
+    /// Archiving a non-existent id is a no-op (matches SQL UPDATE
+    /// semantics — same shape as `delete`/`touch`). Archiving an
+    /// already-archived row is also a no-op.
+    ///
+    /// [`history`]: Self::history
+    fn archive(&self, id: Uuid) -> impl Future<Output = Result<()>> + Send;
+
+    /// Return every version of a memory's lineage chain, ordered by
+    /// `version` ascending. Includes Active *and* Archived rows so
+    /// audit / rollback flows have a complete picture. Deleted rows
+    /// are also included (they're tombstones, not gone).
+    ///
+    /// Returns an empty `Vec` when no row matches the lineage_id.
+    fn history(&self, lineage_id: Uuid) -> impl Future<Output = Result<Vec<Memory>>> + Send;
+
     /// Look up a memory by its `content_hash` within a scope. Returns
     /// `Ok(Some(memory))` on hit, `Ok(None)` on miss. Powers the M8a
     /// dedup path in `extract()` — call this before writing to avoid
@@ -180,6 +200,7 @@ pub trait Storage: Send + Sync {
                 tags: Vec::new(),
                 text: None,
                 vector: None,
+                include_archived: false,
             };
             let rows = self.query(&q).await?;
             Ok(rows.into_iter().find(|m| m.content_hash == hash))

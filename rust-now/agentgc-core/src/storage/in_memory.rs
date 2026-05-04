@@ -42,10 +42,19 @@ impl Storage for InMemoryStorage {
         // Pull every row in scope, then delegate to the shared helper so
         // this adapter produces byte-identical output to SqliteStorage
         // for the same inputs (the contract suite enforces this).
+        //
+        // M8a phase 3: status filter mirrors the SQLite adapter. Default
+        // is Active-only; `include_archived` adds Archived rows. Deleted
+        // is never returned (use history() for those).
         let in_scope: Vec<Memory> = self
             .map()
             .values()
             .filter(|m| m.scope == query.scope)
+            .filter(|m| match m.status {
+                crate::memory::MemoryStatus::Active => true,
+                crate::memory::MemoryStatus::Archived => query.include_archived,
+                crate::memory::MemoryStatus::Deleted => false,
+            })
             .cloned()
             .collect();
         Ok(filter_sort_paginate(in_scope, query))
@@ -63,18 +72,44 @@ impl Storage for InMemoryStorage {
         Ok(())
     }
 
+    async fn archive(&self, id: Uuid) -> Result<()> {
+        if let Some(m) = self.map().get_mut(&id) {
+            m.status = crate::memory::MemoryStatus::Archived;
+        }
+        Ok(())
+    }
+
+    async fn history(&self, lineage_id: Uuid) -> Result<Vec<Memory>> {
+        let mut rows: Vec<Memory> = self
+            .map()
+            .values()
+            .filter(|m| m.lineage_id == lineage_id)
+            .cloned()
+            .collect();
+        rows.sort_by_key(|m| m.version);
+        Ok(rows)
+    }
+
     async fn sweep(&self, config: &SweepConfig) -> Result<SweepStats> {
         // Q6 ADR Option B: score in Rust, then delete. The mutex held
         // across the whole function gives the same atomicity guarantee
         // as the SqliteStorage transaction wrapper.
+        //
+        // M8a phase 3: sweep operates on Active rows only. Archived
+        // rows are immortal until explicit delete() — that's the
+        // audit guarantee.
         let now = Utc::now();
         let mut map = self.map();
-        let scanned = map.len() as u64;
+        let active_rows: Vec<&Memory> = map
+            .values()
+            .filter(|m| m.status == crate::memory::MemoryStatus::Active)
+            .collect();
+        let scanned = active_rows.len() as u64;
 
         let mut expired: u64 = 0;
         let mut collected: u64 = 0;
-        let to_delete: Vec<Uuid> = map
-            .values()
+        let to_delete: Vec<Uuid> = active_rows
+            .iter()
             .filter_map(|m| {
                 if config.enforce_ttl && is_ttl_expired(m, now) {
                     expired += 1;
@@ -176,6 +211,30 @@ mod tests {
     #[tokio::test]
     async fn find_by_hash_is_scope_isolated() {
         contract::find_by_hash_is_scope_isolated(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn archive_excludes_row_from_default_query() {
+        contract::archive_excludes_row_from_default_query(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn archive_missing_id_is_silent() {
+        contract::archive_missing_id_is_silent(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn history_returns_empty_for_unknown_lineage() {
+        contract::history_returns_empty_for_unknown_lineage(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn history_returns_full_chain_ordered_by_version() {
+        contract::history_returns_full_chain_ordered_by_version(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_skips_archived_rows() {
+        contract::sweep_skips_archived_rows(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn find_by_hash_skips_archived_rows() {
+        contract::find_by_hash_skips_archived_rows(fresh().await).await;
     }
     #[tokio::test]
     async fn sweep_empty_storage_is_noop() {

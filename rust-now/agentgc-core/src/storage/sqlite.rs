@@ -56,9 +56,10 @@ impl Storage for SqliteStorage {
             INSERT INTO agentgc_memories (
                 id, scope, content, importance, tags, created_at,
                 last_accessed, ttl_seconds, embedding, metadata,
-                recall_count, query_hashes, recall_days, content_hash
+                recall_count, query_hashes, recall_days, content_hash,
+                status, version, lineage_id
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 scope         = excluded.scope,
                 content       = excluded.content,
@@ -72,7 +73,10 @@ impl Storage for SqliteStorage {
                 recall_count  = excluded.recall_count,
                 query_hashes  = excluded.query_hashes,
                 recall_days   = excluded.recall_days,
-                content_hash  = excluded.content_hash
+                content_hash  = excluded.content_hash,
+                status        = excluded.status,
+                version       = excluded.version,
+                lineage_id    = excluded.lineage_id
             "#,
         )
         .bind(memory.id.to_string())
@@ -89,6 +93,9 @@ impl Storage for SqliteStorage {
         .bind(&query_hashes_json)
         .bind(&recall_days_json)
         .bind(&memory.content_hash)
+        .bind(memory.status.as_str())
+        .bind(memory.version)
+        .bind(memory.lineage_id.to_string())
         .execute(&self.pool)
         .await
         .map_err(sqlx_err)?;
@@ -101,19 +108,35 @@ impl Storage for SqliteStorage {
         // tag/text filters, sort order, and pagination so this adapter
         // produces byte-identical output to InMemoryStorage for the same
         // inputs (the entire point of the contract suite).
-        let rows = sqlx::query(
+        //
+        // M8a phase 3: filter by status. Default `Active` only;
+        // `include_archived = true` adds Archived rows (audit / rollback).
+        // Deleted rows are never returned via query (use history() for
+        // those if a caller has a legitimate need).
+        let sql = if query.include_archived {
             r#"
             SELECT id, scope, content, importance, tags, created_at,
                    last_accessed, ttl_seconds, embedding, metadata,
-                   recall_count, query_hashes, recall_days, content_hash
+                   recall_count, query_hashes, recall_days, content_hash,
+                   status, version, lineage_id
             FROM agentgc_memories
-            WHERE scope = ?
-            "#,
-        )
-        .bind(&query.scope)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(sqlx_err)?;
+            WHERE scope = ? AND status IN ('active', 'archived')
+            "#
+        } else {
+            r#"
+            SELECT id, scope, content, importance, tags, created_at,
+                   last_accessed, ttl_seconds, embedding, metadata,
+                   recall_count, query_hashes, recall_days, content_hash,
+                   status, version, lineage_id
+            FROM agentgc_memories
+            WHERE scope = ? AND status = 'active'
+            "#
+        };
+        let rows = sqlx::query(sql)
+            .bind(&query.scope)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(sqlx_err)?;
 
         let memories: Vec<Memory> = rows.iter().map(row_to_memory).collect::<Result<Vec<_>>>()?;
 
@@ -135,13 +158,17 @@ impl Storage for SqliteStorage {
         // Indexed lookup against the M8a UNIQUE(scope, content_hash)
         // index — O(log n) instead of the trait default's O(n) scan.
         // Empty hash (legacy rows) is excluded by the partial index.
+        // Active-only: dedup against archived rows would defeat the
+        // archive-don't-delete guarantee (the user already moved past
+        // that version of the content).
         let row = sqlx::query(
             r#"
             SELECT id, scope, content, importance, tags, created_at,
                    last_accessed, ttl_seconds, embedding, metadata,
-                   recall_count, query_hashes, recall_days, content_hash
+                   recall_count, query_hashes, recall_days, content_hash,
+                   status, version, lineage_id
             FROM agentgc_memories
-            WHERE scope = ? AND content_hash = ? AND content_hash != ''
+            WHERE scope = ? AND content_hash = ? AND content_hash != '' AND status = 'active'
             LIMIT 1
             "#,
         )
@@ -152,6 +179,42 @@ impl Storage for SqliteStorage {
         .map_err(sqlx_err)?;
 
         row.as_ref().map(row_to_memory).transpose()
+    }
+
+    async fn archive(&self, id: Uuid) -> Result<()> {
+        // Flip status to Archived. The partial unique index
+        // `idx_agentgc_memories_one_active_per_lineage` only constrains
+        // status='active' rows, so flipping a row to Archived can never
+        // violate the "one Active per lineage" invariant.
+        sqlx::query("UPDATE agentgc_memories SET status = 'archived' WHERE id = ?")
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await
+            .map_err(sqlx_err)?;
+        Ok(())
+    }
+
+    async fn history(&self, lineage_id: Uuid) -> Result<Vec<Memory>> {
+        // Indexed lookup against `idx_agentgc_memories_lineage_version`.
+        // Returns every status (active + archived + deleted) so audit
+        // flows have a complete picture.
+        let rows = sqlx::query(
+            r#"
+            SELECT id, scope, content, importance, tags, created_at,
+                   last_accessed, ttl_seconds, embedding, metadata,
+                   recall_count, query_hashes, recall_days, content_hash,
+                   status, version, lineage_id
+            FROM agentgc_memories
+            WHERE lineage_id = ?
+            ORDER BY version ASC
+            "#,
+        )
+        .bind(lineage_id.to_string())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(sqlx_err)?;
+
+        rows.iter().map(row_to_memory).collect()
     }
 
     async fn touch(&self, id: Uuid, at: DateTime<Utc>) -> Result<()> {
@@ -183,12 +246,17 @@ impl Storage for SqliteStorage {
         let now = Utc::now();
         let mut tx = self.pool.begin().await.map_err(sqlx_err)?;
 
+        // M8a phase 3: sweep operates on Active rows only. Archived
+        // rows are immortal until explicit delete() — that's the audit
+        // guarantee.
         let rows = sqlx::query(
             r#"
             SELECT id, scope, content, importance, tags, created_at,
                    last_accessed, ttl_seconds, embedding, metadata,
-                   recall_count, query_hashes, recall_days, content_hash
+                   recall_count, query_hashes, recall_days, content_hash,
+                   status, version, lineage_id
             FROM agentgc_memories
+            WHERE status = 'active'
             "#,
         )
         .fetch_all(&mut *tx)
@@ -288,6 +356,15 @@ fn row_to_memory(row: &sqlx::sqlite::SqliteRow) -> Result<Memory> {
     let recall_count_i64: i64 = row.try_get("recall_count").map_err(sqlx_err)?;
     let recall_count = recall_count_i64.clamp(0, u32::MAX as i64) as u32;
 
+    let status_str: String = row.try_get("status").map_err(sqlx_err)?;
+    let status: crate::memory::MemoryStatus = status_str.parse().map_err(sqlx_err)?;
+
+    let version_i64: i64 = row.try_get("version").map_err(sqlx_err)?;
+    let version = version_i64.clamp(1, u32::MAX as i64) as u32;
+
+    let lineage_id_str: String = row.try_get("lineage_id").map_err(sqlx_err)?;
+    let lineage_id = Uuid::parse_str(&lineage_id_str).map_err(sqlx_err)?;
+
     Ok(Memory {
         id,
         scope: row.try_get("scope").map_err(sqlx_err)?,
@@ -303,6 +380,9 @@ fn row_to_memory(row: &sqlx::sqlite::SqliteRow) -> Result<Memory> {
         query_hashes,
         recall_days,
         content_hash: row.try_get("content_hash").map_err(sqlx_err)?,
+        status,
+        version,
+        lineage_id,
     })
 }
 
@@ -384,6 +464,30 @@ mod tests {
     #[tokio::test]
     async fn find_by_hash_is_scope_isolated() {
         contract::find_by_hash_is_scope_isolated(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn archive_excludes_row_from_default_query() {
+        contract::archive_excludes_row_from_default_query(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn archive_missing_id_is_silent() {
+        contract::archive_missing_id_is_silent(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn history_returns_empty_for_unknown_lineage() {
+        contract::history_returns_empty_for_unknown_lineage(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn history_returns_full_chain_ordered_by_version() {
+        contract::history_returns_full_chain_ordered_by_version(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn sweep_skips_archived_rows() {
+        contract::sweep_skips_archived_rows(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn find_by_hash_skips_archived_rows() {
+        contract::find_by_hash_skips_archived_rows(fresh().await).await;
     }
     #[tokio::test]
     async fn sweep_empty_storage_is_noop() {

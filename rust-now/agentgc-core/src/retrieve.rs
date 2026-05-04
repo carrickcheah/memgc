@@ -115,6 +115,7 @@ pub async fn retrieve<S: Storage>(
         tags: Vec::new(),
         text: (!sanitized.is_empty()).then(|| sanitized.into_owned()),
         vector: None,
+        include_archived: false,
     };
 
     let memories = storage.query(&query).await?;

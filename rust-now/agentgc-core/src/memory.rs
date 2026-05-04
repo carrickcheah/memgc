@@ -21,6 +21,55 @@ pub const MAX_QUERY_HASHES: usize = 32;
 /// because the score saturates as the array fills.
 pub const MAX_RECALL_DAYS: usize = 16;
 
+/// Lifecycle status for a [`Memory`] row. Powers the M8a auditable-
+/// memory contract: updates archive-not-delete, so a memory's full
+/// version history stays inspectable. The default `Storage::query`
+/// returns only `Active` rows; pass `Query::include_archived = true`
+/// to see archived versions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MemoryStatus {
+    /// The current, retrievable version. Default for new rows. At most
+    /// one `Active` row per `lineage_id` is enforced by a partial
+    /// unique index in SQLite.
+    Active,
+    /// A superseded prior version. Excluded from default queries and
+    /// from `Storage::sweep`, but preserved on disk for audit / rollback.
+    Archived,
+    /// Soft-deleted. Caller has indicated this row should be treated
+    /// as gone. Reserved for future use; currently produced only when
+    /// a caller explicitly sets it via `Memory::with_status`.
+    Deleted,
+}
+
+impl MemoryStatus {
+    /// Lower-case wire form used by SQLite TEXT columns and JSON.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Active => "active",
+            Self::Archived => "archived",
+            Self::Deleted => "deleted",
+        }
+    }
+}
+
+/// Parse failure for [`MemoryStatus::from_wire`].
+#[derive(Debug, thiserror::Error)]
+#[error("unknown memory status: {0}")]
+pub struct InvalidMemoryStatus(pub String);
+
+impl std::str::FromStr for MemoryStatus {
+    type Err = InvalidMemoryStatus;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "active" => Ok(Self::Active),
+            "archived" => Ok(Self::Archived),
+            "deleted" => Ok(Self::Deleted),
+            other => Err(InvalidMemoryStatus(other.to_string())),
+        }
+    }
+}
+
 /// Diversity component normalizer. A row with this many distinct query
 /// hashes saturates the diversity component; more hashes don't raise
 /// the score further. Borrowed from openclaw `short-term-promotion.ts`
@@ -109,6 +158,21 @@ pub struct Memory {
     /// this with a `UNIQUE(scope, content_hash)` index so dedup is
     /// race-safe under concurrent writers.
     pub content_hash: String,
+    /// Lifecycle marker. Defaults to [`MemoryStatus::Active`]. The
+    /// default `Storage::query` returns only `Active` rows; archived
+    /// versions are preserved for audit but invisible to retrieval.
+    pub status: MemoryStatus,
+    /// Monotonic version within a [`lineage_id`] chain. Starts at 1
+    /// for a fresh memory; updates produce a new row at version + 1.
+    ///
+    /// [`lineage_id`]: Self::lineage_id
+    pub version: u32,
+    /// Identifier shared across all versions of a memory's history.
+    /// For a brand-new memory, defaults to the row's own `id` — the
+    /// chain has length 1. When an update produces a new row, the new
+    /// row inherits the original lineage_id; the prior row keeps its
+    /// own id but flips `status` to `Archived`.
+    pub lineage_id: Uuid,
 }
 
 impl Memory {
@@ -122,8 +186,9 @@ impl Memory {
     pub fn new(scope: impl Into<String>, content: impl Into<String>) -> Self {
         let content = content.into();
         let content_hash = Self::compute_hash(&content);
+        let id = Uuid::now_v7();
         Self {
-            id: Uuid::now_v7(),
+            id,
             scope: scope.into(),
             content,
             importance: 0.5,
@@ -137,6 +202,9 @@ impl Memory {
             query_hashes: Vec::new(),
             recall_days: Vec::new(),
             content_hash,
+            status: MemoryStatus::Active,
+            version: 1,
+            lineage_id: id, // own row is the start of its lineage
         }
     }
 
@@ -239,10 +307,15 @@ pub struct Query {
     /// Embedding vector for similarity search. Backends without vector
     /// support ignore this field.
     pub vector: Option<Vec<f32>>,
+    /// Include archived versions in results. Defaults to `false` so
+    /// callers see the live-data view by default. Set to `true` for
+    /// audit / rollback flows that want the full lineage. Deleted rows
+    /// are still excluded (use `Storage::history` for those).
+    pub include_archived: bool,
 }
 
 impl Query {
-    /// Default query for a scope: limit 10, no filters.
+    /// Default query for a scope: limit 10, no filters, active rows only.
     pub fn for_scope(scope: impl Into<String>) -> Self {
         Self {
             scope: scope.into(),
@@ -251,6 +324,7 @@ impl Query {
             tags: Vec::new(),
             text: None,
             vector: None,
+            include_archived: false,
         }
     }
 }
@@ -269,6 +343,34 @@ mod tests {
         assert!(m.last_accessed.is_none());
         assert!(m.ttl_seconds.is_none());
         assert!(m.embedding.is_none());
+    }
+
+    #[test]
+    fn memory_new_initialises_lifecycle_fields() {
+        // M8a phase 3 — every fresh memory starts as Active version 1
+        // with its own id as lineage_id (chain of length 1). A future
+        // update produces a new row with the same lineage_id and
+        // version + 1; this test locks the starting state.
+        let m = Memory::new("u", "x");
+        assert_eq!(m.status, MemoryStatus::Active);
+        assert_eq!(m.version, 1);
+        assert_eq!(m.lineage_id, m.id, "lineage_id starts at the row's own id");
+    }
+
+    #[test]
+    fn memory_status_wire_format_round_trips() {
+        // SQLite stores status as TEXT; serde uses lowercase. Verify
+        // the as_str <-> FromStr round-trip is exact, otherwise the
+        // adapter will fail to read back a row it wrote.
+        for variant in [
+            MemoryStatus::Active,
+            MemoryStatus::Archived,
+            MemoryStatus::Deleted,
+        ] {
+            let parsed: MemoryStatus = variant.as_str().parse().unwrap();
+            assert_eq!(parsed, variant);
+        }
+        assert!("nonsense".parse::<MemoryStatus>().is_err());
     }
 
     #[test]
