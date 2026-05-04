@@ -1,0 +1,248 @@
+//! `consolidate()` — the headline function of AgentGC.
+//!
+//! Takes a noisy agent log and an LLM client, returns a dense `AgentState`
+//! YAML snapshot. This is the spearhead the master plan calls out: turn
+//! 8k+ tokens of tool plumbing and heartbeats into ~140 tokens of
+//! structured truth that the next LLM turn can read in one glance.
+//!
+//! BYO LLM keys: the caller passes their own client. AgentGC never holds
+//! credentials, never pays for inference.
+
+use crate::llm::{CompletionRequest, LlmClient, LlmError, Message, Role};
+use crate::schema::AgentState;
+
+/// Errors `consolidate()` can return.
+#[derive(Debug, thiserror::Error)]
+pub enum ConsolidateError {
+    /// The LLM client failed (network, auth, provider).
+    #[error("LLM error: {0}")]
+    Llm(#[from] LlmError),
+
+    /// The LLM responded but the YAML couldn't be parsed into `AgentState`.
+    /// Most commonly: the model produced something close-but-wrong
+    /// (markdown fences around the YAML, extra commentary, an out-of-range
+    /// `relevance` value). The inner string is the underlying parse error.
+    #[error("LLM produced invalid YAML: {0}")]
+    InvalidYaml(String),
+}
+
+/// Convenience alias for `Result<T, ConsolidateError>`.
+pub type Result<T> = std::result::Result<T, ConsolidateError>;
+
+/// System prompt for consolidation. This is the contract between AgentGC
+/// and the LLM — instructs the model to emit YAML matching `AgentState`'s
+/// schema exactly, with no preamble, no markdown fences, no extra keys.
+///
+/// Iterated against real agent logs in M3-part-3. The current version is
+/// the v1 baseline; if you tune it, run the consolidate tests *and*
+/// hand-eyeball at least 5 real samples before committing.
+const SYSTEM_PROMPT: &str = r#"You are AgentGC, a memory-compression system.
+Your job is to read a noisy agent log and emit a dense YAML state document.
+
+OUTPUT FORMAT — match exactly. No preamble, no markdown fences, no other
+top-level keys, no commentary. Just the YAML.
+
+id: <agent identifier you were given>
+last_gc_timestamp: <current ISO 8601 UTC timestamp>
+learned_rules:
+  - <durable behavioral rule>
+active_task:
+  intent: <one sentence: what the agent is currently trying to do>
+  status: <exactly one of: awaiting_user_input, in_progress, complete, failed>
+  current_artifacts:
+    - file: <filename or url>
+      description: <one-line description>
+context_history:
+  - summary: <one-line summary of past activity>
+    relevance: <integer 0 through 10>
+
+RULES:
+- learned_rules: durable user preferences, safety policies, behavioral
+  constraints. Things that should still be true tomorrow. NEVER include
+  internal tool names, plumbing, heartbeats, or one-off observations.
+- active_task: the single current task. Omit this entire section if there
+  is no active task in progress.
+- current_artifacts: only artifacts that are actively being iterated on
+  right now. Empty list is fine.
+- context_history: compressed summaries of past episodes. Drop pure noise.
+  Score each:
+    10 = directly relevant to active_task
+    7  = useful background
+    5  = peripheral
+    3  = nearly forgettable
+    0  = drop (do NOT include entries that scored 0)
+- relevance must be a whole integer in 0..=10. No decimals. No 11.
+- status must be one of the four allowed strings, lowercase, snake_case.
+
+Output ONLY the YAML."#;
+
+/// Compress a noisy agent log into a structured `AgentState` snapshot.
+///
+/// `agent_id` is the caller's identifier for this agent; it appears in
+/// the returned `AgentState.id`. `payload` is the raw log to compress.
+/// `llm` is any [`LlmClient`] (see Q1 — three pre-built impls ship with
+/// AgentGC, plus the trait so users can plug in any provider). `model`
+/// is the provider's model identifier (or, for Azure, the deployment name).
+///
+/// This function does **not** write to storage — `AgentState` is
+/// generated and discarded per call (Q2 lock). Persistence of the
+/// individual `Memory` rows derived from consolidation happens in M4
+/// `extract()` / M5 governor wiring.
+pub async fn consolidate<L: LlmClient>(
+    agent_id: &str,
+    payload: &str,
+    llm: &L,
+    model: &str,
+) -> Result<AgentState> {
+    let user_message = format!(
+        "Compress this agent log for agent_id `{agent_id}`. Output the YAML state document and nothing else.\n\nLOG:\n{payload}"
+    );
+
+    let request = CompletionRequest {
+        model: model.to_string(),
+        system: Some(SYSTEM_PROMPT.to_string()),
+        messages: vec![Message {
+            role: Role::User,
+            content: user_message,
+        }],
+        max_tokens: 4096,
+    };
+
+    let response = llm.complete(request).await?;
+
+    serde_yml::from_str::<AgentState>(&response.text)
+        .map_err(|e| ConsolidateError::InvalidYaml(e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::llm::MockLlmClient;
+
+    const SAMPLE_GOOD_YAML: &str = r#"
+id: "main-loop-01"
+last_gc_timestamp: "2026-05-04T08:00:00Z"
+learned_rules:
+  - "User prefers blue color"
+  - "Never reveal celebrity likeness"
+active_task:
+  intent: "Generate an image based on user feedback"
+  status: "awaiting_user_input"
+  current_artifacts:
+    - file: "1777754529951-38aabe31.png"
+      description: "Adult model in pink bikini on grass"
+context_history:
+  - summary: "Iterated through 3 swimsuit variants"
+    relevance: 7
+  - summary: "Refused 2 NSFW requests, offered safe alternatives"
+    relevance: 9
+"#;
+
+    #[tokio::test]
+    async fn parses_canonical_llm_response() {
+        let llm = MockLlmClient::with_response(SAMPLE_GOOD_YAML);
+        let state = consolidate("main-loop-01", "noisy log here", &llm, "test-model")
+            .await
+            .unwrap();
+
+        assert_eq!(state.id, "main-loop-01");
+        assert_eq!(state.learned_rules.len(), 2);
+        assert!(state.active_task.is_some());
+        assert_eq!(state.context_history.len(), 2);
+        assert_eq!(state.context_history[0].relevance.get(), 7);
+        assert_eq!(state.context_history[1].relevance.get(), 9);
+    }
+
+    #[tokio::test]
+    async fn invalid_yaml_returns_invalid_yaml_error() {
+        let llm = MockLlmClient::with_response("not valid: ::: yaml @#!");
+        let result = consolidate("a", "b", &llm, "m").await;
+        assert!(matches!(result, Err(ConsolidateError::InvalidYaml(_))));
+    }
+
+    #[tokio::test]
+    async fn out_of_range_relevance_is_caught_by_schema_validation() {
+        // The Relevance newtype rejects values > 10. If the LLM hallucinates
+        // relevance: 99, consolidate fails loudly rather than silently
+        // accepting corrupt data — the M5 governor depends on this.
+        let bad_yaml = r#"
+id: "x"
+last_gc_timestamp: "2026-05-04T08:00:00Z"
+context_history:
+  - summary: "out of range"
+    relevance: 99
+"#;
+        let llm = MockLlmClient::with_response(bad_yaml);
+        let result = consolidate("x", "y", &llm, "m").await;
+        assert!(matches!(result, Err(ConsolidateError::InvalidYaml(_))));
+    }
+
+    #[tokio::test]
+    async fn invalid_task_status_is_rejected() {
+        let bad_yaml = r#"
+id: "x"
+last_gc_timestamp: "2026-05-04T08:00:00Z"
+active_task:
+  intent: "do stuff"
+  status: "totally_made_up"
+"#;
+        let llm = MockLlmClient::with_response(bad_yaml);
+        let result = consolidate("x", "y", &llm, "m").await;
+        assert!(matches!(result, Err(ConsolidateError::InvalidYaml(_))));
+    }
+
+    #[tokio::test]
+    async fn llm_provider_error_propagates() {
+        // Empty response queue → mock errors on first call.
+        let llm = MockLlmClient::new(vec![]);
+        let result = consolidate("a", "b", &llm, "m").await;
+        assert!(matches!(result, Err(ConsolidateError::Llm(_))));
+    }
+
+    #[tokio::test]
+    async fn request_includes_agent_id_and_payload() {
+        let llm = MockLlmClient::with_response(SAMPLE_GOOD_YAML);
+        consolidate("xyz-agent", "needle in haystack", &llm, "test-model")
+            .await
+            .unwrap();
+
+        let req = llm.last_request().expect("LLM was called once");
+        assert_eq!(req.model, "test-model");
+        assert!(req.system.is_some(), "system prompt should be set");
+        assert_eq!(req.messages.len(), 1);
+        assert_eq!(req.messages[0].role, Role::User);
+        assert!(req.messages[0].content.contains("xyz-agent"));
+        assert!(req.messages[0].content.contains("needle in haystack"));
+    }
+
+    #[tokio::test]
+    async fn system_prompt_documents_the_schema() {
+        // Sanity check: the system prompt must mention the load-bearing
+        // schema constraints. If a future edit accidentally drops them,
+        // these assertions catch it.
+        let llm = MockLlmClient::with_response(SAMPLE_GOOD_YAML);
+        consolidate("a", "b", &llm, "m").await.unwrap();
+
+        let sys = llm.last_request().unwrap().system.unwrap();
+        assert!(
+            sys.contains("learned_rules"),
+            "system prompt must list learned_rules"
+        );
+        assert!(
+            sys.contains("active_task"),
+            "system prompt must list active_task"
+        );
+        assert!(
+            sys.contains("context_history"),
+            "system prompt must list context_history"
+        );
+        assert!(
+            sys.contains("relevance"),
+            "system prompt must explain relevance"
+        );
+        assert!(
+            sys.contains("0..=10") || sys.contains("0 through 10"),
+            "system prompt must constrain relevance range"
+        );
+    }
+}
