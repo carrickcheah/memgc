@@ -92,7 +92,7 @@ Numbers measured live against Azure gpt-5.5 in [`docs/validation/2026-05-04-cost
 
 ---
 
-## From Concept to Practical — what's actually shipped (2026-05-04)
+## From Concept to Practical — what's actually shipped (2026-05-05)
 
 | Milestone | Status | What it gives you |
 |---|---|---|
@@ -105,10 +105,10 @@ Numbers measured live against Azure gpt-5.5 in [`docs/validation/2026-05-04-cost
 | **M7a** Injection-safe + recall-aware | ✅ shipped | 6-pattern injection guard, `<relevant-memories>` wrap with closing-tag escape, query sanitizer, recall signal tracking. |
 | **M7b** Scored sweep | ✅ shipped | 6-component weighted GC (frequency · relevance · diversity · recency · consolidation · conceptual). 14-day half-life decay. |
 | **M8a** Dedup + truncation + audit | ✅ shipped | SHA-1 verbatim dedup, middle-truncation pre-pass, status/version/lineage state machine with `history()`. |
-| **M8b** Vector retrieval + hybrid recall | 🔜 next | `pgvector`, BM25, query-adaptive sigmoid. Borrow list ready from Mem0 / MemOS. |
+| **M8b** Vector retrieval + hybrid recall | ✅ shipped | `PostgresStorage` with native pgvector cosine; BM25 + query-length-adaptive sigmoid; concurrent hybrid recall via `tokio::join!`; spread-attenuated entity boost in `Memory::score`. |
 | **M9** Wheel + npm publish | 🔜 next | `uv add agentgc` / `npm install agentgc` with the Rust core packaged. |
 
-**173 tests passing. clippy clean. fmt clean.** Every milestone shipped with a per-phase quality gate (simplifier + reviewer agents), commit by commit, on `main`.
+**268 tests passing. clippy clean. fmt clean.** Every milestone shipped with a per-phase quality gate (simplifier + reviewer agents), commit by commit, on `main`.
 
 ---
 
@@ -296,7 +296,7 @@ AgentGC never persists your data. You provide a storage adapter that implements 
 | Storage Type | Use Case | Status |
 | --- | --- | --- |
 | **SQLite** | Local testing, edge deployment, hobby projects | ✅ shipped (`SqliteStorage`) |
-| **PostgreSQL + pgvector** | Production, high concurrency, vector search | 🔜 M8b |
+| **PostgreSQL + pgvector** | Production, high concurrency, vector search | ✅ shipped (`PostgresStorage`) |
 | **In-memory** | Tests | ✅ shipped (`InMemoryStorage`) |
 | **Any custom DB** | Implement the trait yourself | ✅ via `Storage` trait |
 
@@ -429,12 +429,13 @@ No token caps. No "pay per storage". You only pay for the memory intelligence or
 ## Roadmap
 
 - [x] Concept & design — milestone plan locked, ADRs in `docs/decisions/`
-- [x] Rust core engine — M1-M8a all shipped (173 tests passing)
-- [x] Storage adapters: SQLite + InMemoryStorage
+- [x] Rust core engine — M1-M8b all shipped (268 tests passing)
+- [x] Storage adapters: SQLite + InMemoryStorage + PostgresStorage (pgvector)
 - [x] LLM clients: Anthropic, OpenAI, Azure OpenAI (in-tree)
+- [x] Embedders: OpenAI, Azure OpenAI, Voyage (in-tree)
 - [x] Governor (1k free uses → 50k token cap → license keys)
 - [x] Cost validation harness (4 scenarios, live Azure gpt-5.5)
-- [ ] M8b — vector retrieval (`pgvector` adapter, BM25 hybrid recall, query-adaptive sigmoid)
+- [x] M8b — vector retrieval (`PostgresStorage` + pgvector, BM25 hybrid recall, query-adaptive sigmoid)
 - [ ] M9 — Python wheel via `maturin`, npm publish, `uv add agentgc` works
 - [ ] LongMemEval benchmark run (target ≥ 80% R@5 with M8b vector retrieval)
 - [ ] Local Web UI (read-only memory inspection)

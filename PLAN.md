@@ -243,6 +243,68 @@ clean.
 
 ---
 
+### M8b — Vector retrieval + hybrid recall (✅ shipped 2026-05-05)
+
+**What:** PostgresStorage with native pgvector cosine, BM25 lexical
+scoring with Mem0's query-length-adaptive sigmoid, and concurrent
+hybrid recall that fans the two channels through `tokio::join!`.
+Detailed plan:
+[`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval-LocalUI.md).
+
+Seven shipped pieces (one ADR set, six code milestones):
+
+1. **ADRs Q7/Q8/Q9 locked.** SQLite vector strategy (none — BM25-only),
+   pgvector column type (native `vector(N)`, not BYTEA), and the
+   Embedder trait shape (async + batch, mirrors `LlmClient::complete`).
+
+2. **`Embedder` trait + four impls.** `OpenAIEmbedder`,
+   `AzureOpenAIEmbedder`, `VoyageEmbedder`, `MockEmbedder`. Native
+   AFIT, no `async-trait` macro overhead. `dimensions()` getter so
+   `PostgresStorage::open(url, dim)` can agree on the column size.
+
+3. **`PostgresStorage` adapter.** Mirrors the SQLite contract; uses a
+   runtime-templated `vector(__DIMENSIONS__)` column with an ivfflat
+   index (`lists = 100` default per Q8 ADR). The full 32-test
+   `contract::*` suite runs against a `pgvector/pgvector:pg16`
+   testcontainer. Native pgvector `<=>` cosine inside
+   `search_by_embedding`.
+
+4. **BM25 + query-adaptive sigmoid.** Standard Okapi BM25 (`k1=1.5`,
+   `b=0.75`, "+1 inside the log" IDF variant) with five sigmoid bands
+   borrowed verbatim from Mem0 `utils/scoring.py:16-40`. Output
+   normalized to `[0, 1]` so the hybrid weighting in M8b-E is
+   well-calibrated.
+
+5. **Concurrent hybrid recall.** `retrieve_hybrid()` runs
+   `search_by_embedding` and `search_by_text` in parallel via
+   `tokio::join!`, then ID-merges via
+   `0.6 · cosine + 0.4 · bm25_sigmoid`. `RetrieveConfig` exposes the
+   weights, the limit, and the candidate-pool multiplier.
+
+6. **Spread-attenuated entity boost.** `Memory::score_with_corpus`
+   takes a `TagFrequency` and attenuates the diversity component by
+   tag rarity. A row tagged `["user"]` (n=1000) scores measurably
+   lower than `["dr_chen"]` (n=3). Backwards-compatible: the `None`
+   path reproduces `Memory::score` exactly.
+
+7. **Quality gate + docs.** Cumulative simplifier+reviewer pass.
+   Workspace test count ~268, all green.
+
+**Done when:** ✅ commits — `050ef26` (ADRs), `1f5f44b` (Embedder),
+`8688654` (PostgresStorage), `e896d20` (BM25), `2cabf82` (hybrid),
+`0a7b034` (entity boost), this commit (docs). 268 tests passing
+(was 173 pre-M8b). clippy clean. fmt clean.
+
+**Three more defensible README claims** unlocked by M8b:
+- **Vector retrieval out of the box** — Postgres with pgvector ships
+  as a first-class storage, not a TODO.
+- **Hybrid recall** — semantic + lexical concurrent fan-out
+  (MemOS-style); a row hit by either channel still ranks.
+- **Calibrated retrieval** — BM25 sigmoid bands keep short-query
+  scores comparable to long-query scores.
+
+---
+
 ## Open questions (must resolve before M3)
 
 These are decisions the master plan didn't fully answer. We resolve them in writing before we write the prompt.

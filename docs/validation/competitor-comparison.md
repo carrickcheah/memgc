@@ -46,7 +46,7 @@ ships in a stateless library. Background:
 [`docs/plans/M8a-dedup-truncation-archive.md`](../plans/M8a-dedup-truncation-archive.md),
 [`docs/decisions/Q6-scored-sweep-sql-strategy.md`](../decisions/Q6-scored-sweep-sql-strategy.md).
 
-| Capability | OMEGA | Mem0 | Mastra | Zep | OpenAI | Letta | MemOS | AgentGC (post-M8a) |
+| Capability | OMEGA | Mem0 | Mastra | Zep | OpenAI | Letta | MemOS | AgentGC (post-M8b) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Injection-safe `extract()` (rejects 6 openclaw patterns) | ❌ | ❌ | ❌ | ❌ | partial | ❌ | ❌ | ✅ |
 | `<relevant-memories>` wrap on `consolidate()` (with closing-tag escape) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
@@ -57,6 +57,9 @@ ships in a stateless library. Background:
 | Dedup-correct writes (verbatim hash check) | ❌ | partial (LLM judge) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Oversized-payload graceful degradation | ❌ | ❌ | ❌ | ❌ | ❌ | partial (server) | ❌ | ✅ |
 | Auditable memory (status + version + history chain) | ❌ | partial (SQL log) | ❌ | ❌ | ❌ | ❌ | partial (status only) | ✅ |
+| Vector retrieval (native pgvector + ivfflat index) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Hybrid recall (vector + lexical, concurrent fan-out) | ❌ | ✅ | ❌ | partial | ❌ | partial | ✅ | ✅ |
+| Calibrated retrieval (query-length-adaptive BM25 sigmoid + spread-attenuated entity boost) | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | partial | ✅ |
 
 ## What each benchmark actually measures
 
