@@ -21,16 +21,26 @@ use agentgc_core::tokenize::count_tokens;
 use chrono::Utc;
 use std::time::Instant;
 
-/// gpt-5.5 pricing assumption ($/M tokens). Replace with the actual rate
-/// from your Azure billing portal when you have it; the savings ratios
-/// change but the *direction* doesn't.
+/// gpt-5.5 pricing per million tokens. Sourced from OpenAI's published
+/// API pricing (May 2026): $5/M input, $30/M output.
+/// Azure rates may differ slightly per enterprise agreement; verify
+/// against your billing portal. The *direction* of savings doesn't
+/// change with small price perturbations.
 const INPUT_USD_PER_MTOK: f64 = 5.0;
-const OUTPUT_USD_PER_MTOK: f64 = 15.0;
+const OUTPUT_USD_PER_MTOK: f64 = 30.0;
 
 /// Number of turns to project for the cost-over-time scenario.
 const PROJECTION_TURNS: usize = 100;
 /// How often AgentGC's `consolidate()` runs in the projection (every N turns).
 const CONSOLIDATE_EVERY: usize = 10;
+
+/// Cache-trap projection knobs (the README's actual claim).
+/// Anthropic-style prompt caching: cached tokens cost 10% of normal.
+const CACHE_DISCOUNT: f64 = 0.10;
+/// How often the agent mutates early prompt state, breaking the cache.
+/// Autonomous agents: ~30% (mutate Status / variables most turns).
+/// Append-only chats: ~5% (rarely mutate prefix).
+const MUTATION_RATE: f64 = 0.30;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -117,6 +127,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let savings = naive_total_cost - gc_total_cost;
         let savings_ratio = naive_total_cost / gc_total_cost;
 
+        // ─── Cache-trap projection (the README's actual claim) ───
+        //
+        // Effective cost rate per turn under prompt caching:
+        //   E = mutation_rate × 1.0 + (1 - mutation_rate) × cache_discount
+        //
+        // Without AgentGC: prompt size stays at the full transcript size
+        // each turn (assume the agent has reached steady state).
+        // With AgentGC: prompt size = the compressed state.
+        let effective_rate = MUTATION_RATE + (1.0 - MUTATION_RATE) * CACHE_DISCOUNT;
+
+        let cache_naive_per_turn_tokens = (input_tokens as f64) * effective_rate;
+        let cache_naive_total_tokens = cache_naive_per_turn_tokens * (PROJECTION_TURNS as f64);
+        let cache_naive_cost = cache_naive_total_tokens * INPUT_USD_PER_MTOK / 1_000_000.0;
+
+        let cache_gc_per_turn_tokens = (outcome.output_tokens as f64) * effective_rate;
+        let cache_gc_total_tokens = cache_gc_per_turn_tokens * (PROJECTION_TURNS as f64);
+        let cache_gc_input_cost = cache_gc_total_tokens * INPUT_USD_PER_MTOK / 1_000_000.0;
+        let cache_gc_total_cost = cache_gc_input_cost + gc_consolidate_cost;
+
+        let cache_savings = cache_naive_cost - cache_gc_total_cost;
+        let cache_savings_ratio = cache_naive_cost / cache_gc_total_cost;
+
         summary.push(Row {
             name: scenario.name.to_string(),
             input_tokens,
@@ -126,6 +158,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             gc_total_cost,
             savings,
             savings_ratio,
+            cache_naive_cost,
+            cache_gc_total_cost,
+            cache_savings,
+            cache_savings_ratio,
         });
 
         // Detailed section
@@ -146,10 +182,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             input_tokens as f64 / outcome.output_tokens.max(1) as f64
         ));
         report.push_str(&format!(
-            "**{PROJECTION_TURNS}-turn projection** (history grows linearly)\n\
+            "**Cost projection — history grows** ({PROJECTION_TURNS} turns, prompt grows linearly)\n\
              - Without AgentGC: ${naive_total_cost:.2}\n\
              - With AgentGC (consolidate every {CONSOLIDATE_EVERY}): ${gc_total_cost:.2}\n\
              - **Savings: ${savings:.2} ({savings_ratio:.1}× cheaper)**\n\n"
+        ));
+        report.push_str(&format!(
+            "**Cost projection — cache-trap** ({PROJECTION_TURNS} turns, steady-state prompt, mutation rate {:.0}%, cache discount {:.0}%)\n\
+             - Without AgentGC: ${cache_naive_cost:.4}\n\
+             - With AgentGC: ${cache_gc_total_cost:.4}\n\
+             - **Savings: ${cache_savings:.4} ({cache_savings_ratio:.1}× cheaper)**\n\n",
+            MUTATION_RATE * 100.0,
+            CACHE_DISCOUNT * 100.0
         ));
         report.push_str("**Output AgentState**:\n```yaml\n");
         report.push_str(&outcome.yaml);
@@ -161,9 +205,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    // Summary
-    report.push_str("## Summary\n\n");
-    report.push_str("| Scenario | Input tok | Output tok | Latency | 100-turn cost (no GC) | 100-turn cost (with GC) | Savings |\n");
+    // Summary tables — both projection models side-by-side
+    report.push_str("## Summary — history-growth projection\n\n");
+    report.push_str(
+        "Models the case where conversation history accumulates turn-by-turn.\n\
+                    Worst case for the naive approach. Best case for AgentGC.\n\n",
+    );
+    report.push_str("| Scenario | In tok | Out tok | Latency | Without GC | With GC | Savings |\n");
     report.push_str("|---|---|---|---|---|---|---|\n");
     for row in &summary {
         report.push_str(&format!(
@@ -182,8 +230,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let avg_ratio: f64 =
         summary.iter().map(|r| r.savings_ratio).sum::<f64>() / summary.len() as f64;
     report.push_str(&format!(
-        "\n**Across {} scenarios over 100 turns each: ${total_savings:.2} saved, {avg_ratio:.1}× cheaper on average.**\n",
-        summary.len()
+        "\n**Aggregate (history grows): ${total_savings:.2} saved, {avg_ratio:.1}× cheaper avg over 100 turns.**\n\n"
+    ));
+
+    report.push_str("## Summary — cache-trap projection (the README's claim)\n\n");
+    report.push_str(&format!(
+        "Models a steady-state prompt with prompt caching enabled at {:.0}% cache discount,\n\
+         where the agent mutates early state {:.0}% of turns (autonomous agents typical).\n\
+         AgentGC's small prompt makes cache invalidation cheap.\n\n",
+        CACHE_DISCOUNT * 100.0,
+        MUTATION_RATE * 100.0
+    ));
+    report.push_str("| Scenario | In tok | Out tok | Without GC | With GC | Savings |\n");
+    report.push_str("|---|---|---|---|---|---|\n");
+    for row in &summary {
+        report.push_str(&format!(
+            "| {} | {} | {} | ${:.4} | ${:.4} | **{:.1}×** |\n",
+            row.name,
+            row.input_tokens,
+            row.output_tokens,
+            row.cache_naive_cost,
+            row.cache_gc_total_cost,
+            row.cache_savings_ratio
+        ));
+    }
+    let cache_total_savings: f64 = summary.iter().map(|r| r.cache_savings).sum();
+    let cache_avg_ratio: f64 =
+        summary.iter().map(|r| r.cache_savings_ratio).sum::<f64>() / summary.len() as f64;
+    report.push_str(&format!(
+        "\n**Aggregate (cache-trap): ${cache_total_savings:.4} saved, {cache_avg_ratio:.1}× cheaper avg over 100 turns.**\n\n"
     ));
 
     let timestamp = Utc::now().format("%Y%m%d-%H%M%S");
@@ -191,9 +266,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::write(&path, &report)?;
 
     println!("\n{}", "─".repeat(60));
+    println!("Wrote full report to {path}");
     println!(
-        "Wrote full report to {path}\n\
-         Total 100-turn savings across {} scenarios: ${total_savings:.2} ({avg_ratio:.1}× cheaper avg).",
+        "history-growth model: ${total_savings:.2} saved across {} scenarios ({avg_ratio:.1}× cheaper avg)",
+        summary.len()
+    );
+    println!(
+        "cache-trap model:     ${cache_total_savings:.4} saved across {} scenarios ({cache_avg_ratio:.1}× cheaper avg)",
         summary.len()
     );
     println!("{}", "─".repeat(60));
@@ -215,6 +294,10 @@ struct Row {
     gc_total_cost: f64,
     savings: f64,
     savings_ratio: f64,
+    cache_naive_cost: f64,
+    cache_gc_total_cost: f64,
+    cache_savings: f64,
+    cache_savings_ratio: f64,
 }
 
 struct Scenario {

@@ -75,6 +75,13 @@ RULES:
 - relevance must be a whole integer in 0..=10. No decimals. No 11.
 - status must be one of the four allowed strings, lowercase, snake_case.
 
+YAML SAFETY (read carefully — common cause of parse failures):
+- Every string value MUST be wrapped in double quotes "...".
+- Inside a quoted string, escape any literal double quote as \\".
+- Never put a colon ":" inside an unquoted string. Use double quotes.
+- Never use markdown-style backticks anywhere in the output.
+- Indentation is 2 spaces per level. Tabs are forbidden.
+
 Output ONLY the YAML."#;
 
 /// Compress a noisy agent log into a structured `AgentState` snapshot.
@@ -104,20 +111,60 @@ pub async fn consolidate<L: LlmClient>(
         "Compress this agent log for agent_id `{agent_id}`. Use `{now}` as the value of `last_gc_timestamp` in your output. Output the YAML state document and nothing else.\n\nLOG:\n{payload}"
     );
 
-    let response = llm
+    let first_attempt = llm
         .complete(CompletionRequest {
             model: model.to_string(),
             system: Some(SYSTEM_PROMPT.to_string()),
             messages: vec![Message {
                 role: Role::User,
-                content: user_message,
+                content: user_message.clone(),
             }],
             max_tokens: 4096,
         })
         .await?;
 
-    serde_yml::from_str::<AgentState>(&response.text)
-        .map_err(|e| ConsolidateError::InvalidYaml(e.to_string()))
+    match serde_yml::from_str::<AgentState>(&first_attempt.text) {
+        Ok(state) => Ok(state),
+        Err(parse_err) => {
+            // One-shot retry: feed the parser error back to the model.
+            // Real LLMs often produce subtly-malformed YAML on the first
+            // try (unquoted colons, tabs, etc.); given the error message
+            // they usually recover on attempt #2.
+            let retry_user = format!(
+                "Your previous YAML output failed to parse with this error:\n\n  {parse_err}\n\n\
+                 Re-emit the YAML state document, fixing the issue. \
+                 Wrap every string in double quotes. \
+                 Output ONLY the YAML — no preamble, no fences."
+            );
+            let retry = llm
+                .complete(CompletionRequest {
+                    model: model.to_string(),
+                    system: Some(SYSTEM_PROMPT.to_string()),
+                    messages: vec![
+                        Message {
+                            role: Role::User,
+                            content: user_message,
+                        },
+                        Message {
+                            role: Role::Assistant,
+                            content: first_attempt.text.clone(),
+                        },
+                        Message {
+                            role: Role::User,
+                            content: retry_user,
+                        },
+                    ],
+                    max_tokens: 4096,
+                })
+                .await?;
+
+            serde_yml::from_str::<AgentState>(&retry.text).map_err(|retry_err| {
+                ConsolidateError::InvalidYaml(format!(
+                    "first attempt: {parse_err}; retry attempt: {retry_err}"
+                ))
+            })
+        }
+    }
 }
 
 #[cfg(test)]
@@ -161,7 +208,10 @@ context_history:
 
     #[tokio::test]
     async fn invalid_yaml_returns_invalid_yaml_error() {
-        let llm = MockLlmClient::with_response("not valid: ::: yaml @#!");
+        // consolidate retries once on parse failure, so provide two canned
+        // responses — both invalid. After both fail, we get InvalidYaml.
+        let bad = "not valid: ::: yaml @#!";
+        let llm = MockLlmClient::new(vec![bad.into(), bad.into()]);
         let result = consolidate("a", "b", &llm, "m").await;
         assert!(matches!(result, Err(ConsolidateError::InvalidYaml(_))));
     }
@@ -178,7 +228,8 @@ context_history:
   - summary: "out of range"
     relevance: 99
 "#;
-        let llm = MockLlmClient::with_response(bad_yaml);
+        // Retry path also returns the same bad YAML so both attempts fail.
+        let llm = MockLlmClient::new(vec![bad_yaml.into(), bad_yaml.into()]);
         let result = consolidate("x", "y", &llm, "m").await;
         assert!(matches!(result, Err(ConsolidateError::InvalidYaml(_))));
     }
@@ -192,7 +243,7 @@ active_task:
   intent: "do stuff"
   status: "totally_made_up"
 "#;
-        let llm = MockLlmClient::with_response(bad_yaml);
+        let llm = MockLlmClient::new(vec![bad_yaml.into(), bad_yaml.into()]);
         let result = consolidate("x", "y", &llm, "m").await;
         assert!(matches!(result, Err(ConsolidateError::InvalidYaml(_))));
     }

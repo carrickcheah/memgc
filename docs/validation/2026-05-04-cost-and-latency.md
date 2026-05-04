@@ -1,8 +1,8 @@
 # AgentGC validation — 4 text-agent scenarios
 
-Generated: 2026-05-04T10:59:22.867269+00:00
+Generated: 2026-05-04T11:27:51.618741+00:00
 Model: gpt-5.5
-Pricing assumption: $5/M input, $15/M output
+Pricing assumption: $5/M input, $30/M output
 Projection: 100 turns, consolidate every 10
 
 ---
@@ -13,22 +13,27 @@ Devin/Claude-Code-style agent fixing a Rust compile error. Multiple edit/run/err
 
 **Per-call metrics** 
 - Input: 292 tokens (≈ $0.0015)
-- Output: 73 tokens (≈ $0.0011)
-- Latency: 5891 ms
-- Compression: 4.00× 
+- Output: 72 tokens (≈ $0.0022)
+- Latency: 3876 ms
+- Compression: 4.06× 
 
-**100-turn projection** (history grows linearly)
+**Cost projection — history grows** (100 turns, prompt grows linearly)
 - Without AgentGC: $7.37
-- With AgentGC (consolidate every 10): $0.06
-- **Savings: $7.31 (118.8× cheaper)**
+- With AgentGC (consolidate every 10): $0.07
+- **Savings: $7.30 (102.1× cheaper)**
+
+**Cost projection — cache-trap** (100 turns, steady-state prompt, mutation rate 30%, cache discount 10%)
+- Without AgentGC: $0.0540
+- With AgentGC: $0.0495
+- **Savings: $0.0045 (1.1× cheaper)**
 
 **Output AgentState**:
 ```yaml
 id: coder-bot
-last_gc_timestamp: '2026-05-04T10:59:23.045984Z'
+last_gc_timestamp: '2026-05-04T11:27:51.798404Z'
 learned_rules: []
 context_history:
-- summary: 'Fixed failing sqlite test by enabling the sqlx uuid feature in Cargo.toml and committed as "fix: enable sqlx uuid feature".'
+- summary: 'Fixed failing SQLite tests by enabling the sqlx uuid feature in Cargo.toml and committed with message fix: enable sqlx uuid feature.'
   relevance: 7
 ```
 
@@ -40,35 +45,37 @@ Support agent walking a customer through a refund. Multiple back-and-forth, hits
 
 **Per-call metrics** 
 - Input: 345 tokens (≈ $0.0017)
-- Output: 225 tokens (≈ $0.0034)
-- Latency: 5748 ms
-- Compression: 1.53× 
+- Output: 245 tokens (≈ $0.0073)
+- Latency: 8101 ms
+- Compression: 1.41× 
 
-**100-turn projection** (history grows linearly)
+**Cost projection — history grows** (100 turns, prompt grows linearly)
 - Without AgentGC: $8.71
-- With AgentGC (consolidate every 10): $0.16
-- **Savings: $8.55 (53.3× cheaper)**
+- With AgentGC (consolidate every 10): $0.21
+- **Savings: $8.50 (40.8× cheaper)**
+
+**Cost projection — cache-trap** (100 turns, steady-state prompt, mutation rate 30%, cache discount 10%)
+- Without AgentGC: $0.0638
+- With AgentGC: $0.1361
+- **Savings: $-0.0722 (0.5× cheaper)**
 
 **Output AgentState**:
 ```yaml
 id: support-bot
-last_gc_timestamp: '2026-05-04T10:59:28.942237Z'
+last_gc_timestamp: '2026-05-04T11:27:55.683988Z'
 learned_rules:
-- Electronics returns for size or fit issues are within a 30-day return window, with customer-paid return shipping and a 15% restocking fee unless waived.
+- For electronics returns due to size or fit, standard policy is a 30-day return window, customer pays return shipping, and a 15% restocking fee.
+- Escalate dissatisfied customers who dispute restocking fees to a senior agent for possible fee-waiver review.
 active_task:
-  intent: Help the customer obtain a refund or possible restocking-fee waiver for order
+  intent: Help the customer obtain a refund for order 44231 after escalation over the electronics return restocking fee.
   status: in_progress
   current_artifacts: []
 context_history:
-- summary: Customer Alice at alice@example.com requested a refund for delivered order
+- summary: Customer alice@example.com requested a refund on delivered order 44231 for 249.00 because the headphones do not fit.
   relevance: 10
-- summary: Order
+- summary: Standard return offer was refund minus 37.35 restocking fee and about 8.00 return shipping, yielding a 203.65 net refund.
   relevance: 10
-- summary: Initial policy quote was net refund $203.65 after a $37.35 restocking fee and about $8 return shipping.
-  relevance: 10
-- summary: Customer objected strongly to the restocking fee and threatened a bad review.
-  relevance: 10
-- summary: Case was escalated to senior human agent T. Williams to review possible fee waiver, with an ETA of 4 minutes.
+- summary: Customer objected to the restocking fee and threatened a bad review, so the case was escalated to senior agent T. Williams with a 4-minute ETA.
   relevance: 10
 ```
 
@@ -80,28 +87,35 @@ Agent answering 'compare Rust vs Go for backend services' by fetching multiple w
 
 **Per-call metrics** 
 - Input: 367 tokens (≈ $0.0018)
-- Output: 134 tokens (≈ $0.0020)
-- Latency: 4522 ms
-- Compression: 2.74× 
+- Output: 177 tokens (≈ $0.0053)
+- Latency: 5367 ms
+- Compression: 2.07× 
 
-**100-turn projection** (history grows linearly)
+**Cost projection — history grows** (100 turns, prompt grows linearly)
 - Without AgentGC: $9.27
-- With AgentGC (consolidate every 10): $0.11
-- **Savings: $9.16 (87.9× cheaper)**
+- With AgentGC (consolidate every 10): $0.16
+- **Savings: $9.11 (57.9× cheaper)**
+
+**Cost projection — cache-trap** (100 turns, steady-state prompt, mutation rate 30%, cache discount 10%)
+- Without AgentGC: $0.0679
+- With AgentGC: $0.1042
+- **Savings: $-0.0363 (0.7× cheaper)**
 
 **Output AgentState**:
 ```yaml
 id: research-bot
-last_gc_timestamp: '2026-05-04T10:59:34.694972Z'
+last_gc_timestamp: '2026-05-04T11:28:03.798443Z'
 learned_rules: []
 active_task:
-  intent: Save the Rust vs Go backend services comparison as a document.
+  intent: Save the Rust versus Go backend services comparison as a document.
   status: in_progress
   current_artifacts:
   - file: rust-vs-go-summary.md
-    description: Markdown summary comparing Rust and Go for backend services.
+    description: Markdown document being created from the Rust versus Go backend services synthesis.
 context_history:
-- summary: Researched and synthesized Rust vs Go for backend services, concluding Rust favors memory safety and CPU-bound/high-throughput reliability while Go favors build speed, onboarding, and CRUD service velocity.
+- summary: User requested a comparison of Rust versus Go for backend services, leading to research on performance, memory safety, onboarding, build times, HTTP and gRPC support, and goroutines versus Tokio benchmarks.
+  relevance: 10
+- summary: Prior synthesis concluded Rust is better for high-throughput or expensive-bug services, while Go is better for team velocity and most CRUD APIs.
   relevance: 10
 ```
 
@@ -113,36 +127,60 @@ Multi-day schedule planning: lookup calendar, propose times, confirm, set remind
 
 **Per-call metrics** 
 - Input: 308 tokens (≈ $0.0015)
-- Output: 99 tokens (≈ $0.0015)
-- Latency: 3875 ms
-- Compression: 3.11× 
+- Output: 103 tokens (≈ $0.0031)
+- Latency: 4598 ms
+- Compression: 2.99× 
 
-**100-turn projection** (history grows linearly)
+**Cost projection — history grows** (100 turns, prompt grows linearly)
 - Without AgentGC: $7.78
-- With AgentGC (consolidate every 10): $0.08
-- **Savings: $7.70 (97.5× cheaper)**
+- With AgentGC (consolidate every 10): $0.10
+- **Savings: $7.68 (79.5× cheaper)**
+
+**Cost projection — cache-trap** (100 turns, steady-state prompt, mutation rate 30%, cache discount 10%)
+- Without AgentGC: $0.0570
+- With AgentGC: $0.0654
+- **Savings: $-0.0084 (0.9× cheaper)**
 
 **Output AgentState**:
 ```yaml
 id: assistant-bot
-last_gc_timestamp: '2026-05-04T10:59:39.220025Z'
+last_gc_timestamp: '2026-05-04T11:28:09.176484Z'
 learned_rules: []
 context_history:
-- summary: Dentist appointment booked for Wed May 13, 2026 at 2pm with a reminder set for Tue May 12 at 6pm.
+- summary: Scheduled a dentist appointment for Wednesday May 13, 2026 at 2:00 PM and set a reminder for Tuesday May 12 at 6:00 PM.
   relevance: 7
 - summary: User asked about today's calendar and was told there were no other events.
-  relevance: 3
+  relevance: 5
 ```
 
 ---
 
-## Summary
+## Summary — history-growth projection
 
-| Scenario | Input tok | Output tok | Latency | 100-turn cost (no GC) | 100-turn cost (with GC) | Savings |
+Models the case where conversation history accumulates turn-by-turn.
+Worst case for the naive approach. Best case for AgentGC.
+
+| Scenario | In tok | Out tok | Latency | Without GC | With GC | Savings |
 |---|---|---|---|---|---|---|
-| Autonomous coding agent — bugfix loop | 292 | 73 | 5891 ms | $7.37 | $0.06 | **118.8×** |
-| Customer support — multi-turn refund | 345 | 225 | 5748 ms | $8.71 | $0.16 | **53.3×** |
-| Research agent — multi-source synthesis | 367 | 134 | 4522 ms | $9.27 | $0.11 | **87.9×** |
-| Personal assistant — schedule + reminder | 308 | 99 | 3875 ms | $7.78 | $0.08 | **97.5×** |
+| Autonomous coding agent — bugfix loop | 292 | 72 | 3876 ms | $7.37 | $0.07 | **102.1×** |
+| Customer support — multi-turn refund | 345 | 245 | 8101 ms | $8.71 | $0.21 | **40.8×** |
+| Research agent — multi-source synthesis | 367 | 177 | 5367 ms | $9.27 | $0.16 | **57.9×** |
+| Personal assistant — schedule + reminder | 308 | 103 | 4598 ms | $7.78 | $0.10 | **79.5×** |
 
-**Across 4 scenarios over 100 turns each: $32.72 saved, 89.4× cheaper on average.**
+**Aggregate (history grows): $32.58 saved, 70.1× cheaper avg over 100 turns.**
+
+## Summary — cache-trap projection (the README's claim)
+
+Models a steady-state prompt with prompt caching enabled at 10% cache discount,
+where the agent mutates early state 30% of turns (autonomous agents typical).
+AgentGC's small prompt makes cache invalidation cheap.
+
+| Scenario | In tok | Out tok | Without GC | With GC | Savings |
+|---|---|---|---|---|---|
+| Autonomous coding agent — bugfix loop | 292 | 72 | $0.0540 | $0.0495 | **1.1×** |
+| Customer support — multi-turn refund | 345 | 245 | $0.0638 | $0.1361 | **0.5×** |
+| Research agent — multi-source synthesis | 367 | 177 | $0.0679 | $0.1042 | **0.7×** |
+| Personal assistant — schedule + reminder | 308 | 103 | $0.0570 | $0.0654 | **0.9×** |
+
+**Aggregate (cache-trap): $-0.1124 saved, 0.8× cheaper avg over 100 turns.**
+
