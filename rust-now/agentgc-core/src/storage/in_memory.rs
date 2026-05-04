@@ -10,6 +10,11 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 use uuid::Uuid;
 
+/// L2 norm of a vector. Returns `f32::sqrt(sum of squares)`.
+fn norm(v: &[f32]) -> f32 {
+    v.iter().map(|x| x * x).sum::<f32>().sqrt()
+}
+
 /// A `HashMap<Uuid, Memory>` behind a `Mutex`. Critical sections are tiny
 /// (insert / lookup / remove), so a `std::sync::Mutex` is fine even though
 /// the trait is async — we never `await` while holding the lock.
@@ -58,6 +63,58 @@ impl Storage for InMemoryStorage {
             .cloned()
             .collect();
         Ok(filter_sort_paginate(in_scope, query))
+    }
+
+    async fn search_by_embedding(
+        &self,
+        scope: &str,
+        vector: &[f32],
+        limit: usize,
+    ) -> Result<Vec<(Memory, f64)>> {
+        // Brute-force cosine over every active row in scope. Original
+        // M8b-E design left this as the default-empty fallback; we
+        // override here so the LongMemEval harness (and downstream
+        // users) can run hybrid recall against InMemoryStorage without
+        // needing a Postgres container. Cost is O(n) per call, fine
+        // for the per-question corpora the LongMemEval harness sees
+        // (~50 sessions per question).
+        if vector.is_empty() {
+            return Ok(Vec::new());
+        }
+        let q_norm = norm(vector);
+        if q_norm == 0.0 {
+            return Ok(Vec::new());
+        }
+
+        let candidates: Vec<Memory> = self
+            .map()
+            .values()
+            .filter(|m| m.scope == scope)
+            .filter(|m| m.status == MemoryStatus::Active)
+            .filter(|m| m.embedding.is_some())
+            .cloned()
+            .collect();
+
+        let mut scored: Vec<(Memory, f64)> = candidates
+            .into_iter()
+            .filter_map(|m| {
+                let emb = m.embedding.as_ref()?;
+                if emb.len() != vector.len() {
+                    return None;
+                }
+                let n = norm(emb);
+                if n == 0.0 {
+                    return None;
+                }
+                let dot: f32 = emb.iter().zip(vector).map(|(a, b)| a * b).sum();
+                let cosine = (dot / (n * q_norm)) as f64;
+                Some((m, cosine.clamp(0.0, 1.0)))
+            })
+            .collect();
+
+        scored.sort_by(|a, b| b.1.total_cmp(&a.1));
+        scored.truncate(limit);
+        Ok(scored)
     }
 
     async fn delete(&self, id: Uuid) -> Result<()> {
