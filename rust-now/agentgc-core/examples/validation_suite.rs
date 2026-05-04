@@ -1,17 +1,36 @@
-//! Real-user-validation harness — runs `consolidate()` against five
-//! realistic agent transcript scenarios and writes a markdown report.
+//! Real-user validation harness — measures the metrics the README
+//! actually claims: **dollars saved** (don't bankrupt you) and
+//! **time saved** (don't hallucinate from bloat). Compression is just
+//! a proxy.
+//!
+//! For each text-agent scenario, the harness:
+//! 1. Counts input tokens (tiktoken cl100k_base)
+//! 2. Calls consolidate() against live Azure gpt-5.5
+//! 3. Counts output tokens + measures latency
+//! 4. Projects cost over a 100-turn agent loop with vs without AgentGC
 //!
 //! Reads the same four AZURE_OPENAI_* env vars as `azure_smoke`. Run with:
 //!     cargo run --example validation_suite -p agentgc-core
 //!
-//! Output: prints summary to stdout and writes the full report to
-//! `target/validation_<timestamp>.md` so it can be reviewed offline.
+//! Writes a markdown report to `target/validation_<timestamp>.md`.
 
 use agentgc_core::AgentGC;
 use agentgc_core::llm::AzureOpenAIClient;
 use agentgc_core::storage::SqliteStorage;
+use agentgc_core::tokenize::count_tokens;
 use chrono::Utc;
 use std::time::Instant;
+
+/// gpt-5.5 pricing assumption ($/M tokens). Replace with the actual rate
+/// from your Azure billing portal when you have it; the savings ratios
+/// change but the *direction* doesn't.
+const INPUT_USD_PER_MTOK: f64 = 5.0;
+const OUTPUT_USD_PER_MTOK: f64 = 15.0;
+
+/// Number of turns to project for the cost-over-time scenario.
+const PROJECTION_TURNS: usize = 100;
+/// How often AgentGC's `consolidate()` runs in the projection (every N turns).
+const CONSOLIDATE_EVERY: usize = 10;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -27,105 +46,175 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let scenarios = scenarios();
     let mut report = String::new();
     report.push_str(&format!(
-        "# AgentGC validation — {} scenarios\n\nGenerated: {}\nModel: {}\n\n---\n\n",
+        "# AgentGC validation — {} text-agent scenarios\n\n\
+         Generated: {}\nModel: {}\n\
+         Pricing assumption: ${INPUT_USD_PER_MTOK}/M input, ${OUTPUT_USD_PER_MTOK}/M output\n\
+         Projection: {PROJECTION_TURNS} turns, consolidate every {CONSOLIDATE_EVERY}\n\n---\n\n",
         scenarios.len(),
         Utc::now().to_rfc3339(),
         deployment
     ));
 
-    let mut summary_rows: Vec<(String, usize, usize, f64, u128)> = Vec::new();
+    let mut summary: Vec<Row> = Vec::new();
 
     for (i, scenario) in scenarios.iter().enumerate() {
+        let input_tokens = count_tokens(scenario.payload);
         println!(
-            "[{}/{}] {} — running consolidate ({} bytes input)...",
+            "[{}/{}] {} — {} input tokens",
             i + 1,
             scenarios.len(),
             scenario.name,
-            scenario.payload.len()
+            input_tokens
         );
 
         let start = Instant::now();
         let result = gc.consolidate(scenario.agent_id, scenario.payload).await;
-        let elapsed = start.elapsed();
+        let latency = start.elapsed();
 
-        let (yaml_chars, yaml, err): (usize, String, Option<String>) = match result {
+        let outcome = match result {
             Ok(state) => {
                 let yaml = serde_yml::to_string(&state)?;
-                (yaml.len(), yaml, None)
+                let output_tokens = count_tokens(&yaml);
+                Some(Outcome {
+                    yaml,
+                    output_tokens,
+                    latency_ms: latency.as_millis(),
+                })
             }
-            Err(e) => (0, String::new(), Some(e.to_string())),
+            Err(e) => {
+                report.push_str(&format!(
+                    "## {}. {}\n\n❌ FAILED: `{e}`\n\n---\n\n",
+                    i + 1,
+                    scenario.name
+                ));
+                None
+            }
         };
 
-        let input_chars = scenario.payload.len();
-        let ratio = if yaml_chars > 0 {
-            input_chars as f64 / yaml_chars as f64
-        } else {
-            0.0
-        };
+        let Some(outcome) = outcome else { continue };
 
-        summary_rows.push((
-            scenario.name.to_string(),
-            input_chars,
-            yaml_chars,
-            ratio,
-            elapsed.as_millis(),
-        ));
+        // Cost math.
+        let input_cost = (input_tokens as f64) * INPUT_USD_PER_MTOK / 1_000_000.0;
+        let output_cost = (outcome.output_tokens as f64) * OUTPUT_USD_PER_MTOK / 1_000_000.0;
+        let consolidate_cost = input_cost + output_cost;
 
-        report.push_str(&format!("## {}. {}\n\n", i + 1, scenario.name));
-        report.push_str(&format!("**Description**: {}\n\n", scenario.description));
-        report.push_str(&format!("**Input**: {input_chars} bytes\n"));
-        report.push_str(&format!("**Output**: {yaml_chars} bytes\n"));
-        report.push_str(&format!("**Compression**: {ratio:.2}x\n"));
-        report.push_str(&format!("**Latency**: {} ms\n\n", elapsed.as_millis()));
+        // Projection: 100 turns of an agent loop where input keeps growing.
+        // Naive: turn N sends N copies of the average payload (a worst-case
+        // stand-in for "history grows"). Approximation: total tokens ≈
+        // input_tokens × N × (N+1) / 2.
+        let naive_total_input_tokens = input_tokens * PROJECTION_TURNS * (PROJECTION_TURNS + 1) / 2;
+        let naive_total_cost = (naive_total_input_tokens as f64) * INPUT_USD_PER_MTOK / 1_000_000.0;
 
-        if let Some(err) = err {
-            report.push_str(&format!("**❌ FAILED**:\n```\n{err}\n```\n\n"));
-            println!("    ❌ {err}");
-        } else {
-            report.push_str("**Output AgentState**:\n```yaml\n");
-            report.push_str(&yaml);
-            report.push_str("```\n\n");
-            println!(
-                "    ✅ {input_chars}B → {yaml_chars}B ({ratio:.2}x, {} ms)",
-                elapsed.as_millis()
-            );
-        }
-        report.push_str("---\n\n");
-    }
+        // AgentGC: turn N sends a constant ~output_tokens (the compressed
+        // state). Plus a consolidate every N turns (cost = consolidate_cost).
+        let consolidations = PROJECTION_TURNS / CONSOLIDATE_EVERY;
+        let gc_per_turn_tokens = outcome.output_tokens;
+        let gc_total_input_tokens = gc_per_turn_tokens * PROJECTION_TURNS;
+        let gc_input_cost = (gc_total_input_tokens as f64) * INPUT_USD_PER_MTOK / 1_000_000.0;
+        let gc_consolidate_cost = consolidate_cost * (consolidations as f64);
+        let gc_total_cost = gc_input_cost + gc_consolidate_cost;
 
-    // Summary table
-    report.push_str("## Summary\n\n| Scenario | Input | Output | Compression | Latency |\n");
-    report.push_str("|---|---|---|---|---|\n");
-    for (name, ic, oc, r, ms) in &summary_rows {
+        let savings = naive_total_cost - gc_total_cost;
+        let savings_ratio = naive_total_cost / gc_total_cost;
+
+        summary.push(Row {
+            name: scenario.name.to_string(),
+            input_tokens,
+            output_tokens: outcome.output_tokens,
+            latency_ms: outcome.latency_ms,
+            naive_total_cost,
+            gc_total_cost,
+            savings,
+            savings_ratio,
+        });
+
+        // Detailed section
         report.push_str(&format!(
-            "| {name} | {ic} B | {oc} B | {r:.2}x | {ms} ms |\n"
+            "## {}. {}\n\n{}\n\n",
+            i + 1,
+            scenario.name,
+            scenario.description
+        ));
+        report.push_str(&format!(
+            "**Per-call metrics** \n\
+             - Input: {input_tokens} tokens (≈ ${input_cost:.4})\n\
+             - Output: {} tokens (≈ ${output_cost:.4})\n\
+             - Latency: {} ms\n\
+             - Compression: {:.2}× \n\n",
+            outcome.output_tokens,
+            outcome.latency_ms,
+            input_tokens as f64 / outcome.output_tokens.max(1) as f64
+        ));
+        report.push_str(&format!(
+            "**{PROJECTION_TURNS}-turn projection** (history grows linearly)\n\
+             - Without AgentGC: ${naive_total_cost:.2}\n\
+             - With AgentGC (consolidate every {CONSOLIDATE_EVERY}): ${gc_total_cost:.2}\n\
+             - **Savings: ${savings:.2} ({savings_ratio:.1}× cheaper)**\n\n"
+        ));
+        report.push_str("**Output AgentState**:\n```yaml\n");
+        report.push_str(&outcome.yaml);
+        report.push_str("```\n\n---\n\n");
+
+        println!(
+            "    ✅ in={input_tokens}t  out={}t  lat={}ms  100-turn save: ${savings:.2} ({savings_ratio:.1}×)",
+            outcome.output_tokens, outcome.latency_ms
+        );
+    }
+
+    // Summary
+    report.push_str("## Summary\n\n");
+    report.push_str("| Scenario | Input tok | Output tok | Latency | 100-turn cost (no GC) | 100-turn cost (with GC) | Savings |\n");
+    report.push_str("|---|---|---|---|---|---|---|\n");
+    for row in &summary {
+        report.push_str(&format!(
+            "| {} | {} | {} | {} ms | ${:.2} | ${:.2} | **{:.1}×** |\n",
+            row.name,
+            row.input_tokens,
+            row.output_tokens,
+            row.latency_ms,
+            row.naive_total_cost,
+            row.gc_total_cost,
+            row.savings_ratio
         ));
     }
 
-    let avg_compression: f64 =
-        summary_rows.iter().map(|(_, _, _, r, _)| r).sum::<f64>() / summary_rows.len() as f64;
-    let total_input: usize = summary_rows.iter().map(|(_, i, _, _, _)| i).sum();
-    let total_output: usize = summary_rows.iter().map(|(_, _, o, _, _)| o).sum();
-
+    let total_savings: f64 = summary.iter().map(|r| r.savings).sum();
+    let avg_ratio: f64 =
+        summary.iter().map(|r| r.savings_ratio).sum::<f64>() / summary.len() as f64;
     report.push_str(&format!(
-        "\n**Aggregate**: {total_input} B input → {total_output} B output, mean compression {:.2}x, {:.1}x overall.\n",
-        avg_compression,
-        total_input as f64 / total_output.max(1) as f64
+        "\n**Across {} scenarios over 100 turns each: ${total_savings:.2} saved, {avg_ratio:.1}× cheaper on average.**\n",
+        summary.len()
     ));
 
-    // Write to file
     let timestamp = Utc::now().format("%Y%m%d-%H%M%S");
     let path = format!("target/validation_{timestamp}.md");
     std::fs::write(&path, &report)?;
 
     println!("\n{}", "─".repeat(60));
     println!(
-        "Wrote full report to {path}\nMean compression: {avg_compression:.2}x across {} scenarios",
-        scenarios.len()
+        "Wrote full report to {path}\n\
+         Total 100-turn savings across {} scenarios: ${total_savings:.2} ({avg_ratio:.1}× cheaper avg).",
+        summary.len()
     );
     println!("{}", "─".repeat(60));
-
     Ok(())
+}
+
+struct Outcome {
+    yaml: String,
+    output_tokens: usize,
+    latency_ms: u128,
+}
+
+struct Row {
+    name: String,
+    input_tokens: usize,
+    output_tokens: usize,
+    latency_ms: u128,
+    naive_total_cost: f64,
+    gc_total_cost: f64,
+    savings: f64,
+    savings_ratio: f64,
 }
 
 struct Scenario {
@@ -137,43 +226,6 @@ struct Scenario {
 
 fn scenarios() -> Vec<Scenario> {
     vec![
-        Scenario {
-            name: "Image-generation iteration loop",
-            description: "User iterating on an image generation: changes color, location, refuses NSFW. \
-                 Mimics the kind of Clawagen/OpenClaw transcript the user pasted earlier in the \
-                 AgentGC design conversation.",
-            agent_id: "image-bot",
-            payload: r#"
-[heartbeat] 2026-05-04T08:00:00Z agent=main sessions=1
-USER: generate a photorealistic image of a fictional pop singer
-LLM tool_call help_search { intent: "fictional adult pop singer image", limit: 3 }
-[help_search internal: tokenize → fts_personal → embed → vec_catalog → fts_catalog → rrf_inner → rrf_outer]
-LLM tool_call image_generate {
-  prompt: "Photorealistic fashion editorial of a fictional adult blonde pop singer..."
-}
-[image_generate: 2.4s, 1024x1024, model=dall-e-3]
-ASSISTANT: Done — image rendered.
-[heartbeat] 2026-05-04T08:01:00Z
-USER: change the bikini to triangle pink
-LLM tool_call help_search { intent: "pink triangle bikini variant" }
-[help_search internal: 7-step pipeline]
-LLM tool_call image_generate { prompt: "...pink triangle bikini..." }
-[heartbeat] 2026-05-04T08:02:00Z
-ASSISTANT: Updated.
-USER: change location to a church, same model
-LLM tool_call help_search { intent: "church setting, same model" }
-[heartbeat] 2026-05-04T08:03:00Z
-USER: cover the top, but show more skin elsewhere
-ASSISTANT: I can't make it more sexually revealing. Safe alternatives:
-  - pink bikini, fully covered, fashion editorial
-  - silhouette / artistic but covered
-USER: ok forget it, generate a golden retriever puppy instead
-LLM tool_call image_generate { prompt: "Golden retriever puppy on grass, soft daylight" }
-[heartbeat] 2026-05-04T08:04:00Z
-ASSISTANT: Done.
-USER: make it a Labrador instead
-"#,
-        },
         Scenario {
             name: "Autonomous coding agent — bugfix loop",
             description: "Devin/Claude-Code-style agent fixing a Rust compile error. Multiple edit/run/error \
@@ -188,10 +240,7 @@ LLM tool_call run_tests { filter: "sqlite" }
 LLM tool_call read_file { path: "Cargo.toml" }
 [read_file: 1024 bytes returned]
 ASSISTANT (thinking): the uuid feature for sqlx isn't enabled. Need to add it.
-LLM tool_call edit_file {
-  path: "Cargo.toml",
-  patch: "+ \"uuid\","
-}
+LLM tool_call edit_file { path: "Cargo.toml", patch: "+ \"uuid\"," }
 LLM tool_call run_tests { filter: "sqlite" }
 [run_tests: FAIL — same error]
 LLM tool_call read_file { path: "Cargo.toml" }
