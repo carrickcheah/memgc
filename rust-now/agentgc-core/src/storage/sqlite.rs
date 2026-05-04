@@ -3,14 +3,22 @@
 //! Q4-locked schema: see `migrations/sqlite/20260504000001_init.sql`.
 //! Uses `sqlx` 0.8 with the `runtime-tokio` and `sqlite` features.
 
-use crate::memory::{Memory, Query};
+use crate::memory::{Memory, MemoryStatus, Query};
 use crate::storage::{
     Result, Storage, StorageError, SweepConfig, SweepStats, filter_sort_paginate, is_ttl_expired,
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use serde::de::DeserializeOwned;
 use sqlx::Row;
 use sqlx::sqlite::{SqlitePool, SqlitePoolOptions};
 use uuid::Uuid;
+
+/// Column list for every `SELECT` that hydrates a `Memory`. Centralized
+/// so the order matches `row_to_memory` in exactly one place.
+const MEMORY_COLUMNS: &str = "id, scope, content, importance, tags, created_at, \
+     last_accessed, ttl_seconds, embedding, metadata, \
+     recall_count, query_hashes, recall_days, content_hash, \
+     status, version, lineage_id";
 
 /// Connection pool to a SQLite database. Cheap to clone if needed (sqlx
 /// pools are `Arc`-backed). Migrations run once on `open()`.
@@ -113,26 +121,15 @@ impl Storage for SqliteStorage {
         // `include_archived = true` adds Archived rows (audit / rollback).
         // Deleted rows are never returned via query (use history() for
         // those if a caller has a legitimate need).
-        let sql = if query.include_archived {
-            r#"
-            SELECT id, scope, content, importance, tags, created_at,
-                   last_accessed, ttl_seconds, embedding, metadata,
-                   recall_count, query_hashes, recall_days, content_hash,
-                   status, version, lineage_id
-            FROM agentgc_memories
-            WHERE scope = ? AND status IN ('active', 'archived')
-            "#
+        let status_filter = if query.include_archived {
+            "status IN ('active', 'archived')"
         } else {
-            r#"
-            SELECT id, scope, content, importance, tags, created_at,
-                   last_accessed, ttl_seconds, embedding, metadata,
-                   recall_count, query_hashes, recall_days, content_hash,
-                   status, version, lineage_id
-            FROM agentgc_memories
-            WHERE scope = ? AND status = 'active'
-            "#
+            "status = 'active'"
         };
-        let rows = sqlx::query(sql)
+        let sql = format!(
+            "SELECT {MEMORY_COLUMNS} FROM agentgc_memories WHERE scope = ? AND {status_filter}"
+        );
+        let rows = sqlx::query(&sql)
             .bind(&query.scope)
             .fetch_all(&self.pool)
             .await
@@ -161,22 +158,17 @@ impl Storage for SqliteStorage {
         // Active-only: dedup against archived rows would defeat the
         // archive-don't-delete guarantee (the user already moved past
         // that version of the content).
-        let row = sqlx::query(
-            r#"
-            SELECT id, scope, content, importance, tags, created_at,
-                   last_accessed, ttl_seconds, embedding, metadata,
-                   recall_count, query_hashes, recall_days, content_hash,
-                   status, version, lineage_id
-            FROM agentgc_memories
-            WHERE scope = ? AND content_hash = ? AND content_hash != '' AND status = 'active'
-            LIMIT 1
-            "#,
-        )
-        .bind(scope)
-        .bind(hash)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(sqlx_err)?;
+        let sql = format!(
+            "SELECT {MEMORY_COLUMNS} FROM agentgc_memories \
+             WHERE scope = ? AND content_hash = ? AND content_hash != '' AND status = 'active' \
+             LIMIT 1"
+        );
+        let row = sqlx::query(&sql)
+            .bind(scope)
+            .bind(hash)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(sqlx_err)?;
 
         row.as_ref().map(row_to_memory).transpose()
     }
@@ -198,21 +190,15 @@ impl Storage for SqliteStorage {
         // Indexed lookup against `idx_agentgc_memories_lineage_version`.
         // Returns every status (active + archived + deleted) so audit
         // flows have a complete picture.
-        let rows = sqlx::query(
-            r#"
-            SELECT id, scope, content, importance, tags, created_at,
-                   last_accessed, ttl_seconds, embedding, metadata,
-                   recall_count, query_hashes, recall_days, content_hash,
-                   status, version, lineage_id
-            FROM agentgc_memories
-            WHERE lineage_id = ?
-            ORDER BY version ASC
-            "#,
-        )
-        .bind(lineage_id.to_string())
-        .fetch_all(&self.pool)
-        .await
-        .map_err(sqlx_err)?;
+        let sql = format!(
+            "SELECT {MEMORY_COLUMNS} FROM agentgc_memories \
+             WHERE lineage_id = ? ORDER BY version ASC"
+        );
+        let rows = sqlx::query(&sql)
+            .bind(lineage_id.to_string())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(sqlx_err)?;
 
         rows.iter().map(row_to_memory).collect()
     }
@@ -249,19 +235,11 @@ impl Storage for SqliteStorage {
         // M8a phase 3: sweep operates on Active rows only. Archived
         // rows are immortal until explicit delete() — that's the audit
         // guarantee.
-        let rows = sqlx::query(
-            r#"
-            SELECT id, scope, content, importance, tags, created_at,
-                   last_accessed, ttl_seconds, embedding, metadata,
-                   recall_count, query_hashes, recall_days, content_hash,
-                   status, version, lineage_id
-            FROM agentgc_memories
-            WHERE status = 'active'
-            "#,
-        )
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(sqlx_err)?;
+        let sql = format!("SELECT {MEMORY_COLUMNS} FROM agentgc_memories WHERE status = 'active'");
+        let rows = sqlx::query(&sql)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(sqlx_err)?;
 
         let memories: Vec<Memory> = rows.iter().map(row_to_memory).collect::<Result<Vec<_>>>()?;
         let scanned = memories.len() as u64;
@@ -322,6 +300,14 @@ fn bytes_to_embedding(b: &[u8]) -> Vec<f32> {
         .collect()
 }
 
+/// Read a TEXT column holding a JSON-encoded value and deserialize it.
+/// Used for `tags`, `query_hashes`, `recall_days`, and `metadata` — every
+/// column where SQLite gets a plain string but Rust wants structured data.
+fn json_col<T: DeserializeOwned>(row: &sqlx::sqlite::SqliteRow, name: &str) -> Result<T> {
+    let s: String = row.try_get(name).map_err(sqlx_err)?;
+    serde_json::from_str(&s).map_err(sqlx_err)
+}
+
 fn row_to_memory(row: &sqlx::sqlite::SqliteRow) -> Result<Memory> {
     let id_str: String = row.try_get("id").map_err(sqlx_err)?;
     let id = Uuid::parse_str(&id_str).map_err(sqlx_err)?;
@@ -334,20 +320,8 @@ fn row_to_memory(row: &sqlx::sqlite::SqliteRow) -> Result<Memory> {
     let last_accessed_ms: Option<i64> = row.try_get("last_accessed").map_err(sqlx_err)?;
     let last_accessed = last_accessed_ms.and_then(DateTime::from_timestamp_millis);
 
-    let tags_json: String = row.try_get("tags").map_err(sqlx_err)?;
-    let tags: Vec<String> = serde_json::from_str(&tags_json).map_err(sqlx_err)?;
-
-    let metadata_json: String = row.try_get("metadata").map_err(sqlx_err)?;
-    let metadata: serde_json::Value = serde_json::from_str(&metadata_json).map_err(sqlx_err)?;
-
     let embedding_blob: Option<Vec<u8>> = row.try_get("embedding").map_err(sqlx_err)?;
     let embedding = embedding_blob.map(|b| bytes_to_embedding(&b));
-
-    let query_hashes_json: String = row.try_get("query_hashes").map_err(sqlx_err)?;
-    let query_hashes: Vec<String> = serde_json::from_str(&query_hashes_json).map_err(sqlx_err)?;
-
-    let recall_days_json: String = row.try_get("recall_days").map_err(sqlx_err)?;
-    let recall_days: Vec<NaiveDate> = serde_json::from_str(&recall_days_json).map_err(sqlx_err)?;
 
     // SQLite stores INTEGER as signed 64-bit. The Rust field is u32, so
     // clamp out-of-range values rather than crashing — a third-party
@@ -357,10 +331,22 @@ fn row_to_memory(row: &sqlx::sqlite::SqliteRow) -> Result<Memory> {
     let recall_count = recall_count_i64.clamp(0, u32::MAX as i64) as u32;
 
     let status_str: String = row.try_get("status").map_err(sqlx_err)?;
-    let status: crate::memory::MemoryStatus = status_str.parse().map_err(sqlx_err)?;
+    let status: MemoryStatus = status_str.parse().map_err(sqlx_err)?;
 
+    // Reject corrupt versions loudly rather than clamping silently.
+    // The migration sets DEFAULT=1 and Memory::new starts at 1, so any
+    // value < 1 in the column is either external-writer corruption or
+    // a future schema change we don't recognize. Clamping would mask
+    // it; surfacing it lets the caller diagnose.
     let version_i64: i64 = row.try_get("version").map_err(sqlx_err)?;
-    let version = version_i64.clamp(1, u32::MAX as i64) as u32;
+    let version = u32::try_from(version_i64).map_err(|_| {
+        StorageError::Backend(format!("memory.version out of u32 range: {version_i64}"))
+    })?;
+    if version < 1 {
+        return Err(StorageError::Backend(format!(
+            "memory.version must be >= 1, got {version}"
+        )));
+    }
 
     let lineage_id_str: String = row.try_get("lineage_id").map_err(sqlx_err)?;
     let lineage_id = Uuid::parse_str(&lineage_id_str).map_err(sqlx_err)?;
@@ -370,15 +356,15 @@ fn row_to_memory(row: &sqlx::sqlite::SqliteRow) -> Result<Memory> {
         scope: row.try_get("scope").map_err(sqlx_err)?,
         content: row.try_get("content").map_err(sqlx_err)?,
         importance: row.try_get("importance").map_err(sqlx_err)?,
-        tags,
+        tags: json_col(row, "tags")?,
         created_at,
         last_accessed,
         ttl_seconds: row.try_get("ttl_seconds").map_err(sqlx_err)?,
         embedding,
-        metadata,
+        metadata: json_col(row, "metadata")?,
         recall_count,
-        query_hashes,
-        recall_days,
+        query_hashes: json_col(row, "query_hashes")?,
+        recall_days: json_col::<Vec<NaiveDate>>(row, "recall_days")?,
         content_hash: row.try_get("content_hash").map_err(sqlx_err)?,
         status,
         version,

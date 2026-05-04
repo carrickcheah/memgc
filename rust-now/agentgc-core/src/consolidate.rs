@@ -32,8 +32,13 @@ pub enum ConsolidateError {
 pub type Result<T> = std::result::Result<T, ConsolidateError>;
 
 /// Maximum payload tokens before middle-truncation kicks in.
-/// Aligns with the M5 governor cap so callers who hit one ceiling
-/// hit the other rather than facing two distinct failure modes.
+///
+/// Set to 50k to align with the M5 governor's free-tier cap, but the
+/// layering is ordered governor-first: a free-tier caller's >50k
+/// payload is rejected by the governor *before* reaching consolidate,
+/// so this truncation only fires when (a) a license key has removed
+/// the cap or (b) no governor is attached. It's the second layer of
+/// defense, not the first.
 const MAX_PAYLOAD_TOKENS: usize = 50_000;
 
 /// Fraction of the budget kept from the head of the payload.

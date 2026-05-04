@@ -58,14 +58,49 @@ pub fn truncate_to_token_budget(
     let tail_n = ((max_tokens as f64 * tail_ratio) as usize).min(tokens.len() - head_n);
     let dropped = tokens.len() - head_n - tail_n;
 
-    let head_text = enc.decode(tokens[..head_n].to_vec()).unwrap_or_default();
-    let tail_text = enc
-        .decode(tokens[tokens.len() - tail_n..].to_vec())
-        .unwrap_or_default();
+    // tiktoken-rs's decode validates UTF-8 and returns Err when a token
+    // slice boundary lands mid-codepoint — common for CJK and emoji
+    // text where one source character spans 2-4 BPE tokens. Naive
+    // unwrap_or_default() silently returns "" and the LLM sees only
+    // the marker. Walk inward up to 4 tokens (max codepoint width)
+    // until decode succeeds.
+    let head_text = decode_at_boundary(enc, &tokens[..head_n], TruncSide::Head);
+    let tail_text = decode_at_boundary(enc, &tokens[tokens.len() - tail_n..], TruncSide::Tail);
 
     Cow::Owned(format!(
         "{head_text}\n\n[... middle-truncated by AgentGC: {dropped} tokens dropped ...]\n\n{tail_text}"
     ))
+}
+
+#[derive(Clone, Copy)]
+enum TruncSide {
+    /// Head slice — shrink the trailing edge of the slice on retry.
+    Head,
+    /// Tail slice — shrink the leading edge of the slice on retry.
+    Tail,
+}
+
+/// Decode a token slice that may land mid-codepoint at the *inner*
+/// boundary of a head/tail slice. Drops up to 4 tokens (one full UTF-8
+/// codepoint width) from the inner edge until decode succeeds. Returns
+/// an empty string only if every retry fails — in practice unreachable
+/// because every cl100k_base token is at least one byte and 4 tokens
+/// span more bytes than any single codepoint.
+fn decode_at_boundary(enc: &CoreBPE, tokens: &[u32], side: TruncSide) -> String {
+    const MAX_TRIM: usize = 4;
+    for trim in 0..=MAX_TRIM {
+        let slice = match side {
+            TruncSide::Head => {
+                let end = tokens.len().saturating_sub(trim);
+                &tokens[..end]
+            }
+            TruncSide::Tail => &tokens[trim.min(tokens.len())..],
+        };
+        if let Ok(text) = enc.decode(slice.to_vec()) {
+            return text;
+        }
+    }
+    String::new()
 }
 
 #[cfg(test)]
@@ -140,6 +175,44 @@ mod tests {
         assert!(
             count_tokens(&out) < count_tokens(&text),
             "output must be smaller than input"
+        );
+    }
+
+    #[test]
+    fn truncate_preserves_non_ascii_at_boundaries() {
+        // Regression: M8a phase 2 originally used `decode(...).unwrap_or_default()`
+        // which silently returned "" when a token slice boundary landed
+        // mid-codepoint in multi-byte UTF-8 (CJK, emoji). The fix walks
+        // inward up to 4 tokens until decode succeeds. This test fails
+        // loudly if the boundary-walk regresses.
+        let head_anchor = "HEAD_NEEDLE";
+        let tail_anchor = "TAIL_NEEDLE";
+        // Mix CJK + emoji + ASCII so tokens vary in byte width and
+        // boundary slicing is non-trivial.
+        let middle = "日本語 漢字 한국어 😀 🔥 ".repeat(2000);
+        let text = format!("{head_anchor} {middle} {tail_anchor}");
+
+        let out = truncate_to_token_budget(&text, 200, 0.30, 0.30);
+
+        assert!(
+            out.contains(head_anchor),
+            "head anchor must survive non-ASCII boundary"
+        );
+        assert!(
+            out.contains(tail_anchor),
+            "tail anchor must survive non-ASCII boundary"
+        );
+        assert_eq!(
+            out.matches("middle-truncated by AgentGC").count(),
+            1,
+            "exactly one truncation marker"
+        );
+        // The output must not be just the marker — that's the silent-
+        // empty failure mode this test guards against.
+        assert!(
+            out.len() > 100,
+            "output must contain real content, got len {}",
+            out.len()
         );
     }
 

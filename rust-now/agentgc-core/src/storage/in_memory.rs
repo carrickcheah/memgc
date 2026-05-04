@@ -1,7 +1,7 @@
 //! Process-local in-memory storage. For tests and quick demos only —
 //! drops everything on process exit. Not suitable for production.
 
-use crate::memory::{Memory, Query};
+use crate::memory::{Memory, MemoryStatus, Query};
 use crate::storage::{
     Result, Storage, SweepConfig, SweepStats, filter_sort_paginate, is_ttl_expired,
 };
@@ -51,9 +51,9 @@ impl Storage for InMemoryStorage {
             .values()
             .filter(|m| m.scope == query.scope)
             .filter(|m| match m.status {
-                crate::memory::MemoryStatus::Active => true,
-                crate::memory::MemoryStatus::Archived => query.include_archived,
-                crate::memory::MemoryStatus::Deleted => false,
+                MemoryStatus::Active => true,
+                MemoryStatus::Archived => query.include_archived,
+                MemoryStatus::Deleted => false,
             })
             .cloned()
             .collect();
@@ -74,7 +74,7 @@ impl Storage for InMemoryStorage {
 
     async fn archive(&self, id: Uuid) -> Result<()> {
         if let Some(m) = self.map().get_mut(&id) {
-            m.status = crate::memory::MemoryStatus::Archived;
+            m.status = MemoryStatus::Archived;
         }
         Ok(())
     }
@@ -100,17 +100,15 @@ impl Storage for InMemoryStorage {
         // audit guarantee.
         let now = Utc::now();
         let mut map = self.map();
-        let active_rows: Vec<&Memory> = map
-            .values()
-            .filter(|m| m.status == crate::memory::MemoryStatus::Active)
-            .collect();
-        let scanned = active_rows.len() as u64;
 
+        let mut scanned: u64 = 0;
         let mut expired: u64 = 0;
         let mut collected: u64 = 0;
-        let to_delete: Vec<Uuid> = active_rows
-            .iter()
+        let to_delete: Vec<Uuid> = map
+            .values()
+            .filter(|m| m.status == MemoryStatus::Active)
             .filter_map(|m| {
+                scanned += 1;
                 if config.enforce_ttl && is_ttl_expired(m, now) {
                     expired += 1;
                     return Some(m.id);
