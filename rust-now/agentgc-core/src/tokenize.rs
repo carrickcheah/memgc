@@ -9,6 +9,7 @@
 //! Public docs phrase this as "standard byte-pair-encoding token
 //! counting" so we don't accidentally market our cap as OpenAI-tied.
 
+use std::borrow::Cow;
 use std::sync::OnceLock;
 use tiktoken_rs::{CoreBPE, cl100k_base};
 
@@ -27,6 +28,44 @@ fn encoder() -> &'static CoreBPE {
 /// "below 50k" vs "above 50k", not exact billing.
 pub fn count_tokens(text: &str) -> usize {
     encoder().encode_with_special_tokens(text).len()
+}
+
+/// Middle-truncate `text` to roughly fit `(head_ratio + tail_ratio) ·
+/// max_tokens` tokens. Keeps the first `head_ratio` tokens and the
+/// last `tail_ratio` tokens; the dropped middle is replaced with a
+/// human-readable marker. Borrowed verbatim shape from Letta's
+/// `middle_truncate_text` (M8a phase 2).
+///
+/// Returns `Cow::Borrowed` when `text` is already at or below
+/// `max_tokens` — no allocation on the hot path.
+///
+/// The marker takes ~20 tokens itself; we intentionally don't budget
+/// for it because the head + tail ratios sum to less than 1.0
+/// (defaults `0.30 + 0.30 = 0.60`), leaving plenty of headroom.
+pub fn truncate_to_token_budget(
+    text: &str,
+    max_tokens: usize,
+    head_ratio: f64,
+    tail_ratio: f64,
+) -> Cow<'_, str> {
+    let enc = encoder();
+    let tokens = enc.encode_with_special_tokens(text);
+    if tokens.len() <= max_tokens {
+        return Cow::Borrowed(text);
+    }
+
+    let head_n = ((max_tokens as f64 * head_ratio) as usize).min(tokens.len());
+    let tail_n = ((max_tokens as f64 * tail_ratio) as usize).min(tokens.len() - head_n);
+    let dropped = tokens.len() - head_n - tail_n;
+
+    let head_text = enc.decode(tokens[..head_n].to_vec()).unwrap_or_default();
+    let tail_text = enc
+        .decode(tokens[tokens.len() - tail_n..].to_vec())
+        .unwrap_or_default();
+
+    Cow::Owned(format!(
+        "{head_text}\n\n[... middle-truncated by AgentGC: {dropped} tokens dropped ...]\n\n{tail_text}"
+    ))
 }
 
 #[cfg(test)]
@@ -64,6 +103,44 @@ mod tests {
         let short = count_tokens("hello");
         let long = count_tokens(&"hello ".repeat(1000));
         assert!(long > short * 100, "expected linear-ish scaling");
+    }
+
+    #[test]
+    fn truncate_under_budget_returns_borrowed() {
+        // Sanity: text already small enough must pass through with no
+        // allocation. The function returns Cow::Borrowed so the caller
+        // doesn't pay for a string copy on the common path.
+        let text = "hello world";
+        let out = truncate_to_token_budget(text, 100, 0.30, 0.30);
+        assert_eq!(&*out, text);
+        assert!(matches!(out, Cow::Borrowed(_)));
+    }
+
+    #[test]
+    fn truncate_over_budget_keeps_head_and_tail_with_marker() {
+        // Build a text that's well above the budget, then verify:
+        // - head text is preserved at the start
+        // - tail text is preserved at the end
+        // - the marker is spliced in the middle exactly once
+        // - the result is materially smaller than the input
+        let head_marker = "HEAD_NEEDLE_AAAA";
+        let tail_marker = "TAIL_NEEDLE_ZZZZ";
+        let middle = "padding word ".repeat(2000);
+        let text = format!("{head_marker} {middle} {tail_marker}");
+
+        let out = truncate_to_token_budget(&text, 200, 0.30, 0.30);
+
+        assert!(out.contains(head_marker), "head must survive");
+        assert!(out.contains(tail_marker), "tail must survive");
+        assert_eq!(
+            out.matches("middle-truncated by AgentGC").count(),
+            1,
+            "exactly one truncation marker"
+        );
+        assert!(
+            count_tokens(&out) < count_tokens(&text),
+            "output must be smaller than input"
+        );
     }
 
     #[test]

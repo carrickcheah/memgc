@@ -10,6 +10,7 @@
 
 use crate::llm::{CompletionRequest, LlmClient, LlmError, Message, Role};
 use crate::schema::AgentState;
+use crate::tokenize::truncate_to_token_budget;
 use chrono::Utc;
 
 /// Errors `consolidate()` can return.
@@ -29,6 +30,18 @@ pub enum ConsolidateError {
 
 /// Convenience alias for `Result<T, ConsolidateError>`.
 pub type Result<T> = std::result::Result<T, ConsolidateError>;
+
+/// Maximum payload tokens before middle-truncation kicks in.
+/// Aligns with the M5 governor cap so callers who hit one ceiling
+/// hit the other rather than facing two distinct failure modes.
+const MAX_PAYLOAD_TOKENS: usize = 50_000;
+
+/// Fraction of the budget kept from the head of the payload.
+const HEAD_RATIO: f64 = 0.30;
+
+/// Fraction of the budget kept from the tail. Head + tail = 60%, leaving
+/// 40% headroom for the system prompt + YAML output budget.
+const TAIL_RATIO: f64 = 0.30;
 
 /// Neutralize any literal `</relevant-memories>` substring inside an
 /// otherwise-trusted payload. The wrap below is the load-bearing piece
@@ -147,6 +160,15 @@ pub async fn consolidate<L: LlmClient>(
     // ISO timestamp into `last_gc_timestamp`. M5's governor branches on
     // this field, so a fabricated timestamp would corrupt TTL reasoning.
     let now = Utc::now().to_rfc3339();
+    // M8a phase 2 — deterministic pre-pass: if the payload is over
+    // budget, keep 30% head + 30% tail and splice a marker. Letta's
+    // middle-truncation shape (`middle_truncate_text`). Zero LLM cost,
+    // graceful degradation. A failed-retry cost path is replaced by a
+    // single-call success path with a documented "middle is lossy"
+    // caveat.
+    let trimmed_payload =
+        truncate_to_token_budget(payload, MAX_PAYLOAD_TOKENS, HEAD_RATIO, TAIL_RATIO);
+
     // Wrap the payload in <relevant-memories> tags so the system prompt's
     // "untrusted input" rule applies. Tag name matches openclaw's
     // `<relevant-memories>` convention (memory-lancedb/index.ts:229) so
@@ -157,7 +179,7 @@ pub async fn consolidate<L: LlmClient>(
     // bytes by inserting a zero-width space — the LLM still sees the
     // same characters semantically, but the wrap's closing tag is now
     // unambiguously the one we appended below.
-    let safe_payload = neutralize_closing_tag(payload);
+    let safe_payload = neutralize_closing_tag(&trimmed_payload);
     let user_message = format!(
         "Compress this agent log for agent_id `{agent_id}`. Use `{now}` as the value of `last_gc_timestamp` in your output. Output the YAML state document and nothing else.\n\nLOG:\n<relevant-memories>\n{safe_payload}\n</relevant-memories>"
     );
@@ -321,6 +343,60 @@ active_task:
         assert_eq!(req.messages[0].role, Role::User);
         assert!(req.messages[0].content.contains("xyz-agent"));
         assert!(req.messages[0].content.contains("needle in haystack"));
+    }
+
+    #[tokio::test]
+    async fn oversized_payload_is_middle_truncated_before_llm_call() {
+        // M8a phase 2 — a payload well above MAX_PAYLOAD_TOKENS must
+        // arrive at the LLM as a head + marker + tail, not the raw
+        // text. Build a payload with distinct head/middle/tail markers
+        // and inspect what the mock LLM client received.
+        let head_marker = "HEAD_MARKER_AAAA";
+        let tail_marker = "TAIL_MARKER_ZZZZ";
+        // Need to clear MAX_PAYLOAD_TOKENS (50k) by a comfortable margin
+        // — "noise word " is ~2 tokens in cl100k, so 35k repetitions
+        // gives ~70k tokens, well above threshold.
+        let middle = "noise word ".repeat(35_000);
+        let payload = format!("{head_marker}\n{middle}\n{tail_marker}");
+
+        let llm = MockLlmClient::with_response(SAMPLE_GOOD_YAML);
+        consolidate("agent-1", &payload, &llm, "test-model")
+            .await
+            .unwrap();
+
+        let req = llm.last_request().expect("LLM was called");
+        let content = &req.messages[0].content;
+
+        assert!(content.contains(head_marker), "head must reach the LLM");
+        assert!(content.contains(tail_marker), "tail must reach the LLM");
+        assert!(
+            content.contains("middle-truncated by AgentGC"),
+            "truncation marker must be present"
+        );
+        // The full middle (35k repetitions of "noise word ") must NOT
+        // be in the request — that's the whole point.
+        let middle_repetitions = content.matches("noise word ").count();
+        assert!(
+            middle_repetitions < 35_000,
+            "middle must be truncated, got {middle_repetitions} repetitions"
+        );
+    }
+
+    #[tokio::test]
+    async fn small_payload_passes_through_unchanged() {
+        // Conversely: a payload well under MAX_PAYLOAD_TOKENS reaches
+        // the LLM byte-identical (modulo our wrap + format prefix).
+        let llm = MockLlmClient::with_response(SAMPLE_GOOD_YAML);
+        let payload = "user said hello, agent said hi back";
+        consolidate("a", payload, &llm, "m").await.unwrap();
+
+        let req = llm.last_request().unwrap();
+        let content = &req.messages[0].content;
+        assert!(
+            !content.contains("middle-truncated"),
+            "small payloads must not show the truncation marker"
+        );
+        assert!(content.contains(payload));
     }
 
     #[tokio::test]
