@@ -16,3 +16,13 @@ target/
 .DS_Store
 .idea/
 .vscode/
+
+# Python (M9 maturin/uniffi build)
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+# uniffi generates these into the python source tree at `maturin develop`
+# time; they are build artifacts, not source.
+rust-now/agentgc-bindings/python/agentgc/agentgc/
