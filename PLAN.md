@@ -126,44 +126,83 @@ Each milestone has a hard "go/no-go" gate. We do not start the next milestone un
 
 These are decisions the master plan didn't fully answer. We resolve them in writing before we write the prompt.
 
-### Q1 — LLM client: trait, hardcoded, or both?
+### Q1 — LLM client: trait, hardcoded, or both? — ✅ Locked 2026-05-04
 
-**Options:**
-- **(a)** Hardcode `reqwest` + Anthropic API in `agentgc-core`. Simplest. Loses BYO benefit.
-- **(b)** Define `trait LlmClient { async fn complete(...) -> ... }`. Ship reference impls for Anthropic + OpenAI/Azure. Third parties can implement for any provider. Most flexible, slightly more code.
-- **(c)** Hardcode now, refactor later.
+**Decision: trait-based plug-in interface, with three first-class pre-built implementations.**
 
-**Recommendation:** **(b)**. The BYO-keys pitch is core to the product; the trait is ~30 lines, pays for itself immediately.
+- Define `trait LlmClient` in `agentgc-core::llm` with a single `async fn complete(...)` method.
+- Ship `AnthropicClient`, `OpenAIClient`, and `AzureOpenAIClient` as separate public types (each with its own quickstart, error notes, and test file). `OpenAIClient` and `AzureOpenAIClient` share a private HTTP helper internally — DRY internals, distinct DX externally.
+- The trait does **not** expose temperature / top_p / stop_sequences — `consolidate()` controls hyperparameters internally to avoid "my temperature setting broke compression" support burden.
+- v1 scope is non-streaming, no tool calling, no vision, no Anthropic prompt caching.
+- API shapes verified against current official docs (Anthropic Messages API, OpenAI Chat Completions, Azure deployment URL + `api-version` query param).
 
-### Q2 — Are `Memory` and `AgentState` the same type?
+### Q2 — `Memory` vs `AgentState` — one type or two? — ✅ Locked 2026-05-04
 
-The master plan's `AgentState` is the *output* of `consolidate()` — a structured snapshot. The Day 1 prototype's `Memory` was the *input* of `extract()` — a single distilled fact.
+**Decision: two types.** Full reasoning in [`docs/decisions/Q2-memory-shape.md`](docs/decisions/Q2-memory-shape.md).
 
-These are different shapes. I propose **two types**:
-- `Memory` — single durable fact, written by `extract()`, queried by `retrieve()`. Stored as rows.
-- `AgentState` — full snapshot returned by `consolidate()`. Composes `learned_rules`, `active_task`, and a `context_history` list (where each entry derives from one or more `Memory` rows).
+- **`Memory`** — atomic fact, one row per entry, persisted in storage. Written by `extract()`. Queried by `retrieve()`.
+- **`AgentState`** — YAML snapshot. Generated fresh by `consolidate()` from `Memory` rows. **Not persisted.**
+- Future expansion path reserved: a `PromotedMemory` tier (OpenClaw-inspired three-tier model) when consolidation is drowning in low-signal rows. Not v1.
 
-`AgentState` is **not** stored as a row — it's regenerated on every `consolidate()` call from the underlying `Memory` rows + the LLM's compression. This keeps storage normalized and `AgentState` ephemeral / always fresh.
+### Q3 — Tokenization library for the governor — ✅ Locked 2026-05-04
 
-**Action:** confirm this two-type model in M1, since the schema files have to embody it.
+**Decision: `tiktoken-rs`.**
 
-### Q3 — Tokenization library for the governor
+- Pure Rust BPE tokenizer, runs locally, no network calls or per-call cost.
+- Accurate for OpenAI/GPT, ±15% drift for Claude / Llama / etc. — sufficient because the 50k cap is policy enforcement, not billing precision.
+- Used from call #1 (informational terminal output: `"compressed 8,432 tokens into 142 tokens"`); enforcement only kicks in after the 1,000-free-uses governor is exhausted.
+- Public-facing docs phrase it as *"standard byte-pair-encoding token counting"* — neutral framing, no marketing dependency on OpenAI's tokenizer brand.
 
-The 50k cap is enforced on **input payload tokens**, not LLM-billed tokens. We need approximate counts that are stable across model providers.
+Rejected:
+- Character-count heuristic (`tokens ≈ chars / 4`): too inaccurate; 30–40% drift on code, emoji, non-English text — unfair gate behavior.
+- LLM-provider tokenization API: breaks offline-first design, adds latency to every governor check.
 
-**Options:**
-- `tiktoken-rs` (OpenAI cl100k_base): fast, accurate for OpenAI/Anthropic-ish, +/- 15% for other models.
-- Character-count heuristic (`tokens ≈ chars / 4`): trivial, less accurate.
+### Q4 — SQLite schema shape — ✅ Locked 2026-05-04
 
-**Recommendation:** `tiktoken-rs`. Pure Rust. The 15% drift on non-OpenAI providers is well within governor tolerance.
+**Decision: normalized columns**, with `tags` and `metadata` as JSON columns for flexibility.
 
-### Q4 — SQLite schema shape
+```sql
+CREATE TABLE memories (
+    id            TEXT PRIMARY KEY,
+    scope         TEXT NOT NULL,
+    content       TEXT NOT NULL,
+    importance    REAL NOT NULL DEFAULT 0.5,
+    tags          TEXT NOT NULL DEFAULT '[]',     -- JSON array
+    created_at    INTEGER NOT NULL,                -- unix timestamp ms
+    last_accessed INTEGER,
+    ttl_seconds   INTEGER,
+    embedding     BLOB,                            -- f32 little-endian
+    metadata      TEXT NOT NULL DEFAULT '{}'       -- JSON object — extension field
+);
 
-**Options:**
-- **JSON-blob table:** `memories(id, scope, content_yaml)`. Flexible, no indexes on inner fields.
-- **Normalized columns:** `memories(id, scope, content, importance, created_at, ...)`. Rigid, indexable on every column.
+CREATE INDEX idx_memories_scope         ON memories(scope);
+CREATE INDEX idx_memories_scope_created ON memories(scope, created_at DESC);
+CREATE INDEX idx_memories_scope_imp     ON memories(scope, importance DESC);
+```
 
-**Recommendation:** **normalized**, with one JSON column for `metadata` extension. Indexes on `scope` and `created_at` are essential for `retrieve()` performance.
+Composite indexes leading with `scope` because every retrieve query starts with `WHERE scope = ?`.
+
+### Q4b — Postgres adapter design — ✅ Locked 2026-05-04
+
+**Decision: ship a Postgres adapter alongside SQLite, using Postgres-native types when connected to Postgres.** Auto-migrate by default, opt-out flag for DBA-managed environments.
+
+Schema mapping (SQLite → Postgres):
+
+| Concept | SQLite | Postgres |
+| --- | --- | --- |
+| Primary key | TEXT | UUID |
+| Timestamps | INTEGER ms | TIMESTAMPTZ |
+| `tags`, `metadata` | TEXT (JSON string) | JSONB (indexable, native operators) |
+| `embedding` | BLOB | `vector(768)` if pgvector available, else BYTEA |
+
+Migrations:
+- Hand-written per backend in `crates/agentgc-core/migrations/{sqlite,postgres}/001_init.sql`
+- Run via `sqlx::migrate!()` on first connect
+- Default table prefix: `agentgc_` (e.g., `agentgc_memories`); configurable via `.with_table_prefix(...)`
+- pgvector detection: try `CREATE EXTENSION IF NOT EXISTS vector`, fall back to BYTEA + Rust-side cosine similarity if permission denied
+- Opt out: `.migrate(false)` builder flag for environments where DBAs run DDL manually
+
+User permissions documented in README: `CREATE TABLE` + `CREATE INDEX` for migration only (revocable after first run); ongoing requires only `SELECT/INSERT/UPDATE/DELETE` on `agentgc_*` tables.
 
 ### Q5 — What's in the consolidation system prompt?
 
@@ -208,3 +247,8 @@ The riskiest part of M3. Cannot be answered up front — needs iteration on a re
 When something in this plan changes, log it here with a date so future-us can audit the drift.
 
 - **2026-05-04** — Initial plan locked. Rust-first pivot from Python prototype.
+- **2026-05-04** — Q1 (LLM client) locked: trait + 3 pre-built clients (Anthropic, OpenAI, AzureOpenAI). API shapes verified against official docs.
+- **2026-05-04** — Q2 (Memory shape) locked: two types — `Memory` (atomic, stored) + `AgentState` (snapshot, generated). Reasoning in `docs/decisions/Q2-memory-shape.md`. OpenClaw architecture reviewed and selectively borrowed (steal/skip list in chat history).
+- **2026-05-04** — Q3 (Tokenization) locked: `tiktoken-rs`, ±15% accuracy is sufficient for governor enforcement. Used informationally before the 1,000-free-uses cap; enforcement after.
+- **2026-05-04** — Q4 (SQLite schema) locked: normalized columns + JSON `tags`/`metadata`, composite indexes leading with `scope`.
+- **2026-05-04** — Q4b (Postgres adapter) locked: Postgres-native types (UUID, TIMESTAMPTZ, JSONB, pgvector if available with BYTEA fallback), auto-migrate on first connect, `agentgc_` table prefix, opt-out flag for DBA-managed environments.

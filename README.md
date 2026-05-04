@@ -102,7 +102,7 @@ Solving the hardest bottleneck in the AI agent stack is how you become an indisp
 
 ### The wedge
 
-`pip install agentgc` is the wedge. The pruning algorithm is what gets developers to install — it saves them immediate, measurable money on every agent run.
+`uv add agentgc` is the wedge. The pruning algorithm is what gets developers to install — it saves them immediate, measurable money on every agent run.
 
 Once AgentGC sits between an agent and its storage, the natural expansion path opens:
 
@@ -311,8 +311,8 @@ No token caps. No "pay per storage". You only pay for the memory intelligence or
 ### Installation
 
 ```bash
-# Python
-pip install agentgc
+# Python (uv — recommended)
+uv add agentgc
 
 # TypeScript
 npm install agentgc
