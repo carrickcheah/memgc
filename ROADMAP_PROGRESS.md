@@ -27,7 +27,7 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 
 **Embedder credentials:** user's Azure deployment is `text-embedding-3-large` (3072 dims) at `https://bbbbbjhgrehhg.cognitiveservices.azure.com`. Loaded from env vars `AZURE_EMBEDDING_API_KEY`, `AZURE_EMBEDDING_ENDPOINT`, `AZURE_EMBEDDING_DEPLOYMENT`, `AZURE_EMBEDDING_API_VERSION` (mirrors the existing `validation_suite.rs` env pattern). Never bake into source. Source: `/Users/carrickcheah/Project/root_ai/z_API/API/AZURE2EMBEDDING.md`.
 
-- [ ] **LME-A** — Harness + dataset (borrow `lme_split_50_450.json` from mempalace)
+- [x] **LME-A** — Harness + dataset (borrow `lme_split_50_450.json` from mempalace)
 - [ ] **LME-B** — Tune on dev 50 (do NOT touch held-out)
 - [ ] **LME-C** — Single held-out 450 run with locked RetrieveConfig
 - [ ] **LME-D** — Disclose per mempalace's Benchmark Integrity pattern
