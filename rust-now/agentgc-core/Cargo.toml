@@ -28,6 +28,10 @@ reqwest = { version = "0.12", default-features = false, features = [
 ] }
 tiktoken-rs = "0.6"
 jsonwebtoken = "9"
+# Direct dep (already transitive via tiktoken-rs) for the M7a phase 3
+# prompt-injection heuristic in `extract.rs`. Version pinned to the same
+# major as the transitive resolution to avoid two copies in the tree.
+regex = "1"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "macros"] }
