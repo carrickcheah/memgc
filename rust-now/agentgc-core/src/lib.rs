@@ -3,4 +3,6 @@
 //! See `PLAN.md` at the repository root for the milestone roadmap and locked
 //! architectural decisions.
 
+pub mod memory;
 pub mod schema;
+pub mod storage;
