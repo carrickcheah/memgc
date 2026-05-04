@@ -124,6 +124,27 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
         Ok(retrieve::retrieve(&self.storage, scope, query_text, limit).await?)
     }
 
+    /// Hybrid recall — vector cosine + BM25 lexical, ID-merged. Uses
+    /// the supplied `embedder` to produce the query vector once, then
+    /// runs the two storage channels concurrently. **Not gated** —
+    /// like `retrieve`, this is read-only. See [`retrieve_hybrid`] for
+    /// the scoring contract.
+    ///
+    /// The embedder is passed per-call rather than stored on the
+    /// handle so the same `AgentGC` instance can serve multiple
+    /// retrieval embedder configurations (M9's BYO contract).
+    ///
+    /// [`retrieve_hybrid`]: crate::retrieve::retrieve_hybrid
+    pub async fn retrieve_hybrid<E: crate::llm::Embedder>(
+        &self,
+        embedder: &E,
+        scope: &str,
+        query_text: &str,
+        config: &crate::retrieve::RetrieveConfig,
+    ) -> Result<Vec<Memory>, AgentError> {
+        Ok(retrieve::retrieve_hybrid(&self.storage, embedder, scope, query_text, config).await?)
+    }
+
     /// Compress a noisy agent log into a structured `AgentState` snapshot.
     /// Gated by the governor when one is attached.
     pub async fn consolidate(

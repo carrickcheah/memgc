@@ -14,10 +14,13 @@
 pub mod bm25;
 pub use bm25::{Bm25Scorer, CorpusStats, bm25_sigmoid, tokenize};
 
+use crate::llm::{EmbedError, Embedder};
 use crate::memory::{Memory, Query};
 use crate::storage::{Storage, StorageError};
 use chrono::Utc;
 use std::borrow::Cow;
+use std::collections::HashMap;
+use uuid::Uuid;
 
 /// Maximum query length passed through unchanged. Borrowed from
 /// mempalace `query_sanitizer.py:28` (`SAFE_QUERY_LENGTH = 200`).
@@ -35,6 +38,19 @@ pub enum RetrieveError {
     /// Reading from the user's storage backend failed.
     #[error("storage error: {0}")]
     Storage(#[from] StorageError),
+
+    /// The embedder failed (network / provider / response shape).
+    /// Surfaces from `retrieve_hybrid` when the query embedding can't
+    /// be computed; the lexical retrieve path never produces this.
+    #[error("embed error: {0}")]
+    Embed(#[from] EmbedError),
+
+    /// The embedder returned an empty batch when one vector was
+    /// requested. This is a provider contract violation — every
+    /// known embedder returns one vector per input — but defending
+    /// against it here is cheaper than tracking down the panic later.
+    #[error("embedder returned no vectors for the query")]
+    EmptyEmbedding,
 }
 
 /// Convenience alias.
@@ -139,6 +155,137 @@ pub async fn retrieve<S: Storage>(
     }
 
     Ok(memories)
+}
+
+/// Tuning knobs for [`retrieve_hybrid`]. Defaults: `limit = 10`,
+/// `vector_weight = 0.6`, `bm25_weight = 0.4`, `candidate_multiplier = 3`.
+///
+/// Weights do **not** need to sum to 1 — the merge function adds
+/// each channel's contribution independently. The defaults match
+/// MemOS's reported sweet-spot for hybrid retrieval (semantic edge
+/// dominates, but the lexical channel rescues exact-keyword matches
+/// the embedder happens to score low).
+#[derive(Debug, Clone)]
+pub struct RetrieveConfig {
+    /// Final number of memories returned. Default 10.
+    pub limit: usize,
+    /// Weight on the cosine-similarity contribution. Default 0.6.
+    pub vector_weight: f64,
+    /// Weight on the `bm25_sigmoid`-normalized lexical contribution.
+    /// Default 0.4.
+    pub bm25_weight: f64,
+    /// Per-channel candidate pool: each underlying search fetches
+    /// `limit * candidate_multiplier` rows so the ID-merge has
+    /// enough overlap to find rows scoring on both signals. Default 3
+    /// matches MemOS's reference implementation.
+    pub candidate_multiplier: usize,
+}
+
+impl Default for RetrieveConfig {
+    fn default() -> Self {
+        Self {
+            limit: 10,
+            vector_weight: 0.6,
+            bm25_weight: 0.4,
+            candidate_multiplier: 3,
+        }
+    }
+}
+
+/// Hybrid recall: vector cosine + BM25 lexical, ID-merged.
+///
+/// Runs the two channels concurrently via `tokio::join!` so the
+/// embedder request and the lexical scan overlap. Every memory
+/// returned by either channel contributes to a combined score:
+///
+/// ```text
+/// combined(memory) = vector_weight · cosine_similarity
+///                  + bm25_weight   · bm25_sigmoid(bm25_score, q_token_count)
+/// ```
+///
+/// A memory hit by only one channel still ranks if its score on that
+/// channel is high — it just doesn't get the other channel's
+/// contribution. This is what makes the hybrid robust to phrasing:
+/// an exact keyword match BM25 picks up rescues a semantic miss the
+/// embedder made, and vice versa.
+///
+/// `last_accessed` is updated for every returned memory (recall-
+/// frequency signal). Storage failures from `touch()` are swallowed
+/// the same way `retrieve()` swallows them.
+pub async fn retrieve_hybrid<S, E>(
+    storage: &S,
+    embedder: &E,
+    scope: &str,
+    query_text: &str,
+    config: &RetrieveConfig,
+) -> Result<Vec<Memory>>
+where
+    S: Storage,
+    E: Embedder,
+{
+    let sanitized = sanitize_query(query_text);
+    let q_tokens = bm25::tokenize(&sanitized);
+
+    // Compute the query embedding before scheduling the join — the
+    // embedder is the only step that genuinely *requires* await
+    // before we can dispatch the storage calls. Once we have the
+    // vector, the two storage calls run in parallel.
+    let mut q_embeds = embedder.embed(vec![sanitized.clone().into_owned()]).await?;
+    let q_embed = q_embeds.pop().ok_or(RetrieveError::EmptyEmbedding)?;
+
+    let candidate_n = config
+        .limit
+        .saturating_mul(config.candidate_multiplier)
+        .max(1);
+    let scope_owned = scope;
+
+    let vec_fut = storage.search_by_embedding(scope_owned, &q_embed, candidate_n);
+    let bm25_fut = storage.search_by_text(scope_owned, &sanitized, candidate_n);
+    let (vec_results, bm25_results) = tokio::join!(vec_fut, bm25_fut);
+    let vec_results = vec_results?;
+    let bm25_results = bm25_results?;
+
+    let merged = merge_by_id(vec_results, bm25_results, q_tokens.len(), config);
+    let limited: Vec<Memory> = merged.into_iter().take(config.limit).collect();
+
+    // Touch every returned row — same recall-frequency contract as
+    // `retrieve()`. Failures here are best-effort, not correctness.
+    let now = Utc::now();
+    for memory in &limited {
+        let _ = storage.touch(memory.id, now).await;
+    }
+
+    Ok(limited)
+}
+
+/// ID-merge two scored result lists into one combined ranking.
+/// Public for unit testing; not re-exported at lib root because the
+/// shape is internal to `retrieve_hybrid`.
+fn merge_by_id(
+    vec_results: Vec<(Memory, f64)>,
+    bm25_results: Vec<(Memory, f64)>,
+    q_token_count: usize,
+    config: &RetrieveConfig,
+) -> Vec<Memory> {
+    // Map id → (memory, combined_score). The first time we see a
+    // memory we stash its full row; later contributions only add to
+    // its score.
+    let mut by_id: HashMap<Uuid, (Memory, f64)> = HashMap::new();
+
+    for (m, sim) in vec_results {
+        let entry = by_id.entry(m.id).or_insert_with(|| (m.clone(), 0.0));
+        entry.1 += config.vector_weight * sim;
+    }
+
+    for (m, raw_bm25) in bm25_results {
+        let normalized = bm25::bm25_sigmoid(raw_bm25, q_token_count);
+        let entry = by_id.entry(m.id).or_insert_with(|| (m.clone(), 0.0));
+        entry.1 += config.bm25_weight * normalized;
+    }
+
+    let mut combined: Vec<(Memory, f64)> = by_id.into_values().collect();
+    combined.sort_by(|a, b| b.1.total_cmp(&a.1));
+    combined.into_iter().map(|(m, _)| m).collect()
 }
 
 #[cfg(test)]
@@ -313,5 +460,123 @@ mod tests {
         let results = retrieve(&storage, "u", "dark", 10).await.unwrap();
         assert_eq!(results.len(), 1);
         assert!(results[0].content.contains("dark mode"));
+    }
+
+    /// M8b-E done-when: a 4-doc corpus where the exact-keyword match
+    /// and the semantic-only match are different rows. Hybrid recall
+    /// must surface both within the top-k regardless of query phrasing.
+    ///
+    /// The InMemoryStorage's `search_by_embedding` returns Empty (no
+    /// vector index), so this test exercises the lexical channel
+    /// only. The Postgres-side hybrid path is exercised by the
+    /// pgvector smoke tests in `storage::postgres::tests`. To exercise
+    /// the merge logic with vector contributions in-process, see
+    /// `merge_by_id_combines_vec_and_bm25_contributions` below.
+    #[tokio::test]
+    async fn hybrid_recall_returns_lexical_match_in_top_k() {
+        use crate::llm::MockEmbedder;
+
+        let storage = InMemoryStorage::new();
+        let docs = [
+            // Exact keyword match for the query "blue car".
+            "Owner drives a blue car",
+            // Semantically related but no shared keywords.
+            "The vehicle is azure-coloured",
+            // Off-topic.
+            "Pasta tastes great",
+            "The weather is sunny today",
+        ];
+        for content in docs {
+            storage.save(Memory::new("u", content)).await.unwrap();
+        }
+
+        // Mock embedder: emits a canned 8-d query vector. The
+        // InMemoryStorage's vector channel returns Empty regardless,
+        // so this exercises the lexical channel only.
+        let embedder = MockEmbedder::new(vec![vec![0.1_f32; 8]], 8);
+        let cfg = RetrieveConfig {
+            limit: 4,
+            ..RetrieveConfig::default()
+        };
+
+        let results = retrieve_hybrid(&storage, &embedder, "u", "blue car", &cfg)
+            .await
+            .unwrap();
+
+        // The exact-keyword doc must be in top-k.
+        assert!(
+            results
+                .iter()
+                .any(|m| m.content == "Owner drives a blue car"),
+            "exact-keyword match must appear in top-k; got: {:?}",
+            results.iter().map(|m| &m.content).collect::<Vec<_>>()
+        );
+    }
+
+    #[tokio::test]
+    async fn hybrid_recall_touches_returned_rows() {
+        use crate::llm::MockEmbedder;
+
+        let storage = InMemoryStorage::new();
+        storage
+            .save(Memory::new("u", "blue car parked outside"))
+            .await
+            .unwrap();
+
+        let embedder = MockEmbedder::new(vec![vec![0.0_f32; 4]], 4);
+        let cfg = RetrieveConfig::default();
+        let results = retrieve_hybrid(&storage, &embedder, "u", "blue", &cfg)
+            .await
+            .unwrap();
+        assert_eq!(results.len(), 1);
+
+        let after = storage.query(&Query::for_scope("u")).await.unwrap();
+        assert!(
+            after[0].last_accessed.is_some(),
+            "hybrid recall must touch returned rows"
+        );
+    }
+
+    #[test]
+    fn merge_by_id_combines_vec_and_bm25_contributions() {
+        // Two separate result lists with one row in common.
+        // Verify the combined score correctly mixes contributions
+        // from both channels and the leader is the row that scores
+        // highly on BOTH.
+        let on_both = Memory::new("u", "blue car");
+        let vec_only = Memory::new("u", "azure vehicle");
+        let bm25_only = Memory::new("u", "the blue thing is here");
+
+        let vec_results = vec![
+            (on_both.clone(), 0.9),  // strong cosine
+            (vec_only.clone(), 0.7), // medium cosine
+        ];
+        let bm25_results = vec![
+            (on_both.clone(), 5.0),   // strong BM25
+            (bm25_only.clone(), 3.0), // medium BM25
+        ];
+
+        let cfg = RetrieveConfig {
+            limit: 10,
+            vector_weight: 0.6,
+            bm25_weight: 0.4,
+            candidate_multiplier: 3,
+        };
+        let merged = merge_by_id(vec_results, bm25_results, 2, &cfg);
+        assert_eq!(merged.len(), 3);
+        // The row hit by both channels should rank first.
+        assert_eq!(merged[0].id, on_both.id);
+    }
+
+    #[test]
+    fn retrieve_config_defaults_match_documented_values() {
+        // Locks the documented contract: 0.6 vector / 0.4 bm25, limit
+        // 10, candidate multiplier 3. Changing these is a deliberate
+        // breaking change that requires updating the public docs.
+        let cfg = RetrieveConfig::default();
+        assert_eq!(cfg.limit, 10);
+        assert!((cfg.vector_weight - 0.6).abs() < 1e-9);
+        assert!((cfg.bm25_weight - 0.4).abs() < 1e-9);
+        assert_eq!(cfg.candidate_multiplier, 3);
     }
 }

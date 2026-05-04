@@ -38,6 +38,12 @@ regex = "1"
 # a single scope. `hex` for the canonical lower-case textual form.
 sha1 = "0.10"
 hex = "0.4"
+# M8b-E — tokio is required by `retrieve_hybrid`'s `tokio::join!`. The
+# rest of the crate is runtime-agnostic (only the trait method
+# `impl Future + Send` is exposed), but the hybrid-recall fan-out
+# needs the macro. sqlx already pulls tokio transitively via the
+# `runtime-tokio` feature; this declaration makes the dep explicit.
+tokio = { version = "1", default-features = false, features = ["macros"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "macros"] }

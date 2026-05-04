@@ -221,6 +221,94 @@ pub trait Storage: Send + Sync {
     ///
     /// [`Memory::score`]: crate::memory::Memory::score
     fn sweep(&self, config: &SweepConfig) -> impl Future<Output = Result<SweepStats>> + Send;
+
+    /// Vector similarity search. Return up to `limit` rows whose
+    /// `embedding` is closest (by cosine similarity) to `vector`,
+    /// paired with their cosine *similarity* in `[0, 1]` (not
+    /// distance). Result is sorted by similarity descending.
+    /// Memories with no embedding, or in a different scope, are
+    /// excluded.
+    ///
+    /// **Default impl returns an empty `Vec`.** Adapters that lack
+    /// native vector indexes (e.g. SQLite, InMemory) opt out by
+    /// inheriting this default — the M8b-E hybrid recall path treats
+    /// "no vector results" as "fall back to the lexical channel only."
+    /// `PostgresStorage` overrides with native pgvector cosine.
+    fn search_by_embedding(
+        &self,
+        scope: &str,
+        vector: &[f32],
+        limit: usize,
+    ) -> impl Future<Output = Result<Vec<(Memory, f64)>>> + Send {
+        let _ = (scope, vector, limit);
+        async move { Ok(Vec::new()) }
+    }
+
+    /// Lexical relevance search. Return up to `limit` rows that
+    /// match `text` via BM25, paired with their raw BM25 score (a
+    /// non-negative real, *not* normalized — the caller can apply
+    /// [`bm25::bm25_sigmoid`] to map into `[0, 1]` for hybrid
+    /// scoring). Result is sorted by score descending; rows with a
+    /// zero score are dropped.
+    ///
+    /// **Default impl runs in-process BM25 over `query()` results.**
+    /// Cheap for the per-scope corpus sizes AgentGC targets (10k-100k
+    /// rows); Postgres-side overrides with native FTS land in M8b-G
+    /// when the quality gate quantifies whether the in-process path
+    /// is the bottleneck.
+    ///
+    /// Empty `text` returns an empty `Vec` — there's nothing to
+    /// match against, and BM25 against zero query tokens is 0.
+    ///
+    /// [`bm25::bm25_sigmoid`]: crate::retrieve::bm25::bm25_sigmoid
+    fn search_by_text(
+        &self,
+        scope: &str,
+        text: &str,
+        limit: usize,
+    ) -> impl Future<Output = Result<Vec<(Memory, f64)>>> + Send {
+        let scope = scope.to_string();
+        let text = text.to_string();
+        async move {
+            let q_tokens = crate::retrieve::bm25::tokenize(&text);
+            if q_tokens.is_empty() {
+                return Ok(Vec::new());
+            }
+            let q_refs: Vec<&str> = q_tokens.iter().map(String::as_str).collect();
+
+            // Pull every active row in scope. With per-scope corpora
+            // in the 10k-100k range, this is fine; the override path
+            // is what handles larger.
+            let candidates = self
+                .query(&Query {
+                    scope,
+                    limit: usize::MAX,
+                    offset: 0,
+                    tags: Vec::new(),
+                    text: None,
+                    vector: None,
+                    include_archived: false,
+                })
+                .await?;
+
+            let stats = crate::retrieve::bm25::CorpusStats::from_memories(&candidates);
+            let scorer = crate::retrieve::bm25::Bm25Scorer::default();
+
+            let mut scored: Vec<(Memory, f64)> = candidates
+                .into_iter()
+                .filter_map(|m| {
+                    let s = scorer.score(&q_refs, &m, &stats);
+                    if s > 0.0 { Some((m, s)) } else { None }
+                })
+                .collect();
+
+            // `total_cmp` keeps NaN-resistant ordering — same defense
+            // as `filter_sort_paginate` uses for `importance`.
+            scored.sort_by(|a, b| b.1.total_cmp(&a.1));
+            scored.truncate(limit);
+            Ok(scored)
+        }
+    }
 }
 
 /// True when `m` has a TTL that has elapsed at `now`. Shared by both

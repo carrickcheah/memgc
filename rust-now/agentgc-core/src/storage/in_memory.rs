@@ -270,4 +270,28 @@ mod tests {
     async fn sweep_zero_weights_collects_everything() {
         contract::sweep_zero_weights_collects_everything(fresh().await).await;
     }
+    #[tokio::test]
+    async fn search_by_text_finds_lexical_match() {
+        contract::search_by_text_finds_lexical_match(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn search_by_text_ranks_rare_term_above_common() {
+        contract::search_by_text_ranks_rare_term_above_common(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn search_by_text_empty_query_returns_empty() {
+        contract::search_by_text_empty_query_returns_empty(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn search_by_text_respects_limit() {
+        contract::search_by_text_respects_limit(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn search_by_text_is_scope_isolated() {
+        contract::search_by_text_is_scope_isolated(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn search_by_embedding_default_returns_empty() {
+        contract::search_by_embedding_default_returns_empty(fresh().await).await;
+    }
 }

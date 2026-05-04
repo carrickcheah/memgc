@@ -241,6 +241,50 @@ impl Storage for PostgresStorage {
         Ok(())
     }
 
+    async fn search_by_embedding(
+        &self,
+        scope: &str,
+        vector: &[f32],
+        limit: usize,
+    ) -> Result<Vec<(Memory, f64)>> {
+        // Native pgvector cosine distance via the `<=>` operator. The
+        // ivfflat index from `migrations/postgres/001_init.sql` covers
+        // this query with `vector_cosine_ops`.
+        //
+        // Distance in pgvector is `1 - cosine_similarity` (so 0 means
+        // identical). We project that back to `similarity` in `[0, 1]`
+        // and clamp the rare negative-cosine case (anti-aligned
+        // vectors) to 0 — embedding callers expect a similarity, not a
+        // signed dot product.
+        if vector.is_empty() {
+            return Ok(Vec::new());
+        }
+        let q_text = embedding_to_pg_text(vector);
+        let sql = format!(
+            "SELECT {MEMORY_COLUMNS}, embedding <=> $1::vector AS cosine_distance \
+             FROM agentgc_memories \
+             WHERE scope = $2 AND status = 'active' AND embedding IS NOT NULL \
+             ORDER BY embedding <=> $1::vector \
+             LIMIT $3"
+        );
+        let rows = sqlx::query(&sql)
+            .bind(&q_text)
+            .bind(scope)
+            .bind(limit as i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(sqlx_err)?;
+
+        rows.iter()
+            .map(|row| {
+                let memory = row_to_memory(row)?;
+                let distance: f64 = row.try_get("cosine_distance").map_err(sqlx_err)?;
+                let similarity = (1.0 - distance).clamp(0.0, 1.0);
+                Ok((memory, similarity))
+            })
+            .collect()
+    }
+
     async fn sweep(&self, config: &SweepConfig) -> Result<SweepStats> {
         // Q6 ADR Option B: fetch active rows in a transaction snapshot,
         // score them in Rust, batch-DELETE the collected ids inside the
@@ -641,6 +685,89 @@ mod tests {
     async fn sweep_zero_weights_collects_everything() {
         let s = fresh().await;
         contract::sweep_zero_weights_collects_everything(s.storage).await;
+    }
+    #[tokio::test]
+    async fn search_by_text_finds_lexical_match() {
+        let s = fresh().await;
+        contract::search_by_text_finds_lexical_match(s.storage).await;
+    }
+    #[tokio::test]
+    async fn search_by_text_ranks_rare_term_above_common() {
+        let s = fresh().await;
+        contract::search_by_text_ranks_rare_term_above_common(s.storage).await;
+    }
+    #[tokio::test]
+    async fn search_by_text_empty_query_returns_empty() {
+        let s = fresh().await;
+        contract::search_by_text_empty_query_returns_empty(s.storage).await;
+    }
+    #[tokio::test]
+    async fn search_by_text_respects_limit() {
+        let s = fresh().await;
+        contract::search_by_text_respects_limit(s.storage).await;
+    }
+    #[tokio::test]
+    async fn search_by_text_is_scope_isolated() {
+        let s = fresh().await;
+        contract::search_by_text_is_scope_isolated(s.storage).await;
+    }
+
+    /// Postgres-specific: native pgvector cosine returns the closest
+    /// embedding first. Uses crafted unit-ish vectors so the ranking is
+    /// unambiguous; mirrors the smoke test from M8b-C but goes through
+    /// the real `search_by_embedding` trait method.
+    #[tokio::test]
+    async fn postgres_specific_search_by_embedding_native_cosine() {
+        let fx = fresh().await;
+        let blue = vec![0.99_f32, 0.01, 0.0, 0.0, 0.0, 0.1, 0.0, 0.0];
+        let azure = vec![0.95_f32, 0.05, 0.0, 0.0, 0.0, 0.3, 0.0, 0.0];
+        let dog = vec![0.0_f32, 0.0, 0.99, 0.01, 0.0, 0.0, 0.1, 0.0];
+
+        for (content, embedding) in [
+            ("blue color", blue.clone()),
+            ("azure shade", azure),
+            ("dog animal", dog),
+        ] {
+            let mut m = Memory::new("u", content);
+            m.embedding = Some(embedding);
+            fx.storage.save(m).await.unwrap();
+        }
+
+        let results = fx.storage.search_by_embedding("u", &blue, 3).await.unwrap();
+        assert_eq!(results.len(), 3);
+        assert_eq!(results[0].0.content, "blue color");
+        assert_eq!(results[1].0.content, "azure shade");
+        // Similarities are non-negative and the leader is highest.
+        assert!(results[0].1 >= results[1].1);
+        assert!(results[1].1 >= results[2].1);
+        for (_, sim) in &results {
+            assert!(
+                (0.0..=1.0).contains(sim),
+                "cosine similarity must be in [0, 1], got {sim}"
+            );
+        }
+    }
+
+    /// Postgres-specific: rows with no embedding are excluded from
+    /// `search_by_embedding` results — pgvector cosine on NULL is
+    /// undefined, so we filter at the SQL level.
+    #[tokio::test]
+    async fn postgres_specific_search_by_embedding_skips_null_rows() {
+        let fx = fresh().await;
+        let mut with_emb = Memory::new("u", "has embedding");
+        with_emb.embedding = Some(vec![1.0_f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        let no_emb = Memory::new("u", "no embedding");
+
+        fx.storage.save(with_emb).await.unwrap();
+        fx.storage.save(no_emb).await.unwrap();
+
+        let results = fx
+            .storage
+            .search_by_embedding("u", &[1.0_f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 10)
+            .await
+            .unwrap();
+        assert_eq!(results.len(), 1, "only the row with an embedding qualifies");
+        assert_eq!(results[0].0.content, "has embedding");
     }
 
     /// Postgres-specific: round-trip a `Vec<f32>` embedding through the

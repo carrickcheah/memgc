@@ -589,6 +589,128 @@ pub async fn sweep_stats_report_scanned_count<S: Storage>(storage: S) {
     assert_eq!(stats.expired, 0);
 }
 
+// ----------------------------------------------------------------------
+// M8b-E — search_by_text contract tests. The trait's default impl runs
+// in-process BM25, so these run identically against every adapter that
+// doesn't override (InMemory + SQLite + Postgres in M8b-E).
+// ----------------------------------------------------------------------
+
+pub async fn search_by_text_finds_lexical_match<S: Storage>(storage: S) {
+    storage
+        .save(Memory::new("u", "User prefers dark mode"))
+        .await
+        .unwrap();
+    storage
+        .save(Memory::new("u", "User likes spicy food"))
+        .await
+        .unwrap();
+    storage
+        .save(Memory::new("u", "Birthday is March 12"))
+        .await
+        .unwrap();
+
+    let results = storage.search_by_text("u", "dark mode", 10).await.unwrap();
+    assert!(
+        !results.is_empty(),
+        "lexical search must return the matching row"
+    );
+    assert!(
+        results.iter().any(|(m, _)| m.content.contains("dark mode")),
+        "matching row must be in results"
+    );
+    // Every score is non-negative.
+    for (_, score) in &results {
+        assert!(*score >= 0.0, "BM25 scores are non-negative");
+    }
+}
+
+pub async fn search_by_text_ranks_rare_term_above_common<S: Storage>(storage: S) {
+    // Five-doc corpus: 4 mention "the", 1 mentions "azure". A query for
+    // both terms ranks the unique-term doc above any "the"-only doc.
+    storage
+        .save(Memory::new("u", "the cat sat on the mat"))
+        .await
+        .unwrap();
+    storage
+        .save(Memory::new("u", "the dog ran fast"))
+        .await
+        .unwrap();
+    storage
+        .save(Memory::new("u", "the rain in spain"))
+        .await
+        .unwrap();
+    storage
+        .save(Memory::new("u", "the wind blew hard"))
+        .await
+        .unwrap();
+    storage
+        .save(Memory::new("u", "azure sky overhead"))
+        .await
+        .unwrap();
+
+    let results = storage.search_by_text("u", "the azure", 10).await.unwrap();
+    assert!(!results.is_empty());
+    assert!(
+        results[0].0.content.contains("azure"),
+        "rare-term doc must rank first; got: {:?}",
+        results[0].0.content
+    );
+}
+
+pub async fn search_by_text_empty_query_returns_empty<S: Storage>(storage: S) {
+    storage.save(Memory::new("u", "anything")).await.unwrap();
+    let results = storage.search_by_text("u", "", 10).await.unwrap();
+    assert!(
+        results.is_empty(),
+        "empty query has no terms; result must be empty"
+    );
+}
+
+pub async fn search_by_text_respects_limit<S: Storage>(storage: S) {
+    for i in 0..5 {
+        storage
+            .save(Memory::new("u", format!("blue item number {i}")))
+            .await
+            .unwrap();
+    }
+    let results = storage.search_by_text("u", "blue", 3).await.unwrap();
+    assert!(
+        results.len() <= 3,
+        "limit must cap results: got {}",
+        results.len()
+    );
+}
+
+pub async fn search_by_text_is_scope_isolated<S: Storage>(storage: S) {
+    storage
+        .save(Memory::new("alice", "blue secret"))
+        .await
+        .unwrap();
+    storage
+        .save(Memory::new("bob", "blue secret"))
+        .await
+        .unwrap();
+
+    let alice_results = storage.search_by_text("alice", "blue", 10).await.unwrap();
+    assert_eq!(alice_results.len(), 1);
+    assert_eq!(alice_results[0].0.scope, "alice");
+}
+
+pub async fn search_by_embedding_default_returns_empty<S: Storage>(storage: S) {
+    // Adapters without a vector index inherit the default impl, which
+    // returns Empty. This test pins that contract so InMemory + SQLite
+    // can never silently start returning bogus vector results.
+    storage.save(Memory::new("u", "anything")).await.unwrap();
+    let results = storage
+        .search_by_embedding("u", &[0.1_f32; 4], 10)
+        .await
+        .unwrap();
+    assert!(
+        results.is_empty(),
+        "default search_by_embedding must return empty"
+    );
+}
+
 pub async fn sweep_zero_weights_collects_everything<S: Storage>(storage: S) {
     // Edge case: zero out every weight → every row scores 0 → every
     // row falls below any positive threshold and gets collected. This
