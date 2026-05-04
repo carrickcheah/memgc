@@ -1,0 +1,28 @@
+[project]
+name = "agentgc"
+version = "0.0.1"
+description = "Stateless memory layer for AI agents — bring your own storage."
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "AgentGC" }]
+dependencies = [
+    "openai>=1.50",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agentgc"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
