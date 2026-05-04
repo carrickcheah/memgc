@@ -8,6 +8,7 @@
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 /// FIFO cap for `Memory::query_hashes`. Borrowed verbatim from openclaw
@@ -251,6 +252,34 @@ impl Memory {
     /// `now` is supplied by the caller so tests can pin a clock; in
     /// production the storage adapter passes `Utc::now()`.
     pub fn score(&self, now: DateTime<Utc>, weights: &ScoreWeights, half_life: Duration) -> f64 {
+        // No tag-frequency stats → no entity-boost attenuation; the
+        // diversity component is the raw query-hash count. This is the
+        // pre-M8b-F behavior, kept for callers (and tests) that score
+        // rows in isolation without a corpus context.
+        self.score_with_corpus(now, weights, half_life, None)
+    }
+
+    /// Same as [`Memory::score`] but applies the M8b-F spread-attenuated
+    /// entity boost to the `diversity` component.
+    ///
+    /// **The boost.** For each tag `t` on this row, look up how many
+    /// rows in the corpus carry `t` (`n`), then compute
+    /// `boost(t) = 1.0 / (1.0 + 0.001 · (n − 1)²)`. High-frequency
+    /// tags (`["user"]`, `["agent"]`) approach 0; rare tags
+    /// (specific names, IDs) stay near 1. We average the per-tag
+    /// boosts and multiply against the existing diversity score. The
+    /// formula is borrowed from Mem0's
+    /// `vector_db.py` entity-spread attenuation.
+    ///
+    /// Rows with no tags get a neutral boost of 1.0 (no attenuation).
+    /// `tag_freq = None` reproduces [`Memory::score`] exactly.
+    pub fn score_with_corpus(
+        &self,
+        now: DateTime<Utc>,
+        weights: &ScoreWeights,
+        half_life: Duration,
+        tag_freq: Option<&TagFrequency>,
+    ) -> f64 {
         // log1p saturates near recall_count = 10. Beyond that the
         // numerator keeps growing, so clamp to keep the component
         // properly normalized in [0, 1].
@@ -260,7 +289,9 @@ impl Memory {
 
         let relevance = self.importance.clamp(0.0, 1.0);
 
-        let diversity = (self.query_hashes.len() as f64 / DIVERSITY_SATURATION).min(1.0);
+        let diversity_base = (self.query_hashes.len() as f64 / DIVERSITY_SATURATION).min(1.0);
+        let entity_boost = tag_freq.map_or(1.0, |freq| spread_attenuated_boost(&self.tags, freq));
+        let diversity = diversity_base * entity_boost;
 
         // Exponential half-life decay: `exp(-ln(2) · age / half_life)`.
         // `last_accessed` falls back to `created_at` so a never-touched
@@ -283,6 +314,77 @@ impl Memory {
             + weights.consolidation * consolidation
             + weights.conceptual * conceptual
     }
+}
+
+/// Aggregated tag occurrence counts across a corpus. Powers
+/// [`Memory::score_with_corpus`]'s spread-attenuated entity boost.
+///
+/// Build once per scoring pass via [`TagFrequency::from_memories`] and
+/// share by reference across every per-row call. The counter is a
+/// `HashMap<String, usize>`; lookups are amortized O(1).
+#[derive(Debug, Clone, Default)]
+pub struct TagFrequency {
+    counts: HashMap<String, usize>,
+}
+
+impl TagFrequency {
+    /// Build a frequency table from a slice of memories. Each tag
+    /// occurrence on each row contributes 1 to its count — duplicate
+    /// tags within a single row are counted once because
+    /// [`Memory::tags`] is conventionally unique-per-row, but a duplicate
+    /// would be tolerated harmlessly here (the boost just sees a
+    /// slightly higher `n`).
+    pub fn from_memories(memories: &[Memory]) -> Self {
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for m in memories {
+            for tag in &m.tags {
+                *counts.entry(tag.clone()).or_insert(0) += 1;
+            }
+        }
+        Self { counts }
+    }
+
+    /// How many memories carry `tag` in this corpus. Returns 0 for
+    /// unknown tags.
+    pub fn count(&self, tag: &str) -> usize {
+        self.counts.get(tag).copied().unwrap_or(0)
+    }
+}
+
+/// Per-tag spread attenuation. `boost = 1.0 / (1.0 + 0.001 · (n−1)²)`
+/// where `n` is the corpus-wide count of the tag. Saturates rapidly:
+///   n = 1   → 1.000  (unique tag, full boost)
+///   n = 5   → 0.984
+///   n = 32  → 0.512  (≈ half boost)
+///   n = 100 → 0.092
+///   n ≫ 100 → ~0
+///
+/// Multi-tag rows take the **average** of per-tag boosts so a row with
+/// one rare tag and one common tag gets a middle boost, not the
+/// rarest tag's boost. This matches Mem0's reference implementation.
+fn spread_attenuated_boost(tags: &[String], freq: &TagFrequency) -> f64 {
+    if tags.is_empty() {
+        // No tags = no entity signal; neutral boost. The diversity
+        // component already encodes "how many distinct contexts hit
+        // this row," and a no-tag row's diversity should not be
+        // arbitrarily zeroed by an entity-spread mechanism that has
+        // nothing to attenuate.
+        return 1.0;
+    }
+    let sum: f64 = tags
+        .iter()
+        .map(|t| {
+            let n = freq.count(t);
+            // n = 0 means "the row carries this tag but no row in the
+            // supplied corpus does" — likely a stale corpus snapshot.
+            // Treat it as n = 1 (unique-tag full boost) rather than
+            // exploding the formula at the n − 1 step (n = 0 makes
+            // (n - 1)² = 1, which would over-attenuate by accident).
+            let n_eff = n.max(1) as f64;
+            1.0 / (1.0 + 0.001 * (n_eff - 1.0).powi(2))
+        })
+        .sum();
+    sum / tags.len() as f64
 }
 
 /// A query against the storage backend.
@@ -638,5 +740,131 @@ mod tests {
         assert!(q.tags.is_empty());
         assert!(q.text.is_none());
         assert!(q.vector.is_none());
+    }
+
+    // ----------------------------------------------------------------
+    // M8b-F — spread-attenuated entity boost. Done-when criterion: a
+    // row tagged ["user"] with n=1000 must score measurably lower on
+    // diversity than a row tagged ["dr_chen"] with n=3.
+    // ----------------------------------------------------------------
+
+    #[test]
+    fn tag_frequency_counts_occurrences_across_corpus() {
+        let mut a = Memory::new("u", "a");
+        a.tags = vec!["user".into(), "color".into()];
+        let mut b = Memory::new("u", "b");
+        b.tags = vec!["user".into(), "food".into()];
+        let mut c = Memory::new("u", "c");
+        c.tags = vec!["user".into()];
+        let freq = TagFrequency::from_memories(&[a, b, c]);
+        assert_eq!(freq.count("user"), 3);
+        assert_eq!(freq.count("color"), 1);
+        assert_eq!(freq.count("food"), 1);
+        assert_eq!(freq.count("missing"), 0);
+    }
+
+    #[test]
+    fn score_with_corpus_none_matches_score_exactly() {
+        // Backwards-compat guard: passing `None` for the tag stats
+        // must reproduce the M7b score exactly. Otherwise existing
+        // sweep callers (and the test suite that pins the contract)
+        // would silently shift.
+        let now = Utc::now();
+        let weights = ScoreWeights::default();
+        let half_life = Duration::days(14);
+
+        let mut m = Memory::new("u", "x");
+        m.tags = vec!["alpha".into(), "beta".into()];
+        m.recall_count = 5;
+        m.query_hashes = (0..3).map(|i| format!("h{i}")).collect();
+
+        let bare = m.score(now, &weights, half_life);
+        let with_none = m.score_with_corpus(now, &weights, half_life, None);
+        assert!((bare - with_none).abs() < 1e-12);
+    }
+
+    #[test]
+    fn score_with_corpus_attenuates_high_frequency_tag() {
+        // M8b-F done-when: a row tagged ["user"] (n=1000) must score
+        // measurably lower on the diversity contribution than a row
+        // tagged ["dr_chen"] (n=3). We give both rows the same
+        // query_hashes so the only difference is the entity boost.
+        let now = Utc::now();
+        let weights = ScoreWeights::default();
+        let half_life = Duration::days(14);
+
+        let mut common_freq = TagFrequency::default();
+        for _ in 0..1000 {
+            common_freq.counts.insert("user".into(), 1000);
+        }
+        common_freq.counts.insert("dr_chen".into(), 3);
+
+        let make = |tag: &str| -> Memory {
+            let mut m = Memory::new("u", "content");
+            m.tags = vec![tag.into()];
+            // Both rows have the same diversity input.
+            m.query_hashes = (0..5).map(|i| format!("h{i}")).collect();
+            // Hold all other components fixed too.
+            m.created_at = now;
+            m.last_accessed = Some(now);
+            m.importance = 0.0;
+            m.recall_count = 0;
+            m.recall_days = Vec::new();
+            m
+        };
+
+        let common_row = make("user");
+        let rare_row = make("dr_chen");
+
+        let common_score =
+            common_row.score_with_corpus(now, &weights, half_life, Some(&common_freq));
+        let rare_score = rare_row.score_with_corpus(now, &weights, half_life, Some(&common_freq));
+
+        // Rare-tag row scores measurably higher.
+        assert!(
+            rare_score > common_score,
+            "rare-tag score ({rare_score}) must beat common-tag score ({common_score})"
+        );
+        // Sanity-check the magnitude: at n=1000 the boost is ~0.001;
+        // at n=3 the boost is ~0.996. The diversity contribution to
+        // the total score with default weight 0.15 and saturated
+        // diversity_base = 1.0 should differ by ~0.15 · (0.996 - 0.001).
+        let expected_delta = 0.15_f64 * (0.996 - 0.001);
+        let actual_delta = rare_score - common_score;
+        assert!(
+            (actual_delta - expected_delta).abs() < 0.01,
+            "expected ~{expected_delta} delta, got {actual_delta}"
+        );
+    }
+
+    #[test]
+    fn score_with_corpus_no_tags_means_neutral_boost() {
+        // A row with no tags has no entity signal; the boost must be
+        // 1.0 (neutral) so passing tag stats doesn't suddenly zero
+        // out a diversity contribution from query_hashes.
+        let now = Utc::now();
+        let weights = ScoreWeights::default();
+        let half_life = Duration::days(14);
+
+        let mut m = Memory::new("u", "x");
+        // No tags.
+        assert!(m.tags.is_empty());
+        m.query_hashes = vec![
+            "h0".into(),
+            "h1".into(),
+            "h2".into(),
+            "h3".into(),
+            "h4".into(),
+        ];
+
+        let mut freq = TagFrequency::default();
+        freq.counts.insert("anything".into(), 9999);
+
+        let bare = m.score(now, &weights, half_life);
+        let with_freq = m.score_with_corpus(now, &weights, half_life, Some(&freq));
+        assert!(
+            (bare - with_freq).abs() < 1e-12,
+            "no-tag row must not be attenuated by entity boost"
+        );
     }
 }
