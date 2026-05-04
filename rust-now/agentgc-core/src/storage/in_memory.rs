@@ -3,13 +3,15 @@
 
 use crate::memory::{Memory, Query};
 use crate::storage::{Result, Storage};
+use chrono::{DateTime, Utc};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use uuid::Uuid;
 
 /// A `HashMap<Uuid, Memory>` behind a `Mutex`. Critical sections are tiny
 /// (insert / lookup / remove), so a `std::sync::Mutex` is fine even though
 /// the trait is async — we never `await` while holding the lock.
+#[derive(Default)]
 pub struct InMemoryStorage {
     inner: Mutex<HashMap<Uuid, Memory>>,
 }
@@ -17,60 +19,66 @@ pub struct InMemoryStorage {
 impl InMemoryStorage {
     /// New empty storage.
     pub fn new() -> Self {
-        Self {
-            inner: Mutex::new(HashMap::new()),
-        }
+        Self::default()
     }
-}
 
-impl Default for InMemoryStorage {
-    fn default() -> Self {
-        Self::new()
+    /// Centralized lock acquisition. Lets callers stay single-line and
+    /// keeps the poison-policy in one spot if we ever swap out the mutex
+    /// (e.g. to `parking_lot`).
+    fn map(&self) -> MutexGuard<'_, HashMap<Uuid, Memory>> {
+        self.inner.lock().expect("storage mutex poisoned")
     }
 }
 
 impl Storage for InMemoryStorage {
     async fn save(&self, memory: Memory) -> Result<()> {
-        let mut g = self.inner.lock().expect("storage mutex poisoned");
-        g.insert(memory.id, memory);
+        self.map().insert(memory.id, memory);
         Ok(())
     }
 
     async fn query(&self, query: &Query) -> Result<Vec<Memory>> {
-        let g = self.inner.lock().expect("storage mutex poisoned");
+        let g = self.map();
+
+        // Hoist the lowercase needle out of the per-row loop.
+        let needle = query.text.as_deref().map(str::to_lowercase);
 
         let mut results: Vec<Memory> = g
             .values()
             .filter(|m| m.scope == query.scope)
             .filter(|m| query.tags.is_empty() || query.tags.iter().any(|t| m.tags.contains(t)))
-            .filter(|m| match &query.text {
+            .filter(|m| match &needle {
                 None => true,
-                Some(needle) => m.content.to_lowercase().contains(&needle.to_lowercase()),
+                Some(n) => m.content.to_lowercase().contains(n),
             })
             .cloned()
             .collect();
 
-        // Sort by importance desc, then created_at desc as the recency tiebreak.
-        // This matches the index order we'll use in SQLite/Postgres adapters.
+        // `total_cmp` gives a deterministic order even for NaN / infinity.
+        // The construction-time `with_importance` clamp prevents these in
+        // normal use; this is defense-in-depth so a rogue value never
+        // silently scrambles retrieval order.
         results.sort_by(|a, b| {
             b.importance
-                .partial_cmp(&a.importance)
-                .unwrap_or(std::cmp::Ordering::Equal)
+                .total_cmp(&a.importance)
                 .then(b.created_at.cmp(&a.created_at))
         });
 
-        let start = query.offset;
-        let end = query.offset.saturating_add(query.limit).min(results.len());
-        if start >= results.len() {
-            Ok(Vec::new())
-        } else {
-            Ok(results[start..end].to_vec())
-        }
+        Ok(results
+            .into_iter()
+            .skip(query.offset)
+            .take(query.limit)
+            .collect())
     }
 
     async fn delete(&self, id: Uuid) -> Result<()> {
-        let mut g = self.inner.lock().expect("storage mutex poisoned");
-        g.remove(&id);
+        self.map().remove(&id);
+        Ok(())
+    }
+
+    async fn touch(&self, id: Uuid, at: DateTime<Utc>) -> Result<()> {
+        if let Some(m) = self.map().get_mut(&id) {
+            m.last_accessed = Some(at);
+        }
         Ok(())
     }
 }
@@ -78,7 +86,6 @@ impl Storage for InMemoryStorage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::memory::Memory;
 
     fn mk_with_tags(scope: &str, content: &str, tags: &[&str]) -> Memory {
         let mut m = Memory::new(scope, content);
@@ -198,14 +205,39 @@ mod tests {
             ..Query::for_scope("u")
         };
         let results = storage.query(&q).await.unwrap();
-        let contents: std::collections::HashSet<String> =
-            results.iter().map(|m| m.content.clone()).collect();
-        assert_eq!(
-            contents,
-            ["a".to_string(), "c".to_string()]
-                .into_iter()
-                .collect::<std::collections::HashSet<_>>()
-        );
+        let mut contents: Vec<&str> = results.iter().map(|m| m.content.as_str()).collect();
+        contents.sort_unstable();
+        assert_eq!(contents, ["a", "c"]);
+    }
+
+    #[tokio::test]
+    async fn combined_text_and_tag_filter_is_and() {
+        // When `text` and `tags` are both set, only rows matching BOTH
+        // are returned. This is the documented contract on `Query` and
+        // M4 `retrieve()` relies on it. Future SQL adapters must behave
+        // the same way.
+        let storage = InMemoryStorage::new();
+        storage
+            .save(mk_with_tags("u", "blue dog", &["pet"]))
+            .await
+            .unwrap();
+        storage
+            .save(mk_with_tags("u", "blue car", &["vehicle"]))
+            .await
+            .unwrap();
+        storage
+            .save(mk_with_tags("u", "red dog", &["pet"]))
+            .await
+            .unwrap();
+
+        let q = Query {
+            text: Some("blue".into()),
+            tags: vec!["pet".into()],
+            ..Query::for_scope("u")
+        };
+        let results = storage.query(&q).await.unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].content, "blue dog");
     }
 
     #[tokio::test]
@@ -276,5 +308,29 @@ mod tests {
         assert_eq!(results[0].content, "high");
         assert_eq!(results[1].content, "mid");
         assert_eq!(results[2].content, "low");
+    }
+
+    #[tokio::test]
+    async fn touch_updates_last_accessed() {
+        let storage = InMemoryStorage::new();
+        let m = Memory::new("u", "x");
+        let id = m.id;
+        assert!(m.last_accessed.is_none());
+        storage.save(m).await.unwrap();
+
+        let now = Utc::now();
+        storage.touch(id, now).await.unwrap();
+
+        let results = storage.query(&Query::for_scope("u")).await.unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].last_accessed, Some(now));
+    }
+
+    #[tokio::test]
+    async fn touch_missing_id_is_silent() {
+        // Mirror SQL UPDATE semantics for missing rows: no-op, not an error.
+        let storage = InMemoryStorage::new();
+        let result = storage.touch(Uuid::now_v7(), Utc::now()).await;
+        assert!(result.is_ok());
     }
 }

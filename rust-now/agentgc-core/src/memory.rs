@@ -29,7 +29,12 @@ pub struct Memory {
 
 impl Memory {
     /// Build a fresh memory with sensible defaults: a new v7 UUID, current
-    /// timestamp, importance 0.5, no tags, no embedding, null metadata.
+    /// timestamp, importance 0.5, no tags, no embedding, **empty-object**
+    /// metadata.
+    ///
+    /// `metadata` defaults to `{}` (not `null`) to match the Q4 schema
+    /// default `'{}'`. M3/M4 code that calls `metadata.as_object_mut()`
+    /// to attach extension fields must succeed by default.
     pub fn new(scope: impl Into<String>, content: impl Into<String>) -> Self {
         Self {
             id: Uuid::now_v7(),
@@ -41,16 +46,33 @@ impl Memory {
             last_accessed: None,
             ttl_seconds: None,
             embedding: None,
-            metadata: serde_json::Value::Null,
+            metadata: serde_json::Value::Object(serde_json::Map::new()),
         }
+    }
+
+    /// Set `importance`, clamped to `[0.0, 1.0]`. NaN falls back to the
+    /// default of `0.5`.
+    ///
+    /// Use this in preference to direct field assignment — it guards
+    /// against out-of-range or NaN LLM outputs that would otherwise
+    /// scramble the storage sort order. The storage layer also defends
+    /// against rogue values via `f64::total_cmp`, but this is the
+    /// boundary where they should be rejected.
+    pub fn with_importance(mut self, v: f64) -> Self {
+        self.importance = if v.is_nan() { 0.5 } else { v.clamp(0.0, 1.0) };
+        self
     }
 }
 
 /// A query against the storage backend.
 ///
 /// `scope` is required — every memory belongs to exactly one scope and
-/// queries cannot cross scope boundaries (Q2: scope is the agent/user/session
-/// partition key). All other fields are optional filters.
+/// queries cannot cross scope boundaries (Q2: scope is the
+/// agent/user/session partition key).
+///
+/// **Filter semantics:** when `tags`, `text`, or `vector` are set, they
+/// are **ANDed** — a memory must satisfy every non-empty filter to be
+/// returned. Empty filters are ignored (a `tags: vec![]` matches all rows).
 #[derive(Debug, Clone)]
 pub struct Query {
     pub scope: String,
@@ -94,7 +116,21 @@ mod tests {
         assert!(m.last_accessed.is_none());
         assert!(m.ttl_seconds.is_none());
         assert!(m.embedding.is_none());
-        assert_eq!(m.metadata, serde_json::Value::Null);
+    }
+
+    #[test]
+    fn memory_metadata_defaults_to_empty_object_not_null() {
+        // M3/M4 code calling `m.metadata.as_object_mut()` must succeed
+        // by default. The Q4 schema column is `NOT NULL DEFAULT '{}'` —
+        // the Rust default must agree, otherwise the SQLite adapter will
+        // serialize "null" into the column and downstream code breaks.
+        let m = Memory::new("u", "x");
+        assert_eq!(
+            m.metadata,
+            serde_json::Value::Object(serde_json::Map::new())
+        );
+        assert!(m.metadata.as_object().is_some());
+        assert!(m.metadata.as_object().unwrap().is_empty());
     }
 
     #[test]
@@ -104,6 +140,26 @@ mod tests {
         let a = Memory::new("u", "x");
         let b = Memory::new("u", "x");
         assert_ne!(a.id, b.id);
+    }
+
+    #[test]
+    fn with_importance_clamps_range() {
+        // Below the floor.
+        assert_eq!(Memory::new("u", "x").with_importance(-0.5).importance, 0.0);
+        // Above the ceiling.
+        assert_eq!(Memory::new("u", "x").with_importance(1.5).importance, 1.0);
+        // In-range value passes through unchanged.
+        assert_eq!(Memory::new("u", "x").with_importance(0.7).importance, 0.7);
+    }
+
+    #[test]
+    fn with_importance_handles_nan() {
+        // NaN would otherwise corrupt sort order via partial_cmp returning
+        // None. Defense in depth: total_cmp in storage handles it; this is
+        // the rejection at the construction boundary.
+        let m = Memory::new("u", "x").with_importance(f64::NAN);
+        assert!(!m.importance.is_nan());
+        assert_eq!(m.importance, 0.5, "NaN falls back to default");
     }
 
     #[test]

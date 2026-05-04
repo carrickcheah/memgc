@@ -17,6 +17,7 @@
 //! on conflict, merge) must override and document.
 
 use crate::memory::{Memory, Query};
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 pub mod in_memory;
@@ -52,6 +53,21 @@ pub trait Storage: Send + Sync {
     /// Delete a memory by id. Mirrors SQL `DELETE WHERE id=?` semantics:
     /// deleting a non-existent id is **not** an error, it's a no-op.
     fn delete(&self, id: Uuid) -> impl Future<Output = Result<()>> + Send;
+
+    /// Update `last_accessed` for a memory. Used by `retrieve()` (M4) to
+    /// record recall frequency — the OpenClaw-style promotion signal that
+    /// the future `PromotedMemory` tier (Q2 doc) will use to decide what
+    /// graduates from short-term to long-term memory.
+    ///
+    /// Default impl is a no-op so adapters can opt in incrementally.
+    /// SQL adapters should override with a targeted `UPDATE last_accessed
+    /// = ? WHERE id = ?` rather than a full upsert. Touching a
+    /// non-existent id is a no-op, not an error (matches SQL UPDATE
+    /// semantics).
+    fn touch(&self, id: Uuid, at: DateTime<Utc>) -> impl Future<Output = Result<()>> + Send {
+        let _ = (id, at);
+        async move { Ok(()) }
+    }
 
     /// Save many memories. Default is sequential — adapters with bulk-write
     /// capabilities (e.g. Postgres `COPY` or multi-value `INSERT`) should
