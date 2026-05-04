@@ -8,7 +8,8 @@
 //!
 //! - [`InMemoryStorage`] — process-local, for tests and quick demos.
 //! - [`SqliteStorage`] — local file or in-memory SQLite (auto-migrating).
-//! - `PostgresStorage` — production with auto-migrate (M2 follow-up).
+//! - [`PostgresStorage`] — production with pgvector, auto-creates the schema on
+//!   `open()` (M8b-C).
 //!
 //! ## Same-id semantics
 //!
@@ -21,8 +22,10 @@ use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
 pub mod in_memory;
+pub mod postgres;
 pub mod sqlite;
 pub use in_memory::InMemoryStorage;
+pub use postgres::PostgresStorage;
 pub use sqlite::SqliteStorage;
 
 #[cfg(test)]
