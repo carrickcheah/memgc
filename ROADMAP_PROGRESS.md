@@ -1,0 +1,59 @@
+# Roadmap progress — Ralph loop state
+
+Source of truth for sub-phase state across iterations. Read by every iteration before deciding what to do next; updated at the start (`[WIP]`) and end (`[x]`) of every sub-phase.
+
+Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval-LocalUI.md) (read-only).
+
+**Markers:**
+- `[ ]` — not started
+- `[WIP]` — in progress
+- `[x]` — complete and pushed
+- `[BLOCKED]` — one-line reason
+- `[INTENTIONAL-DEVIATION]` — one-line reason
+
+---
+
+## M8b — Vector retrieval + hybrid recall
+
+- [x] **M8b-A** — ADRs Q7 (SQLite vector strategy) + Q8 (pgvector column type) + Q9 (Embedder trait shape)
+- [ ] **M8b-B** — Embedder trait + 3 pre-built impls (OpenAI, Voyage, AzureOpenAI)
+- [ ] **M8b-C** — PostgresStorage adapter + migrations + testcontainers
+- [ ] **M8b-D** — BM25 implementation + Mem0 query-adaptive sigmoid
+- [ ] **M8b-E** — Concurrent hybrid recall (vector + BM25 → ID-merge)
+- [ ] **M8b-F** — Spread-attenuated entity boost rolled into M7b's diversity component
+- [ ] **M8b-G** — Quality gate + docs (PLAN, README, comparison)
+
+## LongMemEval benchmark
+
+- [ ] **LME-A** — Harness + dataset (borrow `lme_split_50_450.json` from mempalace)
+- [ ] **LME-B** — Tune on dev 50 (do NOT touch held-out)
+- [ ] **LME-C** — Single held-out 450 run with locked RetrieveConfig
+- [ ] **LME-D** — Disclose per mempalace's Benchmark Integrity pattern
+
+## M9 — Python wheel via maturin
+
+- [ ] **M9-A** — Tooling + cross-compile setup (pyproject.toml, maturin develop locally)
+- [ ] **M9-B** — GitHub Actions cross-compile matrix (manylinux + macos + windows)
+- [ ] **M9-C** — TestPyPI staging
+- [ ] **M9-D** — Production PyPI publish + smoke test
+- [ ] **M9-E** — Live Python quickstart against Azure gpt-5.5
+
+## Local Web UI
+
+- [ ] **UI-A** — `Storage::dry_sweep` + `score_breakdown` + audit ring buffer (in agentgc-core)
+- [ ] **UI-B** — `agentgc-ui` crate scaffold (axum + Bun + React + Vite + Tailwind)
+- [ ] **UI-C** — 5 read-only handlers (scopes, memory, lineage, sweep preview, audit)
+- [ ] **UI-D** — 5 React views (scope explorer, row inspector, lineage timeline, sweep preview, recent activity)
+- [ ] **UI-E** — Bundle + smoke test + README screenshot
+
+---
+
+## Done definition (cumulative)
+
+All four boxes checked when:
+- [ ] M8b — vector retrieval ships with ~200 tests passing
+- [ ] LongMemEval R@5 reported honestly in `docs/validation/<date>-longmemeval-held-out.md`
+- [ ] M9 — `uv add agentgc` works on macOS + Linux + Windows
+- [ ] Local UI — `agentgc-ui --storage sqlite://path` boots and all 5 views render correctly
+
+When all sub-phases above are `[x]` or `[INTENTIONAL-DEVIATION]` AND all four bundle done-definitions are met AND every commit is pushed, output exactly: `DONE`.
