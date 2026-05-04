@@ -30,7 +30,7 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 - [x] **LME-A** — Harness + dataset (borrow `lme_split_50_450.json` from mempalace)
 - [x] **LME-B** — Tune on dev 50 (do NOT touch held-out)
 - [x] **LME-C** — Single held-out 450 run with locked RetrieveConfig (R@5=0.984)
-- [WIP] **LME-D** — Disclose per mempalace's Benchmark Integrity pattern
+- [x] **LME-D** — Disclose per mempalace's Benchmark Integrity pattern
 
 ## M9 — Python wheel via maturin
 
@@ -54,7 +54,7 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 
 All four boxes checked when:
 - [x] M8b — vector retrieval ships with ~200 tests passing (actual: 268)
-- [ ] LongMemEval R@5 reported honestly in `docs/validation/<date>-longmemeval-held-out.md`
+- [x] LongMemEval R@5 reported honestly in `docs/validation/2026-05-05-longmemeval-held-out.md` (R@5=0.984, n=450)
 - [ ] M9 — `uv add agentgc` works on macOS + Linux + Windows
 - [ ] Local UI — `agentgc-ui --storage sqlite://path` boots and all 5 views render correctly
 
