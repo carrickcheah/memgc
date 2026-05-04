@@ -4,6 +4,15 @@
 //! v1. The Storage trait does the filtering work (scope, text, tags) and
 //! we touch each result so M5's governor (and the future PromotedMemory
 //! tier from Q2) can use last_accessed as a recall-frequency signal.
+//!
+//! ## Submodules
+//!
+//! - [`bm25`] — BM25 scorer + Mem0's query-length-adaptive sigmoid.
+//!   Used by M8b-E's hybrid recall to combine vector cosine and lexical
+//!   score on a comparable [0, 1] scale.
+
+pub mod bm25;
+pub use bm25::{Bm25Scorer, CorpusStats, bm25_sigmoid, tokenize};
 
 use crate::memory::{Memory, Query};
 use crate::storage::{Storage, StorageError};
