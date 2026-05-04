@@ -17,7 +17,9 @@ import asyncio
 from agentgc import AgentGC
 
 async def main():
-    gc = await AgentGC(
+    # Async alternate constructor — Python's __init__ can't be async,
+    # so uniffi maps the async constructor to AgentGC.open(...).
+    gc = await AgentGC.open(
         sqlite_url="sqlite:agent.db",
         azure_endpoint="https://your-resource.cognitiveservices.azure.com",
         azure_api_key="...",
@@ -32,6 +34,9 @@ async def main():
 
     matches = await gc.retrieve("user:alice", "dark", 10)
     state = await gc.consolidate("main", "noisy log here...")
+    print(state.learned_rules)
+    if state.active_task is not None:
+        print(state.active_task.intent, state.active_task.status)
 
 asyncio.run(main())
 ```

@@ -11,30 +11,41 @@
 
 use agentgc_core::llm::AzureOpenAIClient;
 use agentgc_core::memory::Memory;
-use agentgc_core::schema::AgentState;
+use agentgc_core::schema::{ActiveTask, AgentState, Artifact, ContextEntry, TaskStatus};
 use agentgc_core::storage::SqliteStorage;
 use agentgc_core::{AgentError as CoreAgentError, AgentGC as CoreAgentGC};
 
-/// FFI-friendly error envelope.
+/// FFI-friendly error envelope. Variants intentionally flat — Python
+/// users get a clean `try/except AgentGCError.GOVERNOR` shape.
 #[derive(Debug, thiserror::Error)]
 pub enum AgentError {
+    /// Construction-time failure (e.g. SQLite open, migration error).
+    /// Distinct from extract/retrieve/consolidate so Python catches
+    /// `AgentGCError.INIT` for "could not start" vs `AgentGCError.EXTRACT`
+    /// for "operation failed."
+    #[error("init: {0}")]
+    Init(String),
+
     #[error("governor: {0}")]
     Governor(String),
+
     #[error("extract: {0}")]
     Extract(String),
+
     #[error("retrieve: {0}")]
     Retrieve(String),
+
     #[error("consolidate: {0}")]
     Consolidate(String),
 }
 
 impl From<CoreAgentError> for AgentError {
     fn from(err: CoreAgentError) -> Self {
-        match err {
-            CoreAgentError::Governor(e) => AgentError::Governor(e.to_string()),
-            CoreAgentError::Extract(e) => AgentError::Extract(e.to_string()),
-            CoreAgentError::Retrieve(e) => AgentError::Retrieve(e.to_string()),
-            CoreAgentError::Consolidate(e) => AgentError::Consolidate(e.to_string()),
+        match &err {
+            CoreAgentError::Governor(_) => AgentError::Governor(err.to_string()),
+            CoreAgentError::Extract(_) => AgentError::Extract(err.to_string()),
+            CoreAgentError::Retrieve(_) => AgentError::Retrieve(err.to_string()),
+            CoreAgentError::Consolidate(_) => AgentError::Consolidate(err.to_string()),
         }
     }
 }
@@ -63,13 +74,70 @@ impl From<Memory> for MemoryRow {
     }
 }
 
-/// FFI-friendly snapshot. Only the durable, easily-marshalled fields are
-/// exposed; full AgentState YAML round-trips remain a Rust-side concern.
+#[derive(Debug, Clone)]
+pub struct ArtifactRow {
+    pub file: String,
+    pub description: String,
+}
+
+impl From<Artifact> for ArtifactRow {
+    fn from(a: Artifact) -> Self {
+        Self {
+            file: a.file,
+            description: a.description,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ActiveTaskRow {
+    pub intent: String,
+    /// Snake-case string matching the `TaskStatus` enum
+    /// (`awaiting_user_input`, `in_progress`, `complete`, `failed`).
+    pub status: String,
+    pub current_artifacts: Vec<ArtifactRow>,
+}
+
+impl From<ActiveTask> for ActiveTaskRow {
+    fn from(t: ActiveTask) -> Self {
+        Self {
+            intent: t.intent,
+            status: match t.status {
+                TaskStatus::AwaitingUserInput => "awaiting_user_input",
+                TaskStatus::InProgress => "in_progress",
+                TaskStatus::Complete => "complete",
+                TaskStatus::Failed => "failed",
+            }
+            .to_string(),
+            current_artifacts: t.current_artifacts.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ContextEntryRow {
+    pub summary: String,
+    pub relevance: u8,
+}
+
+impl From<ContextEntry> for ContextEntryRow {
+    fn from(e: ContextEntry) -> Self {
+        Self {
+            summary: e.summary,
+            relevance: e.relevance.get(),
+        }
+    }
+}
+
+/// FFI-friendly snapshot. Mirrors `AgentState` but uses string timestamps
+/// and primitives instead of chrono / `TaskStatus` / `Relevance` types.
 #[derive(Debug, Clone)]
 pub struct AgentStateRow {
     pub id: String,
     pub last_gc_timestamp_iso: String,
     pub learned_rules: Vec<String>,
+    pub active_task: Option<ActiveTaskRow>,
+    pub context_history: Vec<ContextEntryRow>,
 }
 
 impl From<AgentState> for AgentStateRow {
@@ -78,15 +146,17 @@ impl From<AgentState> for AgentStateRow {
             id: s.id,
             last_gc_timestamp_iso: s.last_gc_timestamp.to_rfc3339(),
             learned_rules: s.learned_rules,
+            active_task: s.active_task.map(Into::into),
+            context_history: s.context_history.into_iter().map(Into::into).collect(),
         }
     }
 }
 
 /// Public Python-facing AgentGC handle.
 ///
-/// Each method blocks the calling thread on a tokio runtime owned by
-/// the inner client. uniffi's async support marshals this as a Python
-/// `async def`.
+/// Constructed via the async `open()` factory rather than `new()` because
+/// Python's `__init__` cannot be async — uniffi maps async alternate
+/// constructors to `await AgentGC.open(...)` on the Python side.
 pub struct AgentGC {
     inner: CoreAgentGC<SqliteStorage, AzureOpenAIClient>,
 }
@@ -94,7 +164,7 @@ pub struct AgentGC {
 impl AgentGC {
     /// Open the SQLite database (running migrations on first use), build
     /// the Azure OpenAI client, and return a ready handle.
-    pub async fn new(
+    pub async fn open(
         sqlite_url: String,
         azure_endpoint: String,
         azure_api_key: String,
@@ -104,7 +174,7 @@ impl AgentGC {
     ) -> Result<Self, AgentError> {
         let storage = SqliteStorage::open(&sqlite_url)
             .await
-            .map_err(|e| AgentError::Extract(format!("sqlite open: {e}")))?;
+            .map_err(|e| AgentError::Init(format!("sqlite open: {e}")))?;
         let llm = AzureOpenAIClient::new(
             azure_api_key,
             azure_endpoint,

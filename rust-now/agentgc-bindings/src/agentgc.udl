@@ -9,6 +9,7 @@ namespace agentgc {};
 
 [Error]
 enum AgentError {
+    "Init",
     "Governor",
     "Extract",
     "Retrieve",
@@ -24,15 +25,36 @@ dictionary MemoryRow {
     string created_at_iso;
 };
 
+dictionary ArtifactRow {
+    string file;
+    string description;
+};
+
+dictionary ActiveTaskRow {
+    string intent;
+    string status;
+    sequence<ArtifactRow> current_artifacts;
+};
+
+dictionary ContextEntryRow {
+    string summary;
+    u8 relevance;
+};
+
 dictionary AgentStateRow {
     string id;
     string last_gc_timestamp_iso;
     sequence<string> learned_rules;
+    ActiveTaskRow? active_task;
+    sequence<ContextEntryRow> context_history;
 };
 
 interface AgentGC {
-    // Constructor: SQLite storage + Azure OpenAI client.
-    [Throws=AgentError, Async]
+    // Open the SQLite database, build the Azure OpenAI client, and return
+    // a ready handle. Async constructors map to alternate constructors
+    // in uniffi — Python users call `await AgentGC.open(...)` rather
+    // than `await AgentGC(...)`, since Python's __init__ cannot be async.
+    [Throws=AgentError, Async, Name=open]
     constructor(string sqlite_url, string azure_endpoint, string azure_api_key, string azure_deployment, string azure_api_version, string model);
 
     // Distill one message → optional Memory row. Returns null on SKIP.

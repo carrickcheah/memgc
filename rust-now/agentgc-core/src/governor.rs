@@ -101,6 +101,12 @@ impl Governor {
     /// 2. If `uses < free_uses_limit`, increment and return `FreeUse`.
     /// 3. If `payload_tokens <= token_cap`, increment and return `Capped`.
     /// 4. Otherwise return `PayloadTooLarge`.
+    ///
+    /// Concurrency: the counter is only ever advanced on *acceptance*, so
+    /// a process crash in the middle of a rejected call never leaks a
+    /// burned use. Two concurrent calls racing for the last free slot
+    /// can both win (off-by-one in the user's favor) — acceptable for a
+    /// 1000-use governor.
     pub fn check(
         &self,
         payload_tokens: usize,
@@ -111,27 +117,31 @@ impl Governor {
             return self.validate_license(key).map(|()| Decision::Licensed);
         }
 
-        // 2. Free-uses pool.
-        let prev = self.uses.fetch_add(1, Ordering::SeqCst);
-        if prev < self.config.free_uses_limit {
+        let cap = self.config.token_cap;
+        let limit = self.config.free_uses_limit;
+
+        // 2. Free-uses pool. Counter advances only when the call is
+        // accepted — never burned by a rejection.
+        let current = self.uses.load(Ordering::SeqCst);
+        if current < limit {
+            self.uses.fetch_add(1, Ordering::SeqCst);
             return Ok(Decision::FreeUse {
-                uses_remaining: self.config.free_uses_limit - prev - 1,
+                uses_remaining: limit.saturating_sub(current).saturating_sub(1),
             });
         }
 
-        // 3. After free pool: enforce the cap.
-        if payload_tokens <= self.config.token_cap {
+        // 3. After free pool: enforce the cap. Reject without touching
+        // the counter so a crash here never leaks a use.
+        if payload_tokens <= cap {
+            self.uses.fetch_add(1, Ordering::SeqCst);
             Ok(Decision::Capped {
                 tokens: payload_tokens,
-                cap: self.config.token_cap,
+                cap,
             })
         } else {
-            // Decrement the counter — this call was rejected, don't
-            // burn a use.
-            self.uses.fetch_sub(1, Ordering::SeqCst);
             Err(GovernorError::PayloadTooLarge {
                 tokens: payload_tokens,
-                cap: self.config.token_cap,
+                cap,
             })
         }
     }
@@ -159,8 +169,10 @@ impl Governor {
 
         let mut validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::EdDSA);
         validation.set_audience(&["agentgc"]);
-        // Reject unsigned tokens explicitly.
-        validation.required_spec_claims = std::collections::HashSet::from(["exp".into()]);
+        // Require both `exp` and `aud` to be present in the token. Without
+        // requiring `aud` here, a token missing the claim entirely could
+        // bypass `set_audience` (which only validates when present).
+        validation.set_required_spec_claims(&["exp", "aud"]);
 
         jsonwebtoken::decode::<serde_json::Value>(key, &decoding_key, &validation)
             .map_err(|e| GovernorError::InvalidLicense(e.to_string()))?;

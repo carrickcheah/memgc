@@ -11,7 +11,7 @@
 
 use crate::consolidate::{self, ConsolidateError};
 use crate::extract::{self, ExtractError};
-use crate::governor::{Decision, Governor, GovernorError};
+use crate::governor::{Governor, GovernorError};
 use crate::llm::LlmClient;
 use crate::memory::Memory;
 use crate::retrieve::{self, RetrieveError};
@@ -132,14 +132,15 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
     }
 
     /// Internal: ask the governor whether `payload` is allowed. No-op when
-    /// no governor is attached.
-    fn gate(&self, payload: &str) -> Result<Option<Decision>, AgentError> {
+    /// no governor is attached. Both call sites discard the `Decision` so
+    /// we don't propagate it.
+    fn gate(&self, payload: &str) -> Result<(), AgentError> {
         let Some(governor) = &self.governor else {
-            return Ok(None);
+            return Ok(());
         };
         let tokens = count_tokens(payload);
-        let decision = governor.check(tokens, self.license_key.as_deref())?;
-        Ok(Some(decision))
+        governor.check(tokens, self.license_key.as_deref())?;
+        Ok(())
     }
 }
 
