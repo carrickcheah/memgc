@@ -5,8 +5,16 @@
 //! `MockLlmClient` for tests. The trait stays minimal so AgentGC can
 //! switch providers without touching the consolidation logic.
 
+pub mod anthropic;
+pub mod azure_openai;
 pub mod mock;
+pub mod openai;
+mod openai_shared;
+
+pub use anthropic::AnthropicClient;
+pub use azure_openai::AzureOpenAIClient;
 pub use mock::MockLlmClient;
+pub use openai::OpenAIClient;
 
 /// Errors produced by LLM clients.
 #[derive(Debug, thiserror::Error)]

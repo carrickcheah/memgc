@@ -22,6 +22,11 @@ sqlx = { version = "0.8", default-features = false, features = [
     "migrate",
     "macros",
 ] }
+reqwest = { version = "0.12", default-features = false, features = [
+    "json",
+    "rustls-tls",
+] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "macros"] }
+wiremock = "0.6"

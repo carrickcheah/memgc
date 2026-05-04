@@ -3,6 +3,9 @@ target/
 **/*.rs.bk
 *.pdb
 
+# Local plugin state (ralph-loop, hookify, etc.)
+.claude/
+
 # Local secrets and DBs
 .env
 *.db
