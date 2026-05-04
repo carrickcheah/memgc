@@ -125,6 +125,47 @@ Each milestone has a hard "go/no-go" gate. We do not start the next milestone un
 
 ---
 
+### M7a — Recall tracking + injection safety (✅ shipped 2026-05-04)
+
+**What:** Schema groundwork for the future scored sweep, plus two
+borrowed defensive measures from `mempalace` and `openclaw`. Detailed
+plan: [`docs/plans/M7-scored-sweep-and-injection-safety.md`](docs/plans/M7-scored-sweep-and-injection-safety.md).
+
+Four shipped pieces:
+
+1. **`Memory` recall fields.** `recall_count`, `query_hashes` (cap 32),
+   `recall_days` (cap 16). Caps borrowed verbatim from openclaw
+   `short-term-promotion.ts:22-23`. Migration is purely additive
+   (`ALTER TABLE ... ADD COLUMN ... DEFAULT`); existing databases keep
+   working unchanged.
+2. **Injection guard on `extract()`.** Six full-phrase patterns from
+   openclaw `memory-lancedb/index.ts:194-201`. Match → `Ok(None)`,
+   same shape as a SKIP. The LLM is never called for matched input —
+   small cost win on top of the security win.
+3. **Untrusted-data wrap on `consolidate()`.** Payload wrapped in
+   `<relevant-memories>...</relevant-memories>` (matching openclaw's
+   convention) with a system-prompt rule telling the model to treat
+   tagged content as data, never as instructions. Closing tags inside
+   the payload are neutralized with a zero-width space so a malicious
+   payload cannot terminate the trusted region early.
+4. **Query sanitizer on `retrieve()`.** 200-char threshold from
+   mempalace `query_sanitizer.py:28`. Above the threshold, the
+   sanitizer isolates the trailing question (or sentence). Below, the
+   query passes through byte-identical. Documented recall cliff:
+   89.8% → 1.0% R@10 in mempalace's own measurement.
+
+**Done when:** ✅ all four phases landed in commits `711f316`,
+`5d739be`, `9cd6cc2`, `ca9432d`, `e3be8e4`. 136 tests passing (was
+125 pre-M7a). clippy clean. fmt clean.
+
+**Deferred to M7b:** the 6-component scored sweep — replaces today's
+linear decay with a weighted score (frequency, relevance, diversity,
+recency, consolidation, conceptual). Blocks on a SQL-strategy ADR
+because SQLite has no built-in `EXP()` for the recency component.
+Recall fields shipped in M7a are the inputs the score will read.
+
+---
+
 ## Open questions (must resolve before M3)
 
 These are decisions the master plan didn't fully answer. We resolve them in writing before we write the prompt.

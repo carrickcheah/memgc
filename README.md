@@ -24,6 +24,8 @@ Most "memory" solutions are just vector search wrappers. They miss:
 - Deduplication and consolidation
 - Forgetting old or irrelevant facts
 - Full data ownership
+- **Injection-safe by default** — hostile user content stays data, never instructions, even when round-tripped through `consolidate()`
+- **Recall-aware retrieval** — every `retrieve()` records frequency and recency signals so future GC can make principled keep/drop decisions
 
 AgentGC solves all of that.
 
