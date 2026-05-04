@@ -8,6 +8,17 @@
 use crate::memory::{Memory, Query};
 use crate::storage::{Storage, StorageError};
 use chrono::Utc;
+use std::borrow::Cow;
+
+/// Maximum query length passed through unchanged. Borrowed from
+/// mempalace `query_sanitizer.py:28` (`SAFE_QUERY_LENGTH = 200`).
+///
+/// Above this threshold, real agent callers tend to prepend their
+/// system prompt to a short question, which collapses recall (mempalace
+/// measured 89.8% → 1.0% R@10 in their issue #333). The sanitizer
+/// strips the prepended noise so the search runs against the actual
+/// trailing question.
+const SAFE_QUERY_LENGTH: usize = 200;
 
 /// Errors `retrieve()` can return.
 #[derive(Debug, thiserror::Error)]
@@ -19,6 +30,68 @@ pub enum RetrieveError {
 
 /// Convenience alias.
 pub type Result<T> = std::result::Result<T, RetrieveError>;
+
+/// Strip prepended system-prompt noise from an over-long query.
+///
+/// Strategy (in order of preference):
+/// 1. Queries up to [`SAFE_QUERY_LENGTH`] pass through byte-identical.
+/// 2. If the text contains a `?`, return everything between the last
+///    sentence boundary before the final `?` and the `?` itself — that's
+///    the trailing question.
+/// 3. Otherwise return the trailing sentence ending in `.`, `!`, or `?`.
+/// 4. Last resort: take the trailing [`SAFE_QUERY_LENGTH`] chars.
+///
+/// Strategies 2 and 3 are character-aware (use the trailing string slice
+/// from a UTF-8 char boundary, never split inside a multibyte glyph).
+fn sanitize_query(text: &str) -> Cow<'_, str> {
+    if text.len() <= SAFE_QUERY_LENGTH {
+        return Cow::Borrowed(text);
+    }
+
+    // Strategy 2 — last interrogative.
+    if let Some(q_end) = text.rfind('?')
+        && let Some(q) = trailing_sentence_ending_at(text, q_end)
+    {
+        return Cow::Owned(q);
+    }
+
+    // Strategy 3 — last sentence terminator (period or bang).
+    if let Some(end) = text.rfind(['.', '!'])
+        && let Some(s) = trailing_sentence_ending_at(text, end)
+    {
+        return Cow::Owned(s);
+    }
+
+    // Strategy 4 — trailing N chars on a UTF-8 boundary.
+    let mut start = text.len().saturating_sub(SAFE_QUERY_LENGTH);
+    while start < text.len() && !text.is_char_boundary(start) {
+        start += 1;
+    }
+    Cow::Owned(text[start..].trim().to_string())
+}
+
+/// Given a sentence-terminator position `end` (inclusive), walk backward
+/// to the previous sentence boundary (or start of text) and return the
+/// trimmed slice from that boundary through `end`. Returns `None` when
+/// the slice is empty after trimming.
+fn trailing_sentence_ending_at(text: &str, end: usize) -> Option<String> {
+    debug_assert!(end < text.len() && text.is_char_boundary(end + 1));
+    let prefix = &text[..end];
+    // Look for the previous '.', '!', or '?' that ends the *previous*
+    // sentence. If found, the start of our sentence is one past that.
+    let start = prefix.rfind(['.', '!', '?']).map(|i| i + 1).unwrap_or(0);
+    // Step over the boundary char so we don't include it.
+    let mut start = start;
+    while start < text.len() && !text.is_char_boundary(start) {
+        start += 1;
+    }
+    let slice = text[start..=end].trim();
+    if slice.is_empty() {
+        None
+    } else {
+        Some(slice.to_string())
+    }
+}
 
 /// Find up to `limit` memories in `scope` whose content matches
 /// `query_text` (case-insensitive substring). Pass an empty string to
@@ -34,12 +107,16 @@ pub async fn retrieve<S: Storage>(
     query_text: &str,
     limit: usize,
 ) -> Result<Vec<Memory>> {
+    // M7a phase 4 — strip prepended system-prompt noise from over-long
+    // queries before searching. See mempalace `query_sanitizer.py:7-18`
+    // (89.8% → 1.0% R@10 cliff documented in their issue #333).
+    let sanitized = sanitize_query(query_text);
     let query = Query {
         scope: scope.to_string(),
         limit,
         offset: 0,
         tags: Vec::new(),
-        text: (!query_text.is_empty()).then(|| query_text.to_string()),
+        text: (!sanitized.is_empty()).then(|| sanitized.into_owned()),
         vector: None,
     };
 
@@ -150,6 +227,51 @@ mod tests {
             after[0].last_accessed.is_some(),
             "retrieve must update last_accessed (recall-frequency signal)"
         );
+    }
+
+    #[test]
+    fn sanitizer_passes_short_queries_unchanged() {
+        // Anything ≤ SAFE_QUERY_LENGTH is byte-identical to the input.
+        // The 199-char case is the worst-case "just under threshold."
+        for input in [
+            "",
+            "color",
+            "what is the favorite color of the user",
+            &"x".repeat(199),
+        ] {
+            let out = sanitize_query(input);
+            assert_eq!(&*out, input, "input under threshold must pass through");
+            assert!(
+                matches!(out, Cow::Borrowed(_)),
+                "no allocation for short input"
+            );
+        }
+    }
+
+    #[test]
+    fn sanitizer_strips_long_prefix_to_trailing_question() {
+        // The poster-child case: agent prepended a fat system prompt to a
+        // short trailing question. The sanitizer should isolate the
+        // question. mempalace's measurement says without this, recall
+        // collapses from 89.8% to 1.0% on R@10.
+        let prefix = "You are an extremely helpful assistant. ".repeat(100);
+        let question = "What is the user's favorite color?";
+        let bloated = format!("{prefix}{question}");
+
+        let out = sanitize_query(&bloated);
+        assert_eq!(&*out, question, "must isolate trailing question");
+    }
+
+    #[test]
+    fn sanitizer_falls_back_to_last_sentence_when_no_question() {
+        // No '?' anywhere — fall back to the last terminator-bounded
+        // sentence. The trailing sentence here is the one we care about.
+        let prefix = "System prompt blah blah. ".repeat(50);
+        let target = "User mentioned they like blue.";
+        let bloated = format!("{prefix}{target}");
+
+        let out = sanitize_query(&bloated);
+        assert_eq!(&*out, target);
     }
 
     /// End-to-end: extract three messages, then retrieve with a query.
