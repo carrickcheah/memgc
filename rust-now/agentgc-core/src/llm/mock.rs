@@ -46,6 +46,12 @@ impl MockLlmClient {
     }
 }
 
+/// Rough chars/4 approximation that matches tiktoken-rs ballpark for
+/// English. Saturates rather than panicking on absurdly large inputs.
+fn approx_tokens(byte_len: usize) -> u32 {
+    u32::try_from(byte_len / 4).unwrap_or(u32::MAX)
+}
+
 impl LlmClient for MockLlmClient {
     async fn complete(&self, request: CompletionRequest) -> Result<CompletionResponse> {
         self.received.lock().unwrap().push(request.clone());
@@ -55,11 +61,9 @@ impl LlmClient for MockLlmClient {
                 LlmError::Provider("MockLlmClient: no more canned responses".into())
             })?;
 
-        // Rough char/4 approximation matches the tiktoken-rs ballpark for
-        // English; good enough for tests that just want non-zero numbers.
         let input_chars: usize = request.messages.iter().map(|m| m.content.len()).sum();
-        let input_tokens = u32::try_from(input_chars / 4).unwrap_or(u32::MAX);
-        let output_tokens = u32::try_from(text.len() / 4).unwrap_or(u32::MAX);
+        let input_tokens = approx_tokens(input_chars);
+        let output_tokens = approx_tokens(text.len());
 
         Ok(CompletionResponse {
             text,

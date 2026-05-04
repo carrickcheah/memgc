@@ -91,6 +91,11 @@ pub(super) fn parse_response(parsed: OpenAIResponse) -> Result<CompletionRespons
 pub(super) struct OpenAIRequest {
     model: String,
     messages: Vec<OpenAIMessage>,
+    // OpenAI is migrating to `max_completion_tokens` for o-series and
+    // gpt-5+ models; `max_tokens` is silently ignored by those models,
+    // which can produce unbounded output. When M4 introduces the
+    // retrieve query path that may use different models, decide per
+    // model whether to emit `max_tokens` or `max_completion_tokens`.
     max_tokens: u32,
 }
 

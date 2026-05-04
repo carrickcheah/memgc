@@ -10,6 +10,7 @@
 
 use crate::llm::{CompletionRequest, LlmClient, LlmError, Message, Role};
 use crate::schema::AgentState;
+use chrono::Utc;
 
 /// Errors `consolidate()` can return.
 #[derive(Debug, thiserror::Error)]
@@ -94,21 +95,26 @@ pub async fn consolidate<L: LlmClient>(
     llm: &L,
     model: &str,
 ) -> Result<AgentState> {
+    // Inject the current UTC time into the user message. The LLM has no
+    // reliable clock; without this it hallucinates a plausible-but-wrong
+    // ISO timestamp into `last_gc_timestamp`. M5's governor branches on
+    // this field, so a fabricated timestamp would corrupt TTL reasoning.
+    let now = Utc::now().to_rfc3339();
     let user_message = format!(
-        "Compress this agent log for agent_id `{agent_id}`. Output the YAML state document and nothing else.\n\nLOG:\n{payload}"
+        "Compress this agent log for agent_id `{agent_id}`. Use `{now}` as the value of `last_gc_timestamp` in your output. Output the YAML state document and nothing else.\n\nLOG:\n{payload}"
     );
 
-    let request = CompletionRequest {
-        model: model.to_string(),
-        system: Some(SYSTEM_PROMPT.to_string()),
-        messages: vec![Message {
-            role: Role::User,
-            content: user_message,
-        }],
-        max_tokens: 4096,
-    };
-
-    let response = llm.complete(request).await?;
+    let response = llm
+        .complete(CompletionRequest {
+            model: model.to_string(),
+            system: Some(SYSTEM_PROMPT.to_string()),
+            messages: vec![Message {
+                role: Role::User,
+                content: user_message,
+            }],
+            max_tokens: 4096,
+        })
+        .await?;
 
     serde_yml::from_str::<AgentState>(&response.text)
         .map_err(|e| ConsolidateError::InvalidYaml(e.to_string()))
@@ -213,6 +219,24 @@ active_task:
         assert_eq!(req.messages[0].role, Role::User);
         assert!(req.messages[0].content.contains("xyz-agent"));
         assert!(req.messages[0].content.contains("needle in haystack"));
+    }
+
+    #[tokio::test]
+    async fn request_injects_current_utc_timestamp() {
+        // The LLM has no clock and would hallucinate a timestamp.
+        // consolidate() injects Utc::now() into the user message and
+        // tells the model exactly which value to write into
+        // last_gc_timestamp. Without this, M5 governor TTL logic would
+        // operate on fabricated dates.
+        let llm = MockLlmClient::with_response(SAMPLE_GOOD_YAML);
+        consolidate("a", "b", &llm, "m").await.unwrap();
+
+        let req = llm.last_request().unwrap();
+        let content = &req.messages[0].content;
+        assert!(content.contains("last_gc_timestamp"));
+        // Timestamp from this decade, rfc3339-shaped.
+        assert!(content.contains("202"), "should contain a 202x timestamp");
+        assert!(content.contains('T'), "rfc3339 timestamp has 'T' separator");
     }
 
     #[tokio::test]

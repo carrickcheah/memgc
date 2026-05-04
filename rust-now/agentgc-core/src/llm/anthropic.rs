@@ -5,7 +5,7 @@
 //! Anthropic SDK docs.
 
 use super::{CompletionRequest, CompletionResponse, LlmClient, LlmError, Result, Role};
-use reqwest::header::{HeaderMap, HeaderValue};
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 
 /// Default API endpoint. Override via [`AnthropicClient::with_base_url`]
@@ -38,22 +38,29 @@ impl AnthropicClient {
         self.base_url = base_url.into();
         self
     }
+
+    /// Build the auth + version headers Anthropic requires. Mirrors the
+    /// `auth_header()` factor in `OpenAIClient` and `AzureOpenAIClient`
+    /// for symmetry across the three first-class clients.
+    fn auth_headers(&self) -> Result<HeaderMap> {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            HeaderName::from_static("x-api-key"),
+            HeaderValue::from_str(&self.api_key).map_err(|e| LlmError::Transport(e.to_string()))?,
+        );
+        headers.insert(
+            HeaderName::from_static("anthropic-version"),
+            HeaderValue::from_static(ANTHROPIC_VERSION),
+        );
+        Ok(headers)
+    }
 }
 
 impl LlmClient for AnthropicClient {
     async fn complete(&self, request: CompletionRequest) -> Result<CompletionResponse> {
         let url = format!("{}/v1/messages", self.base_url);
         let body = build_request_body(&request);
-
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            "x-api-key",
-            HeaderValue::from_str(&self.api_key).map_err(|e| LlmError::Transport(e.to_string()))?,
-        );
-        headers.insert(
-            "anthropic-version",
-            HeaderValue::from_static(ANTHROPIC_VERSION),
-        );
+        let headers = self.auth_headers()?;
 
         let response = self
             .http
@@ -103,12 +110,21 @@ fn build_request_body(request: &CompletionRequest) -> AnthropicRequest {
 }
 
 /// Extract the assistant text and token counts from Anthropic's response.
+///
+/// Skips non-text content blocks (e.g. `tool_use`, `thinking`, future
+/// types) and returns the first `text` block. This is the forward-compat
+/// path: when Anthropic adds new content-block types, our deserializer
+/// classifies them as `Unknown` (via `#[serde(other)]`) and we skip them
+/// rather than failing the whole response.
 fn parse_response(parsed: AnthropicResponse) -> Result<CompletionResponse> {
-    let Some(ContentBlock::Text { text }) = parsed.content.into_iter().next() else {
-        return Err(LlmError::InvalidResponse(
-            "response had no text content block".into(),
-        ));
-    };
+    let text = parsed
+        .content
+        .into_iter()
+        .find_map(|block| match block {
+            ContentBlock::Text { text } => Some(text),
+            ContentBlock::Unknown => None,
+        })
+        .ok_or_else(|| LlmError::InvalidResponse("response had no text content block".into()))?;
 
     Ok(CompletionResponse {
         text,
@@ -141,7 +157,16 @@ struct AnthropicResponse {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum ContentBlock {
-    Text { text: String },
+    Text {
+        text: String,
+    },
+    /// Catches `tool_use`, `thinking`, and any future content-block types
+    /// Anthropic adds. Without this, a response that mixes a `text` block
+    /// with a `tool_use` block (legal in extended-thinking responses)
+    /// would fail deserialization entirely. With it, we skip non-text
+    /// blocks gracefully.
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Deserialize)]
@@ -227,6 +252,45 @@ mod tests {
         };
         let err = parse_response(parsed).unwrap_err();
         assert!(matches!(err, LlmError::InvalidResponse(_)));
+    }
+
+    #[test]
+    fn parse_response_skips_unknown_content_blocks() {
+        // Real-world Anthropic responses can mix `tool_use` or `thinking`
+        // blocks with the `text` block. Forward-compat: skip Unknown
+        // variants and return the first Text we find.
+        let parsed = AnthropicResponse {
+            content: vec![
+                ContentBlock::Unknown,
+                ContentBlock::Text {
+                    text: "the actual answer".into(),
+                },
+                ContentBlock::Unknown,
+            ],
+            usage: Usage {
+                input_tokens: 5,
+                output_tokens: 3,
+            },
+        };
+        let resp = parse_response(parsed).unwrap();
+        assert_eq!(resp.text, "the actual answer");
+    }
+
+    #[test]
+    fn deserialize_unknown_content_type_does_not_fail_response() {
+        // A real wire payload with a non-text block alongside text must
+        // deserialize cleanly — without #[serde(other)] this used to
+        // explode the whole response.
+        let body = r#"{
+            "content": [
+                {"type": "thinking", "thinking": "reasoning..."},
+                {"type": "text", "text": "the answer"}
+            ],
+            "usage": {"input_tokens": 10, "output_tokens": 4}
+        }"#;
+        let parsed: AnthropicResponse = serde_json::from_str(body).unwrap();
+        let resp = parse_response(parsed).unwrap();
+        assert_eq!(resp.text, "the answer");
     }
 
     #[tokio::test]
