@@ -17,7 +17,7 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 
 - [x] **M8b-A** — ADRs Q7 (SQLite vector strategy) + Q8 (pgvector column type) + Q9 (Embedder trait shape)
 - [x] **M8b-B** — Embedder trait + 3 pre-built impls (OpenAI, Voyage, AzureOpenAI)
-- [ ] **M8b-C** — PostgresStorage adapter + migrations + testcontainers
+- [x] **M8b-C** — PostgresStorage adapter + migrations + testcontainers
 - [ ] **M8b-D** — BM25 implementation + Mem0 query-adaptive sigmoid
 - [ ] **M8b-E** — Concurrent hybrid recall (vector + BM25 → ID-merge)
 - [ ] **M8b-F** — Spread-attenuated entity boost rolled into M7b's diversity component
