@@ -1,0 +1,13 @@
+[package]
+name = "agentgc-core"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+description = "AgentGC Rust core — stateless memory-compression layer for autonomous AI agents."
+repository = "https://github.com/carrickcheah/agentgc"
+rust-version = "1.95.0"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_yml = "0.0.12"
+chrono = { version = "0.4", features = ["serde"] }

@@ -7,7 +7,7 @@
 AgentGC is a stateless memory layer for AI agents. You bring your own database (Postgres, S3, SQLite, anything). AgentGC provides the intelligence: what to remember, how to retrieve it, and when to forget.
 
 - 🔓 **Stateless by design** — we never store your data. You keep full control.
-- ⚡ **Blazing fast** — core written in Rust, with Python and TypeScript bindings.
+- ⚡ **Blazing fast** — core written in Rust 1.95.0 (edition 2024), with Python and TypeScript bindings.
 - 💸 **10× cheaper** — no storage costs, no vendor lock-in. Pay only for the memory logic.
 - 🏠 **Local-first friendly** — use SQLite for testing, then plug in your production Postgres.
 

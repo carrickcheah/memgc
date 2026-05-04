@@ -1,24 +1,15 @@
-__pycache__/
-*.pyc
-*.pyo
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
+# Rust
+target/
+**/*.rs.bk
+*.pdb
 
+# Local secrets and DBs
 .env
 *.db
 *.sqlite
 *.sqlite3
 
-.venv/
-.uv/
-venv/
-env/
-
-dist/
-build/
-*.egg-info/
-
+# OS / IDE
 .DS_Store
 .idea/
 .vscode/
