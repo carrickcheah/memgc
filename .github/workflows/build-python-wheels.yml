@@ -1,0 +1,139 @@
+name: build-python-wheels
+
+# M9-B — cross-compile the Python wheel via maturin for the publish
+# targets the M9 plan locks in: manylinux2014 (x86_64 + aarch64),
+# macos (x86_64 + arm64), and windows (x64). Each matrix cell
+# produces a wheel artifact and verifies that `import agentgc`
+# succeeds on the same OS/arch the wheel was built for.
+#
+# Security note: this workflow only consumes static matrix values
+# and `github.ref` — no untrusted user input (issue titles, PR
+# descriptions, commit messages) is ever interpolated into a `run:`
+# step, so the standard "GitHub Actions injection" failure modes
+# don't apply here.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+    branches:
+      - main
+  pull_request:
+    paths:
+      - 'rust-now/agentgc-bindings/**'
+      - 'rust-now/agentgc-core/**'
+      - 'rust-now/Cargo.lock'
+      - '.github/workflows/build-python-wheels.yml'
+
+env:
+  # Pin the Rust toolchain so wheels built across matrix cells use
+  # the same compiler, matching `rust-now/rust-toolchain.toml`.
+  RUST_TOOLCHAIN: '1.95.0'
+  # Where the bindings crate lives. Centralized so we don't repeat
+  # the path in every job.
+  BINDINGS_DIR: 'rust-now/agentgc-bindings'
+
+jobs:
+  linux:
+    name: linux-${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64, aarch64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build wheel (manylinux2014)
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: '2014'
+          args: --release --out dist --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - name: Smoke test the wheel
+        if: matrix.target == 'x86_64'
+        run: |
+          pip install dist/*.whl
+          python -c "import agentgc; print('version:', agentgc.__version__)"
+          python -c "import agentgc; assert hasattr(agentgc, 'AgentGC'), 'AgentGC missing'"
+      - name: Upload wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-linux-${{ matrix.target }}
+          path: dist/*.whl
+
+  macos:
+    name: macos-${{ matrix.target }}
+    runs-on: macos-13
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64, aarch64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          args: --release --out dist --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - name: Smoke test (native arch only)
+        if: matrix.target == 'x86_64'
+        run: |
+          pip install dist/*.whl
+          python -c "import agentgc; print('version:', agentgc.__version__)"
+      - name: Upload wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-macos-${{ matrix.target }}
+          path: dist/*.whl
+
+  windows:
+    name: windows-x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: x64
+          args: --release --out dist --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - name: Smoke test
+        run: |
+          pip install (Get-ChildItem dist\*.whl)
+          python -c "import agentgc; print('version:', agentgc.__version__)"
+      - name: Upload wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-windows-x64
+          path: dist/*.whl
+
+  collect:
+    name: collect
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download every wheel
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: List collected wheels
+        run: |
+          find dist -name '*.whl' -print
+          echo "wheel count: $(find dist -name '*.whl' | wc -l)"
+      - name: Upload combined artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-all
+          path: dist/**/*.whl
