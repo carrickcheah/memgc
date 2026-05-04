@@ -72,6 +72,48 @@ Even when the cache inevitably breaks, re-reading 3 lines is instant and costs a
 
 ---
 
+## Built for Production Agents
+
+> *"Is this a feature, or is it a company?"*
+
+It feels like "just one problem" because the solution is elegant and focused. But in infrastructure software, solving one technical bottleneck perfectly is exactly how category-defining companies get built.
+
+### Who AgentGC is for
+
+**Not** the hobbyist building a chatbot that talks to a user five times a day. That person doesn't have a problem worth paying for.
+
+**Yes** the teams building **autonomous agents** — coding agents like Devin, AI customer-service workers, agentic RAG over enterprise data, autonomous research workflows. These agents run in *loops*: a single task can mean 500 reasoning steps, 50 file reads, 200 API calls.
+
+Without context pruning, the prompt inflates so fast that **it costs $5.00 in LLM fees to solve a $1.00 task**. The unit economics of the product break. The business model of autonomous agents simply doesn't work without aggressive, mathematically correct context management.
+
+AgentGC is the infrastructure that makes deploying autonomous agents in production *profitable*.
+
+### The playbook — do one thing, be the core
+
+The most valuable developer-infrastructure companies of the last decade all started by solving exactly one problem:
+
+| Company | "We only fix one problem…" | What it became |
+| --- | --- | --- |
+| **Stripe** | *7 lines of code to accept a credit card.* | $65B payments platform |
+| **Pinecone** | *Search arrays of floating-point numbers really fast.* | $750M vector-DB platform |
+| **AgentGC** | *Mathematically prune agent context so they don't hallucinate or bankrupt you.* | The memory layer for production agents |
+
+Solving the hardest bottleneck in the AI agent stack is how you become an indispensable part of every team's infrastructure.
+
+### The wedge
+
+`pip install agentgc` is the wedge. The pruning algorithm is what gets developers to install — it saves them immediate, measurable money on every agent run.
+
+Once AgentGC sits between an agent and its storage, the natural expansion path opens:
+
+- **Global memory sharing** — synchronized memory across fleets of agents collaborating on the same task
+- **Memory observability** — dashboards showing what agents remember, forget, and disagree about
+- **Semantic analytics** — query millions of pruned memories to surface what users actually ask your AI
+
+The pruning algorithm gets us in the door. The memory platform is what gets built once we're there.
+
+---
+
 ## Core Functions (Three Primitives)
 
 ```python
