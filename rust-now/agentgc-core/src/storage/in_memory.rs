@@ -166,6 +166,18 @@ mod tests {
         contract::touch_missing_id_is_silent(fresh().await).await;
     }
     #[tokio::test]
+    async fn find_by_hash_returns_none_when_missing() {
+        contract::find_by_hash_returns_none_when_missing(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn find_by_hash_returns_existing_row() {
+        contract::find_by_hash_returns_existing_row(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn find_by_hash_is_scope_isolated() {
+        contract::find_by_hash_is_scope_isolated(fresh().await).await;
+    }
+    #[tokio::test]
     async fn sweep_empty_storage_is_noop() {
         contract::sweep_empty_storage_is_noop(fresh().await).await;
     }

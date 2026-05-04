@@ -102,6 +102,13 @@ pub struct Memory {
     /// score component. Date-only granularity is intentional: multiple
     /// recalls in one day collapse to one entry.
     pub recall_days: Vec<NaiveDate>,
+    /// SHA-1 of `content`, hex-encoded (40 chars). Powers the M8a
+    /// dedup path: `extract()` checks this against the storage's
+    /// `find_by_hash` index before writing, so identical content within
+    /// a scope never produces two rows. The SQLite adapter enforces
+    /// this with a `UNIQUE(scope, content_hash)` index so dedup is
+    /// race-safe under concurrent writers.
+    pub content_hash: String,
 }
 
 impl Memory {
@@ -113,10 +120,12 @@ impl Memory {
     /// default `'{}'`. M3/M4 code that calls `metadata.as_object_mut()`
     /// to attach extension fields must succeed by default.
     pub fn new(scope: impl Into<String>, content: impl Into<String>) -> Self {
+        let content = content.into();
+        let content_hash = Self::compute_hash(&content);
         Self {
             id: Uuid::now_v7(),
             scope: scope.into(),
-            content: content.into(),
+            content,
             importance: 0.5,
             tags: Vec::new(),
             created_at: Utc::now(),
@@ -127,7 +136,17 @@ impl Memory {
             recall_count: 0,
             query_hashes: Vec::new(),
             recall_days: Vec::new(),
+            content_hash,
         }
+    }
+
+    /// Canonical SHA-1 of a content string, lower-case hex (40 chars).
+    /// Used for the M8a dedup path: a Memory's `content_hash` is
+    /// computed via this function so any caller can reproduce the
+    /// lookup key without knowing internal implementation details.
+    pub fn compute_hash(content: &str) -> String {
+        use sha1::{Digest, Sha1};
+        hex::encode(Sha1::digest(content.as_bytes()))
     }
 
     /// Set `importance`, clamped to `[0.0, 1.0]`. NaN falls back to the

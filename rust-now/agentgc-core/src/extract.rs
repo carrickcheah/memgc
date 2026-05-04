@@ -159,6 +159,19 @@ pub async fn extract<S: Storage, L: LlmClient>(
         return Err(ExtractError::Malformed(text.to_string()));
     }
 
+    // M8a phase 1 — verbatim-content dedup. Hash the extracted text;
+    // if storage already has a row in this scope with the same hash,
+    // return that row instead of writing a duplicate. Same-scope only
+    // (scope is the partition key); identical content in two scopes
+    // is two distinct rows. The save() path below is still race-safe
+    // because the SQLite adapter has a UNIQUE(scope, content_hash)
+    // index — a concurrent writer's second save fails loudly rather
+    // than silently producing a duplicate.
+    let hash = Memory::compute_hash(text);
+    if let Some(existing) = storage.find_by_hash(scope, &hash).await? {
+        return Ok(Some(existing));
+    }
+
     let memory = Memory::new(scope, text);
     storage.save(memory.clone()).await?;
     Ok(Some(memory))
@@ -306,6 +319,56 @@ mod tests {
             let stored = storage.query(&Query::for_scope("u")).await.unwrap();
             assert!(stored.is_empty(), "must not save after injection reject");
         }
+    }
+
+    #[tokio::test]
+    async fn extract_dedupes_identical_content_in_same_scope() {
+        // M8a phase 1 — calling extract() twice in a row on the same
+        // scope, where the LLM produces identical text, must short-
+        // circuit the second call: same Memory.id returned, no second
+        // row written. Without this, identical agent retries produce
+        // duplicate rows that dilute retrieve() precision and inflate
+        // the score components.
+        let storage = InMemoryStorage::new();
+        let llm = MockLlmClient::new(vec![
+            "User prefers dark mode.".into(),
+            "User prefers dark mode.".into(),
+        ]);
+
+        let first = extract(&storage, &llm, "m", "u", "I prefer dark mode")
+            .await
+            .unwrap()
+            .unwrap();
+        let second = extract(&storage, &llm, "m", "u", "Make it dark")
+            .await
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(first.id, second.id, "dedup must return the same row");
+        let stored = storage.query(&Query::for_scope("u")).await.unwrap();
+        assert_eq!(stored.len(), 1, "only one row should survive dedup");
+    }
+
+    #[tokio::test]
+    async fn extract_does_not_dedupe_across_scopes() {
+        // Identical content in two scopes must produce two distinct
+        // rows. Scope is the partition key — alice's "loves blue"
+        // is not bob's "loves blue."
+        let storage = InMemoryStorage::new();
+        let llm = MockLlmClient::new(vec!["User loves blue.".into(), "User loves blue.".into()]);
+
+        let alice = extract(&storage, &llm, "m", "alice", "I love blue")
+            .await
+            .unwrap()
+            .unwrap();
+        let bob = extract(&storage, &llm, "m", "bob", "I love blue")
+            .await
+            .unwrap()
+            .unwrap();
+
+        assert_ne!(alice.id, bob.id);
+        assert_eq!(alice.scope, "alice");
+        assert_eq!(bob.scope, "bob");
     }
 
     #[tokio::test]

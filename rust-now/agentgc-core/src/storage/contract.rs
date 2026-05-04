@@ -236,6 +236,59 @@ pub async fn touch_missing_id_is_silent<S: Storage>(storage: S) {
     assert!(result.is_ok());
 }
 
+pub async fn find_by_hash_returns_none_when_missing<S: Storage>(storage: S) {
+    let result = storage.find_by_hash("nobody", "ffffffff").await.unwrap();
+    assert!(result.is_none());
+}
+
+pub async fn find_by_hash_returns_existing_row<S: Storage>(storage: S) {
+    // Saving a Memory and looking it up by content hash should round-
+    // trip without the caller knowing the row's id. This is the
+    // primitive `extract()` calls before deciding whether to write.
+    let m = Memory::new("u", "User prefers dark mode.");
+    let hash = m.content_hash.clone();
+    let id = m.id;
+    storage.save(m).await.unwrap();
+
+    let found = storage
+        .find_by_hash("u", &hash)
+        .await
+        .unwrap()
+        .expect("hash lookup should hit");
+    assert_eq!(found.id, id);
+    assert_eq!(found.content, "User prefers dark mode.");
+}
+
+pub async fn find_by_hash_is_scope_isolated<S: Storage>(storage: S) {
+    // Identical content in two scopes is two distinct rows; the hash
+    // lookup must respect scope so retrieving in scope `bob` never
+    // returns `alice`'s memory.
+    let alice = Memory::new("alice", "shared content");
+    let bob = Memory::new("bob", "shared content");
+    assert_eq!(
+        alice.content_hash, bob.content_hash,
+        "identical content → identical hash (sanity)"
+    );
+    let alice_id = alice.id;
+    let bob_id = bob.id;
+    storage.save(alice).await.unwrap();
+    storage.save(bob).await.unwrap();
+
+    let from_alice = storage
+        .find_by_hash("alice", &Memory::compute_hash("shared content"))
+        .await
+        .unwrap()
+        .unwrap();
+    let from_bob = storage
+        .find_by_hash("bob", &Memory::compute_hash("shared content"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(from_alice.id, alice_id);
+    assert_eq!(from_bob.id, bob_id);
+    assert_ne!(from_alice.id, from_bob.id);
+}
+
 /// Helper: build a memory with explicit timestamps so sweep tests can
 /// "time travel" without `tokio::time::pause`. The harness saves the row
 /// directly via `Storage::save`, which is upsert and therefore preserves

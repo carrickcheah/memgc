@@ -17,12 +17,14 @@ name = "agentgc-core"
 version = "0.0.1"
 dependencies = [
  "chrono",
+ "hex",
  "jsonwebtoken",
  "regex",
  "reqwest",
  "serde",
  "serde_json",
  "serde_yml",
+ "sha1",
  "sqlx",
  "thiserror 1.0.69",
  "tiktoken-rs",

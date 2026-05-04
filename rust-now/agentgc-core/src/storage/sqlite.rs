@@ -56,9 +56,9 @@ impl Storage for SqliteStorage {
             INSERT INTO agentgc_memories (
                 id, scope, content, importance, tags, created_at,
                 last_accessed, ttl_seconds, embedding, metadata,
-                recall_count, query_hashes, recall_days
+                recall_count, query_hashes, recall_days, content_hash
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 scope         = excluded.scope,
                 content       = excluded.content,
@@ -71,7 +71,8 @@ impl Storage for SqliteStorage {
                 metadata      = excluded.metadata,
                 recall_count  = excluded.recall_count,
                 query_hashes  = excluded.query_hashes,
-                recall_days   = excluded.recall_days
+                recall_days   = excluded.recall_days,
+                content_hash  = excluded.content_hash
             "#,
         )
         .bind(memory.id.to_string())
@@ -87,6 +88,7 @@ impl Storage for SqliteStorage {
         .bind(memory.recall_count)
         .bind(&query_hashes_json)
         .bind(&recall_days_json)
+        .bind(&memory.content_hash)
         .execute(&self.pool)
         .await
         .map_err(sqlx_err)?;
@@ -103,7 +105,7 @@ impl Storage for SqliteStorage {
             r#"
             SELECT id, scope, content, importance, tags, created_at,
                    last_accessed, ttl_seconds, embedding, metadata,
-                   recall_count, query_hashes, recall_days
+                   recall_count, query_hashes, recall_days, content_hash
             FROM agentgc_memories
             WHERE scope = ?
             "#,
@@ -127,6 +129,29 @@ impl Storage for SqliteStorage {
         // SQL DELETE silently affects zero rows for missing ids — matches
         // the trait contract.
         Ok(())
+    }
+
+    async fn find_by_hash(&self, scope: &str, hash: &str) -> Result<Option<Memory>> {
+        // Indexed lookup against the M8a UNIQUE(scope, content_hash)
+        // index — O(log n) instead of the trait default's O(n) scan.
+        // Empty hash (legacy rows) is excluded by the partial index.
+        let row = sqlx::query(
+            r#"
+            SELECT id, scope, content, importance, tags, created_at,
+                   last_accessed, ttl_seconds, embedding, metadata,
+                   recall_count, query_hashes, recall_days, content_hash
+            FROM agentgc_memories
+            WHERE scope = ? AND content_hash = ? AND content_hash != ''
+            LIMIT 1
+            "#,
+        )
+        .bind(scope)
+        .bind(hash)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(sqlx_err)?;
+
+        row.as_ref().map(row_to_memory).transpose()
     }
 
     async fn touch(&self, id: Uuid, at: DateTime<Utc>) -> Result<()> {
@@ -162,7 +187,7 @@ impl Storage for SqliteStorage {
             r#"
             SELECT id, scope, content, importance, tags, created_at,
                    last_accessed, ttl_seconds, embedding, metadata,
-                   recall_count, query_hashes, recall_days
+                   recall_count, query_hashes, recall_days, content_hash
             FROM agentgc_memories
             "#,
         )
@@ -277,6 +302,7 @@ fn row_to_memory(row: &sqlx::sqlite::SqliteRow) -> Result<Memory> {
         recall_count,
         query_hashes,
         recall_days,
+        content_hash: row.try_get("content_hash").map_err(sqlx_err)?,
     })
 }
 
@@ -346,6 +372,18 @@ mod tests {
     #[tokio::test]
     async fn touch_missing_id_is_silent() {
         contract::touch_missing_id_is_silent(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn find_by_hash_returns_none_when_missing() {
+        contract::find_by_hash_returns_none_when_missing(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn find_by_hash_returns_existing_row() {
+        contract::find_by_hash_returns_existing_row(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn find_by_hash_is_scope_isolated() {
+        contract::find_by_hash_is_scope_isolated(fresh().await).await;
     }
     #[tokio::test]
     async fn sweep_empty_storage_is_noop() {

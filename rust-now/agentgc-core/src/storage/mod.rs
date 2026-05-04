@@ -156,6 +156,36 @@ pub trait Storage: Send + Sync {
         }
     }
 
+    /// Look up a memory by its `content_hash` within a scope. Returns
+    /// `Ok(Some(memory))` on hit, `Ok(None)` on miss. Powers the M8a
+    /// dedup path in `extract()` — call this before writing to avoid
+    /// creating a verbatim duplicate row.
+    ///
+    /// Default impl uses `query` + filter, which is `O(n)` per lookup
+    /// — fine for the in-memory adapter and small SQLite databases.
+    /// Adapters with an indexed lookup (the SQLite adapter has a
+    /// `UNIQUE(scope, content_hash)` index) should override.
+    fn find_by_hash(
+        &self,
+        scope: &str,
+        hash: &str,
+    ) -> impl Future<Output = Result<Option<Memory>>> + Send {
+        let scope = scope.to_string();
+        let hash = hash.to_string();
+        async move {
+            let q = Query {
+                scope,
+                limit: usize::MAX,
+                offset: 0,
+                tags: Vec::new(),
+                text: None,
+                vector: None,
+            };
+            let rows = self.query(&q).await?;
+            Ok(rows.into_iter().find(|m| m.content_hash == hash))
+        }
+    }
+
     /// Apply one GC pass: TTL-expire rows whose deadline has elapsed,
     /// then delete rows whose [`Memory::score`] falls at or below
     /// `config.survival_threshold`. See [`SweepConfig`] for the
