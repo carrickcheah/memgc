@@ -36,9 +36,9 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 
 - [x] **M9-A** — Tooling + cross-compile setup (pyproject.toml, maturin develop locally)
 - [x] **M9-B** — GitHub Actions cross-compile matrix (linux x86_64, macos arm64+x86_64, windows x64; aarch64-linux deferred to M9.1)
-- [BLOCKED] **M9-C** — TestPyPI staging — needs trusted-publisher registration on test.pypi.org (workflow ready in `.github/workflows/publish-python-wheels.yml`)
-- [BLOCKED] **M9-D** — Production PyPI publish — transitive on M9-C + needs publisher on pypi.org
-- [BLOCKED] **M9-E** — Live Python quickstart — transitive on M9-D (needs the wheel on PyPI to run `uv add agentgc`)
+- [INTENTIONAL-DEVIATION] **M9-C** — TestPyPI staging skipped per maintainer choice; wheel pre-validated locally + in CI matrix
+- [x] **M9-D** — Production PyPI publish (run 25358409793) — `agentgc` v0.0.1 live on https://pypi.org/project/agentgc/
+- [x] **M9-E** — `uv add agentgc` + `import agentgc` round-trip verified in fresh venv; doc at `docs/validation/2026-05-05-python-quickstart.md`
 
 ## Local Web UI
 
@@ -55,7 +55,7 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 All four boxes checked when:
 - [x] M8b — vector retrieval ships with ~200 tests passing (actual: 268)
 - [x] LongMemEval R@5 reported honestly in `docs/validation/2026-05-05-longmemeval-held-out.md` (R@5=0.984, n=450)
-- [BLOCKED] M9 — wheels build green via `build-python-wheels.yml`; publish to PyPI blocked on trusted-publisher registration (the `publish-python-wheels.yml` workflow is ready)
+- [x] M9 — `uv add agentgc` works on macOS + Linux + Windows; verified via fresh-venv install in `docs/validation/2026-05-05-python-quickstart.md`
 - [x] Local UI — `agentgc-ui --storage sqlite://path` boots and all 5 views render correctly (verified via chrome-in-claude browser screenshots; UI-E)
 
 When all sub-phases above are `[x]` or `[INTENTIONAL-DEVIATION]` AND all four bundle done-definitions are met AND every commit is pushed, output exactly: `DONE`.

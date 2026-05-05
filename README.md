@@ -106,7 +106,7 @@ Numbers measured live against Azure gpt-5.5 in [`docs/validation/2026-05-04-cost
 | **M7b** Scored sweep | ✅ shipped | 6-component weighted GC (frequency · relevance · diversity · recency · consolidation · conceptual). 14-day half-life decay. |
 | **M8a** Dedup + truncation + audit | ✅ shipped | SHA-1 verbatim dedup, middle-truncation pre-pass, status/version/lineage state machine with `history()`. |
 | **M8b** Vector retrieval + hybrid recall | ✅ shipped | `PostgresStorage` with native pgvector cosine; BM25 + query-length-adaptive sigmoid; concurrent hybrid recall via `tokio::join!`; spread-attenuated entity boost in `Memory::score`. |
-| **M9** Wheel + npm publish | 🔜 next | `uv add agentgc` / `npm install agentgc` with the Rust core packaged. |
+| **M9** Wheel + npm publish | ✅ shipped (PyPI) — npm in M9b | `uv add agentgc` works on macOS / Linux / Windows. v0.0.1 live at https://pypi.org/project/agentgc/. |
 
 **268 tests passing. clippy clean. fmt clean.** Every milestone shipped with a per-phase quality gate (simplifier + reviewer agents), commit by commit, on `main`.
 
@@ -473,7 +473,7 @@ No token caps. No "pay per storage". You only pay for the memory intelligence or
 - [x] Governor (1k free uses → 50k token cap → license keys)
 - [x] Cost validation harness (4 scenarios, live Azure gpt-5.5)
 - [x] M8b — vector retrieval (`PostgresStorage` + pgvector, BM25 hybrid recall, query-adaptive sigmoid)
-- [ ] M9 — Python wheel via `maturin`, npm publish, `uv add agentgc` works
+- [x] M9 — Python wheel via `maturin` shipped to PyPI; `uv add agentgc` works on macOS + Linux x86_64 + Windows. npm publish deferred to M9b.
 - [x] LongMemEval benchmark run — **R@5 = 0.984** on the 450-question held-out split with M8b hybrid retrieval + Azure text-embedding-3-large (target was ≥ 80%). Methodology + reproduction in [`docs/validation/2026-05-05-longmemeval-held-out.md`](docs/validation/2026-05-05-longmemeval-held-out.md).
 - [x] Local Web UI — read-only memory inspector with five views (scope explorer, row inspector, lineage timeline, sweep preview, recent activity). `cd rust-now/agentgc-ui && ./build-and-run.sh`. Pure Rust binary; React SPA embedded via `rust-embed`.
 - [ ] Cloud API tier
