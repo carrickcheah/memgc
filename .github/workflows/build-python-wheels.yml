@@ -1,13 +1,21 @@
 name: build-python-wheels
 
 # Build Python wheels via maturin on Azure self-hosted runners.
-# v0.1.0 (M9.1-W) extends coverage to Linux x86_64 + Windows x64.
-# macOS arm64+x64 wheels still deferred to M9.2 (no Mac runner yet).
+# Coverage: Linux x86_64 + Windows x64. macOS arm64+x64 deferred to
+# M9.2 (no Mac runner yet).
 #
-# v0.0.1 shipped to PyPI with the full 4-platform set (run 25358409793).
-# v0.0.2 stayed unpublished due to platform regression risk; v0.0.3
-# will republish once Linux + Windows wheels are validated and macOS
-# wheels can be backported from v0.0.1's set if needed.
+# Publish history:
+#   v0.0.1 — 2026-05-05T04:48, run 25358409793, GitHub-hosted runners,
+#            all 4 platforms (linux-x86_64, win_amd64, macos arm64+x86_64).
+#   v0.0.2 — 2026-05-05T07:13, run 25362924535, GitHub-hosted runners,
+#            same 4 platforms. Last green cross-platform build before GHA
+#            billing was exhausted, which forced the M9b pivot to
+#            self-hosted runners.
+#
+# This workflow now targets self-hosted runners (M9.1-W-B onward). First
+# green run on the new path: 25391077804 (linux + windows + collect,
+# 2026-05-05T17:13). v0.0.3+ ships from this matrix; macOS wheels will
+# need to be backported from the v0.0.2 set or wait for M9.2.
 
 on:
   workflow_dispatch:
