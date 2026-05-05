@@ -286,6 +286,53 @@ impl Storage for PostgresStorage {
             .collect()
     }
 
+    async fn append_audit(&self, entry: &crate::agent::AuditEntry) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO agentgc_audit_log \
+             (op, scope_or_id, at_ms, duration_ms, ok, error_msg) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(entry.op)
+        .bind(&entry.scope_or_id)
+        .bind(entry.at.timestamp_millis())
+        .bind(entry.duration_ms as i64)
+        .bind(entry.ok)
+        .bind(entry.error_msg.as_deref())
+        .execute(&self.pool)
+        .await
+        .map_err(sqlx_err)?;
+        Ok(())
+    }
+
+    async fn audit_log(
+        &self,
+        limit: usize,
+        before_at_ms: Option<i64>,
+    ) -> Result<Vec<crate::agent::AuditEntry>> {
+        let rows = if let Some(before) = before_at_ms {
+            sqlx::query(
+                "SELECT op, scope_or_id, at_ms, duration_ms, ok, error_msg \
+                 FROM agentgc_audit_log WHERE at_ms < $1 \
+                 ORDER BY at_ms DESC, id DESC LIMIT $2",
+            )
+            .bind(before)
+            .bind(limit as i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(sqlx_err)?
+        } else {
+            sqlx::query(
+                "SELECT op, scope_or_id, at_ms, duration_ms, ok, error_msg \
+                 FROM agentgc_audit_log ORDER BY at_ms DESC, id DESC LIMIT $1",
+            )
+            .bind(limit as i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(sqlx_err)?
+        };
+        rows.iter().map(audit_row_to_entry_pg).collect()
+    }
+
     async fn dry_sweep(&self, config: &SweepConfig) -> Result<Vec<DrySweepRow>> {
         let now = Utc::now();
         let sql = format!("SELECT {MEMORY_COLUMNS} FROM agentgc_memories WHERE status = 'active'");
@@ -365,6 +412,37 @@ impl Storage for PostgresStorage {
             collected,
         })
     }
+}
+
+/// Decode one row from `agentgc_audit_log` (Postgres shape: `ok` is
+/// native BOOLEAN, `at_ms` and `duration_ms` are BIGINT).
+fn audit_row_to_entry_pg(row: &PgRow) -> Result<crate::agent::AuditEntry> {
+    let op_owned: String = row.try_get("op").map_err(sqlx_err)?;
+    let op_static: &'static str = match op_owned.as_str() {
+        "extract" => "extract",
+        "retrieve" => "retrieve",
+        "retrieve_hybrid" => "retrieve_hybrid",
+        "consolidate" => "consolidate",
+        "sweep" => "sweep",
+        "archive" => "archive",
+        _ => "unknown",
+    };
+    let scope_or_id: String = row.try_get("scope_or_id").map_err(sqlx_err)?;
+    let at_ms: i64 = row.try_get("at_ms").map_err(sqlx_err)?;
+    let at = chrono::DateTime::from_timestamp_millis(at_ms)
+        .ok_or_else(|| StorageError::Backend(format!("invalid at_ms: {at_ms}")))?;
+    let duration_ms_i64: i64 = row.try_get("duration_ms").map_err(sqlx_err)?;
+    let duration_ms = duration_ms_i64.max(0) as u64;
+    let ok: bool = row.try_get("ok").map_err(sqlx_err)?;
+    let error_msg: Option<String> = row.try_get("error_msg").map_err(sqlx_err)?;
+    Ok(crate::agent::AuditEntry {
+        op: op_static,
+        scope_or_id,
+        at,
+        duration_ms,
+        ok,
+        error_msg,
+    })
 }
 
 fn sqlx_err<E: std::fmt::Display>(e: E) -> StorageError {

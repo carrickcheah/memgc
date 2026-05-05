@@ -48,9 +48,19 @@ pub enum AgentError {
     Storage(#[from] StorageError),
 }
 
-/// One operation recorded by the audit ring buffer. Records what
-/// happened, on which scope/id, when, and how long it took. Pure
-/// in-process telemetry — no disk write, no network, opt-in.
+/// One operation recorded by the audit ring buffer.
+///
+/// Records what happened, on which scope/id, when, and how long it
+/// took. Two consumers:
+///
+/// - **In-memory ring buffer** on the handle (live telemetry, opt in
+///   via [`AgentGC::with_audit_log`])
+/// - **Persistent SQL log** in the storage backend (forensic record,
+///   opt in via [`AgentGC::with_persistent_audit_log`])
+///
+/// Both are independent — a caller can enable either, both, or
+/// neither. The in-memory log is cheap (microseconds); the SQL log
+/// adds ~1-3ms per op for a small INSERT.
 #[derive(Debug, Clone)]
 pub struct AuditEntry {
     /// The operation name: `"extract"`, `"retrieve"`, `"retrieve_hybrid"`,
@@ -66,6 +76,11 @@ pub struct AuditEntry {
     /// Whether the operation succeeded. `false` for any error path
     /// the handle would have surfaced to the caller.
     pub ok: bool,
+    /// On failure, a one-line error description. `None` when `ok` is
+    /// `true`. We deliberately do **not** include the request payload
+    /// or the LLM response — those would balloon the log and
+    /// reintroduce the data-residency concern this layer keeps clean.
+    pub error_msg: Option<String>,
 }
 
 /// Top-level AgentGC handle.
@@ -89,6 +104,12 @@ pub struct AgentGC<S, L> {
     /// `Some`. Stored separately so we don't re-derive it from
     /// `VecDeque::capacity` (which can over-allocate).
     audit_log_cap: usize,
+    /// When `true`, every recorded `AuditEntry` is also persisted to
+    /// the storage backend's `agentgc_audit_log` table via
+    /// `Storage::append_audit`. Independent of the in-memory ring
+    /// buffer; either, both, or neither can be on. Defaults to
+    /// `false`.
+    persist_audit: bool,
 }
 
 impl<S: Storage, L: LlmClient> AgentGC<S, L> {
@@ -103,6 +124,7 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
             license_key: None,
             audit_log: None,
             audit_log_cap: 0,
+            persist_audit: false,
         }
     }
 
@@ -149,6 +171,43 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
         self
     }
 
+    /// Enable persistent audit logging. After this call, every
+    /// public method (`extract`, `retrieve`, `retrieve_hybrid`,
+    /// `consolidate`, `sweep`) appends an [`AuditEntry`] to the
+    /// storage backend's `agentgc_audit_log` table via
+    /// [`Storage::append_audit`]. Survives restarts; queryable
+    /// later via [`Storage::audit_log`] or
+    /// [`AgentGC::persistent_audit_log`].
+    ///
+    /// **Independent of [`with_audit_log`].** Calling both gives you
+    /// the in-memory ring buffer (fast live telemetry) AND the SQL
+    /// log (forensic record). Calling only this enables disk
+    /// persistence without an in-memory buffer.
+    ///
+    /// Cost: ~1-3 ms per op for the INSERT (SQLite local), 5-15 ms
+    /// (Postgres remote). Production agents that record millions of
+    /// ops per day should still find this cheap relative to their
+    /// LLM round-trips.
+    ///
+    /// [`with_audit_log`]: Self::with_audit_log
+    pub fn with_persistent_audit_log(mut self) -> Self {
+        self.persist_audit = true;
+        self
+    }
+
+    /// Read the persistent audit log from storage, newest first.
+    /// Returns up to `limit` entries; pass `before_at_ms` for
+    /// pagination ("entries older than this timestamp"). Returns an
+    /// empty `Vec` when persistent audit logging is off OR when the
+    /// storage backend's default impl was inherited (no override).
+    pub async fn persistent_audit_log(
+        &self,
+        limit: usize,
+        before_at_ms: Option<i64>,
+    ) -> Result<Vec<AuditEntry>, AgentError> {
+        Ok(self.storage.audit_log(limit, before_at_ms).await?)
+    }
+
     /// Snapshot of the current audit ring buffer, oldest entry first.
     /// Returns an empty `Vec` when audit logging is off (i.e. the
     /// handle was built without [`with_audit_log`]).
@@ -166,34 +225,47 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
         guard.iter().cloned().collect()
     }
 
-    /// Push one audit entry, dropping the oldest if the buffer is at
-    /// capacity. Internal — public methods record their own entries
-    /// after the operation completes.
-    fn record_audit(
+    /// Push one audit entry to whichever sinks are enabled (in-
+    /// memory ring buffer, persistent SQL log, or both). Internal —
+    /// public methods record their own entries after the operation
+    /// completes.
+    ///
+    /// `error_msg` is `None` when `ok = true`. When `false`, the
+    /// caller passes a one-line error description (typically
+    /// `format!("{e}")` on the error variant).
+    async fn record_audit(
         &self,
         op: &'static str,
         scope_or_id: impl Into<String>,
         started: Instant,
         ok: bool,
+        error_msg: Option<String>,
     ) {
-        let Some(buf) = &self.audit_log else {
+        if self.audit_log.is_none() && !self.persist_audit {
             return;
-        };
+        }
         let entry = AuditEntry {
             op,
             scope_or_id: scope_or_id.into(),
             at: Utc::now(),
             duration_ms: started.elapsed().as_millis() as u64,
             ok,
+            error_msg,
         };
-        let mut guard = match buf.lock() {
-            Ok(g) => g,
-            Err(_) => return,
-        };
-        if guard.len() >= self.audit_log_cap {
-            guard.pop_front();
+        // In-memory sink (cheap, microseconds).
+        if let Some(buf) = &self.audit_log
+            && let Ok(mut guard) = buf.lock()
+        {
+            if guard.len() >= self.audit_log_cap {
+                guard.pop_front();
+            }
+            guard.push_back(entry.clone());
         }
-        guard.push_back(entry);
+        // Persistent sink (1-15 ms; awaited but errors swallowed —
+        // audit logging must never break the call it's logging).
+        if self.persist_audit {
+            let _ = self.storage.append_audit(&entry).await;
+        }
     }
 
     /// Borrow the underlying storage.
@@ -223,7 +295,9 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
         self.gate(message)?;
         let started = Instant::now();
         let result = extract::extract(&self.storage, &self.llm, &self.model, scope, message).await;
-        self.record_audit("extract", scope, started, result.is_ok());
+        let err = result.as_ref().err().map(|e| e.to_string());
+        self.record_audit("extract", scope, started, result.is_ok(), err)
+            .await;
         Ok(result?)
     }
 
@@ -237,7 +311,9 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
     ) -> Result<Vec<Memory>, AgentError> {
         let started = Instant::now();
         let result = retrieve::retrieve(&self.storage, scope, query_text, limit).await;
-        self.record_audit("retrieve", scope, started, result.is_ok());
+        let err = result.as_ref().err().map(|e| e.to_string());
+        self.record_audit("retrieve", scope, started, result.is_ok(), err)
+            .await;
         Ok(result?)
     }
 
@@ -262,7 +338,9 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
         let started = Instant::now();
         let result =
             retrieve::retrieve_hybrid(&self.storage, embedder, scope, query_text, config).await;
-        self.record_audit("retrieve_hybrid", scope, started, result.is_ok());
+        let err = result.as_ref().err().map(|e| e.to_string());
+        self.record_audit("retrieve_hybrid", scope, started, result.is_ok(), err)
+            .await;
         Ok(result?)
     }
 
@@ -276,7 +354,9 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
         self.gate(payload)?;
         let started = Instant::now();
         let result = consolidate::consolidate(agent_id, payload, &self.llm, &self.model).await;
-        self.record_audit("consolidate", agent_id, started, result.is_ok());
+        let err = result.as_ref().err().map(|e| e.to_string());
+        self.record_audit("consolidate", agent_id, started, result.is_ok(), err)
+            .await;
         Ok(result?)
     }
 
@@ -287,7 +367,9 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
     pub async fn sweep(&self, config: &SweepConfig) -> Result<SweepStats, AgentError> {
         let started = Instant::now();
         let result = self.storage.sweep(config).await;
-        self.record_audit("sweep", "<all>", started, result.is_ok());
+        let err = result.as_ref().err().map(|e| e.to_string());
+        self.record_audit("sweep", "<all>", started, result.is_ok(), err)
+            .await;
         Ok(result?)
     }
 
@@ -538,6 +620,113 @@ learned_rules:
         let gc = AgentGC::new(storage, MockLlmClient::new(vec![]), "test-model").with_audit_log(0);
         let _ = gc.retrieve("u", "", 10).await;
         assert!(gc.audit_entries().is_empty());
+    }
+
+    #[tokio::test]
+    async fn persistent_audit_log_writes_to_sqlite() {
+        // M9.1 — with_persistent_audit_log() routes every op through
+        // Storage::append_audit. Verify against SqliteStorage that
+        // entries land in agentgc_audit_log and audit_log() reads
+        // them back, even after dropping the in-memory ring buffer.
+        use crate::storage::SqliteStorage;
+
+        let storage = SqliteStorage::open("sqlite::memory:")
+            .await
+            .expect("open sqlite");
+        let gc = AgentGC::new(storage, MockLlmClient::new(vec![]), "test-model")
+            .with_persistent_audit_log();
+
+        // Three retrieve ops, each on a different scope so we can
+        // tell them apart in the log.
+        for s in ["alice", "bob", "charlie"] {
+            let _ = gc.retrieve(s, "anything", 5).await.unwrap();
+        }
+
+        let log = gc.persistent_audit_log(10, None).await.unwrap();
+        assert_eq!(log.len(), 3);
+        // newest first — charlie was last.
+        assert_eq!(log[0].scope_or_id, "charlie");
+        assert_eq!(log[1].scope_or_id, "bob");
+        assert_eq!(log[2].scope_or_id, "alice");
+        for entry in &log {
+            assert_eq!(entry.op, "retrieve");
+            assert!(entry.ok);
+            assert!(entry.error_msg.is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn persistent_audit_log_off_by_default() {
+        // No with_persistent_audit_log() → append_audit never called →
+        // persistent_audit_log() returns empty.
+        use crate::storage::SqliteStorage;
+
+        let storage = SqliteStorage::open("sqlite::memory:")
+            .await
+            .expect("open sqlite");
+        let gc = AgentGC::new(storage, MockLlmClient::new(vec![]), "test-model");
+
+        let _ = gc.retrieve("u", "", 5).await.unwrap();
+
+        let log = gc.persistent_audit_log(10, None).await.unwrap();
+        assert!(
+            log.is_empty(),
+            "persistent log should stay empty when not opted in"
+        );
+    }
+
+    #[tokio::test]
+    async fn persistent_audit_log_pagination_via_before_at_ms() {
+        use crate::storage::SqliteStorage;
+
+        let storage = SqliteStorage::open("sqlite::memory:")
+            .await
+            .expect("open sqlite");
+        let gc = AgentGC::new(storage, MockLlmClient::new(vec![]), "test-model")
+            .with_persistent_audit_log();
+
+        for i in 0..5 {
+            let scope = format!("s_{i}");
+            let _ = gc.retrieve(&scope, "", 5).await.unwrap();
+            // Sub-ms gap between ops on a fast box can collide on
+            // at_ms; nudge so the cursor's `<` semantics are
+            // exercised cleanly.
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        }
+
+        // First page: 2 newest.
+        let page1 = gc.persistent_audit_log(2, None).await.unwrap();
+        assert_eq!(page1.len(), 2);
+        assert_eq!(page1[0].scope_or_id, "s_4");
+        assert_eq!(page1[1].scope_or_id, "s_3");
+
+        // Second page: cursor at the oldest of page 1 → next 2.
+        let cursor = page1.last().unwrap().at.timestamp_millis();
+        let page2 = gc.persistent_audit_log(2, Some(cursor)).await.unwrap();
+        assert_eq!(page2.len(), 2);
+        assert_eq!(page2[0].scope_or_id, "s_2");
+        assert_eq!(page2[1].scope_or_id, "s_1");
+    }
+
+    #[tokio::test]
+    async fn persistent_and_in_memory_audit_logs_are_independent() {
+        // Both flags on → both sinks populate. Both off (no with_*
+        // call) → neither populates. Already tested individually;
+        // this test pins that they coexist.
+        use crate::storage::SqliteStorage;
+
+        let storage = SqliteStorage::open("sqlite::memory:")
+            .await
+            .expect("open sqlite");
+        let gc = AgentGC::new(storage, MockLlmClient::new(vec![]), "test-model")
+            .with_audit_log(10)
+            .with_persistent_audit_log();
+
+        let _ = gc.retrieve("u", "", 5).await.unwrap();
+
+        assert_eq!(gc.audit_entries().len(), 1, "in-memory ring populates");
+        let persistent = gc.persistent_audit_log(10, None).await.unwrap();
+        assert_eq!(persistent.len(), 1, "persistent log populates");
     }
 
     #[tokio::test]

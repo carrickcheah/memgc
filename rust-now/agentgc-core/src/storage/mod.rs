@@ -254,6 +254,37 @@ pub trait Storage: Send + Sync {
     /// [`Memory::score`]: crate::memory::Memory::score
     fn sweep(&self, config: &SweepConfig) -> impl Future<Output = Result<SweepStats>> + Send;
 
+    /// Append one audit-log entry to the persistent operational
+    /// log. Called by `AgentGC` after every public handle method
+    /// returns; the in-memory ring buffer on the handle is mirrored
+    /// to disk through this method when the caller has opted in via
+    /// `with_persistent_audit_log()`.
+    ///
+    /// The default impl is a no-op so adapters can opt in
+    /// incrementally. SQLite + Postgres override with an INSERT into
+    /// `agentgc_audit_log`. The payload is small (~80-120 bytes per
+    /// row); millions of entries fit comfortably even on a small
+    /// SQLite file.
+    fn append_audit(
+        &self,
+        entry: &crate::agent::AuditEntry,
+    ) -> impl Future<Output = Result<()>> + Send {
+        let _ = entry;
+        async move { Ok(()) }
+    }
+
+    /// Read back the most recent `limit` audit entries, newest first.
+    /// Default impl returns an empty `Vec`. UI consumers paginate via
+    /// the `before_at_ms` cursor when they need more than one page.
+    fn audit_log(
+        &self,
+        limit: usize,
+        before_at_ms: Option<i64>,
+    ) -> impl Future<Output = Result<Vec<crate::agent::AuditEntry>>> + Send {
+        let _ = (limit, before_at_ms);
+        async move { Ok(Vec::new()) }
+    }
+
     /// Score every active row under `config` and return what
     /// [`sweep`] would do to each — without actually deleting
     /// anything. The contract:

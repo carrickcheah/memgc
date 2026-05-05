@@ -216,6 +216,52 @@ impl Storage for SqliteStorage {
         Ok(())
     }
 
+    async fn append_audit(&self, entry: &crate::agent::AuditEntry) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO agentgc_audit_log \
+             (op, scope_or_id, at_ms, duration_ms, ok, error_msg) \
+             VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(entry.op)
+        .bind(&entry.scope_or_id)
+        .bind(entry.at.timestamp_millis())
+        .bind(entry.duration_ms as i64)
+        .bind(if entry.ok { 1_i64 } else { 0 })
+        .bind(entry.error_msg.as_deref())
+        .execute(&self.pool)
+        .await
+        .map_err(sqlx_err)?;
+        Ok(())
+    }
+
+    async fn audit_log(
+        &self,
+        limit: usize,
+        before_at_ms: Option<i64>,
+    ) -> Result<Vec<crate::agent::AuditEntry>> {
+        let (sql, has_cursor) = if before_at_ms.is_some() {
+            (
+                "SELECT op, scope_or_id, at_ms, duration_ms, ok, error_msg \
+                 FROM agentgc_audit_log WHERE at_ms < ? \
+                 ORDER BY at_ms DESC, id DESC LIMIT ?",
+                true,
+            )
+        } else {
+            (
+                "SELECT op, scope_or_id, at_ms, duration_ms, ok, error_msg \
+                 FROM agentgc_audit_log ORDER BY at_ms DESC, id DESC LIMIT ?",
+                false,
+            )
+        };
+        let mut q = sqlx::query(sql);
+        if has_cursor {
+            q = q.bind(before_at_ms.unwrap());
+        }
+        q = q.bind(limit as i64);
+        let rows = q.fetch_all(&self.pool).await.map_err(sqlx_err)?;
+        rows.iter().map(audit_row_to_entry_sqlite).collect()
+    }
+
     async fn dry_sweep(&self, config: &SweepConfig) -> Result<Vec<DrySweepRow>> {
         // Score every active row using the same code path as `sweep`.
         // Read-only query — no transaction wrapper needed.
@@ -308,6 +354,48 @@ impl Storage for SqliteStorage {
             expired,
             collected,
         })
+    }
+}
+
+/// Decode one row from `agentgc_audit_log` (SQLite shape: `ok` is
+/// `INTEGER`). The `op` field is round-tripped as `String` for
+/// flexibility — even though the canonical writer uses one of the
+/// hardcoded `&'static str` constants, future versions may add new
+/// op names that this read path tolerates.
+fn audit_row_to_entry_sqlite(row: &sqlx::sqlite::SqliteRow) -> Result<crate::agent::AuditEntry> {
+    let op_owned: String = row.try_get("op").map_err(sqlx_err)?;
+    let op_static: &'static str = audit_op_intern(op_owned);
+    let scope_or_id: String = row.try_get("scope_or_id").map_err(sqlx_err)?;
+    let at_ms: i64 = row.try_get("at_ms").map_err(sqlx_err)?;
+    let at = chrono::DateTime::from_timestamp_millis(at_ms)
+        .ok_or_else(|| StorageError::Backend(format!("invalid at_ms: {at_ms}")))?;
+    let duration_ms_i64: i64 = row.try_get("duration_ms").map_err(sqlx_err)?;
+    let duration_ms = duration_ms_i64.max(0) as u64;
+    let ok_i64: i64 = row.try_get("ok").map_err(sqlx_err)?;
+    let error_msg: Option<String> = row.try_get("error_msg").map_err(sqlx_err)?;
+    Ok(crate::agent::AuditEntry {
+        op: op_static,
+        scope_or_id,
+        at,
+        duration_ms,
+        ok: ok_i64 != 0,
+        error_msg,
+    })
+}
+
+/// Map an op string read from the audit log back to a `&'static str`
+/// — the `AuditEntry::op` field's type. We list the canonical writers
+/// here; anything unknown leaks as a `String` and we fall back to a
+/// generic literal so the read API stays type-stable.
+fn audit_op_intern(op: String) -> &'static str {
+    match op.as_str() {
+        "extract" => "extract",
+        "retrieve" => "retrieve",
+        "retrieve_hybrid" => "retrieve_hybrid",
+        "consolidate" => "consolidate",
+        "sweep" => "sweep",
+        "archive" => "archive",
+        _ => "unknown",
     }
 }
 

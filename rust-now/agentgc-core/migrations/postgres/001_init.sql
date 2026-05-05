@@ -90,3 +90,23 @@ CREATE INDEX IF NOT EXISTS idx_agentgc_memories_lineage_version
 CREATE INDEX IF NOT EXISTS idx_agentgc_memories_embedding_ivfflat
     ON agentgc_memories USING ivfflat (embedding vector_cosine_ops)
     WITH (lists = 100);
+
+-- M9.1 — persistent audit log. Append-only operational log of every
+-- public AgentGC handle call. Pairs with the in-memory ring buffer
+-- on the handle; this table is the forensic record corporate
+-- auditors and compliance reviewers ask for.
+CREATE TABLE IF NOT EXISTS agentgc_audit_log (
+    id           BIGSERIAL PRIMARY KEY,
+    op           TEXT      NOT NULL,
+    scope_or_id  TEXT      NOT NULL,
+    at_ms        BIGINT    NOT NULL,
+    duration_ms  BIGINT    NOT NULL,
+    ok           BOOLEAN   NOT NULL,
+    error_msg    TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_agentgc_audit_log_at
+    ON agentgc_audit_log(at_ms DESC);
+
+CREATE INDEX IF NOT EXISTS idx_agentgc_audit_log_scope_op_at
+    ON agentgc_audit_log(scope_or_id, op, at_ms DESC);
