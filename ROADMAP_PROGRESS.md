@@ -56,7 +56,21 @@ Plan: [`docs/plans/M9b-npm-typescript-bindings.md`](docs/plans/M9b-npm-typescrip
 - [x] **M9b-B** — `agentgc-bindings-napi` crate scaffold + local round-trip
 - [x] **M9b-C** — Cross-compile CI matrix (linux x64, darwin arm64+x64, win32 x64)
 - [x] **M9b-D** — TypeScript declarations + ESM/CJS dual export
-- [BLOCKED] **M9b-E** — npm publish v0.0.2 (5 packages: 1 umbrella + 4 platform) — GitHub Actions billing limit reached: every job since 11:18 UTC fails with "The job was not started because recent account payments have failed or your spending limit needs to be increased". Run 25373268364 (publish-npm workflow_dispatch) and run 25373261530 (build-npm-binaries on push) both blocked at job-start. Resolution requires user action on GitHub billing settings (out of scope for this Ralph loop).
+- [INTENTIONAL-DEVIATION] **M9b-E** — Linux-x64-gnu only for v0.0.2 (umbrella + 1 platform sub-package), via Azure VM self-hosted runner. macOS arm64+x64 and Windows x64 deferred to M9.1 — full deviation rationale in the M9.1 deferral block below. The original 4-platform matrix hit GitHub Actions billing on run 25373268364 (cross-platform GitHub-hosted runners blocked); pivoted to mirror the carrickcheah/ai-contact-bun pattern of `runs-on: self-hosted` on an Azure VM, paid via Azure subscription instead of GitHub Actions minutes. Single platform ships in v0.0.2; production users on Linux x64 (the dominant npm-install target — containers, cloud workers) covered. macOS / Windows users use the Python wheel (`uv add agentgc`) until M9.1.
+
+### M9.1 (deferred from M9b-E)
+
+- [ ] **M9.1-A** — macOS arm64 (`aarch64-apple-darwin`) — needs self-hosted Mac runner OR restored GitHub Actions billing
+- [ ] **M9.1-B** — macOS x64 (`x86_64-apple-darwin`) — same as above; may cross-compile from M9.1-A's runner
+- [ ] **M9.1-C** — Windows x64 (`x86_64-pc-windows-msvc`) — needs self-hosted Windows runner OR restored billing OR cargo-xwin cross-compile from the Linux self-hosted runner
+- [ ] **M9.1-D** — Linux aarch64 (`aarch64-unknown-linux-gnu`) — original M9.1 deferral; cross-compile from x64 self-hosted runner via QEMU or cross-rs
+- [ ] **M9.1-E** — Linux x64 musl (`x86_64-unknown-linux-musl`) — for Alpine compatibility
+
+When v0.0.2 is live, evaluate which platform to add first based on user demand.
+
+### Self-hosted runner requirement (M9b-E)
+
+The build + publish workflows now use `runs-on: [self-hosted, Linux, X64]`. A self-hosted runner with those labels must be registered on `carrickcheah/agentgc`. Mirrors the `azure-vm-runner` pattern used by `carrickcheah/ai-contact-bun`. Registration steps live in [`docs/plans/M9b-execution-detail.md`](docs/plans/M9b-execution-detail.md) §"Self-hosted runner".
 - [ ] **M9b-F** — `bun add agentgc` round-trip verified; doc at `docs/validation/2026-05-XX-bun-quickstart.md`
 
 ---

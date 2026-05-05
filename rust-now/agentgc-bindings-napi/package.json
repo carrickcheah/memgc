@@ -58,10 +58,7 @@
     "triples": {
       "defaults": false,
       "additional": [
-        "x86_64-unknown-linux-gnu",
-        "aarch64-apple-darwin",
-        "x86_64-apple-darwin",
-        "x86_64-pc-windows-msvc"
+        "x86_64-unknown-linux-gnu"
       ]
     }
   },
@@ -72,9 +69,6 @@
     "typescript": "^5.5"
   },
   "optionalDependencies": {
-    "agentgc-linux-x64-gnu": "0.0.2",
-    "agentgc-darwin-arm64": "0.0.2",
-    "agentgc-darwin-x64": "0.0.2",
-    "agentgc-win32-x64-msvc": "0.0.2"
+    "agentgc-linux-x64-gnu": "0.0.2"
   }
 }

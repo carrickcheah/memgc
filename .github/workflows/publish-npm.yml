@@ -1,18 +1,23 @@
 name: publish-npm
 
-# Publishes agentgc + 4 platform sub-packages to npm via OIDC trusted
+# Publishes agentgc + agentgc-linux-x64-gnu to npm via OIDC trusted
 # publishing. Triggered manually (workflow_dispatch) or on a v* tag.
+#
+# Linux-x64-gnu is the only platform shipped in v0.0.2 — see Q10 ADR
+# + ROADMAP_PROGRESS.md M9.1 deferral note. macOS arm64+x64 and
+# Windows x64 are tracked for a future release once additional
+# self-hosted runners are available or GitHub Actions billing is
+# restored.
 #
 # Trusted publisher config on npmjs.com (one-time, already done):
 #   Repository:    carrickcheah/agentgc
 #   Workflow file: .github/workflows/publish-npm.yml
 #   Environment:   npm
 #
-# Order: platform sub-packages first, umbrella last. The umbrella's
-# `optionalDependencies` references the four platform names — if the
-# umbrella publishes before the sub-packages exist at the matching
-# version, install would emit warnings on every platform until the
-# matrix catches up. Fan-in via `needs:` keeps them in lockstep.
+# Order: platform sub-package first, umbrella second. The umbrella's
+# optionalDependencies references agentgc-linux-x64-gnu by exact
+# version — if the umbrella publishes first, install would warn
+# until the platform package catches up.
 
 on:
   workflow_dispatch:
@@ -30,32 +35,20 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
 jobs:
   build:
-    name: build ${{ matrix.target }}
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-latest
-            npm_pkg: linux-x64-gnu
-          - target: aarch64-apple-darwin
-            runner: macos-latest
-            npm_pkg: darwin-arm64
-          - target: x86_64-apple-darwin
-            runner: macos-latest
-            npm_pkg: darwin-x64
-          - target: x86_64-pc-windows-msvc
-            runner: windows-latest
-            npm_pkg: win32-x64-msvc
+    name: build x86_64-unknown-linux-gnu
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.95.0'
-          targets: ${{ matrix.target }}
+          targets: x86_64-unknown-linux-gnu
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -66,17 +59,15 @@ jobs:
       - name: Install JS deps
         working-directory: rust-now/agentgc-bindings-napi
         run: bun install --frozen-lockfile
-      - name: Build .node
+      - name: Build .node (release)
         working-directory: rust-now/agentgc-bindings-napi
         shell: bash
-        env:
-          BUILD_TARGET: ${{ matrix.target }}
         run: |
-          bun run build -- --target "$BUILD_TARGET"
+          bun run build -- --target x86_64-unknown-linux-gnu
           ls -la *.node
       - uses: actions/upload-artifact@v4
         with:
-          name: agentgc-${{ matrix.npm_pkg }}
+          name: agentgc-linux-x64-gnu
           path: rust-now/agentgc-bindings-napi/agentgc.*.node
           if-no-files-found: error
           retention-days: 7
@@ -84,7 +75,7 @@ jobs:
   publish:
     name: publish to npm
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     environment:
       name: npm
       url: https://www.npmjs.com/package/agentgc
@@ -104,23 +95,21 @@ jobs:
         working-directory: rust-now/agentgc-bindings-napi
         run: bun install --frozen-lockfile
 
-      - name: Download all platform artifacts
+      - name: Download platform artifact
         uses: actions/download-artifact@v4
         with:
+          name: agentgc-linux-x64-gnu
           path: rust-now/agentgc-bindings-napi/_artifacts
-          pattern: agentgc-*
 
-      - name: Stage .node binaries into npm/<triple>/
+      - name: Stage .node into npm/linux-x64-gnu/
         working-directory: rust-now/agentgc-bindings-napi
         shell: bash
         run: |
-          for triple in darwin-arm64 darwin-x64 linux-x64-gnu win32-x64-msvc; do
-            mkdir -p "npm/$triple"
-            mv "_artifacts/agentgc-$triple"/agentgc.*.node "npm/$triple/"
-          done
-          ls -la npm/*/
+          mkdir -p npm/linux-x64-gnu
+          mv _artifacts/agentgc.*.node npm/linux-x64-gnu/
+          ls -la npm/linux-x64-gnu/
 
-      - name: Generate npm sub-package manifests
+      - name: Generate npm sub-package manifest
         working-directory: rust-now/agentgc-bindings-napi
         run: bun x napi prepublish -t npm --skip-gh-release
 
@@ -128,23 +117,19 @@ jobs:
         working-directory: rust-now/agentgc-bindings-napi
         shell: bash
         run: |
-          for triple in darwin-arm64 darwin-x64 linux-x64-gnu win32-x64-msvc; do
-            test -f "npm/$triple/package.json" || { echo "MISSING: npm/$triple/package.json"; exit 1; }
-            test -n "$(ls "npm/$triple"/*.node 2>/dev/null)" || { echo "MISSING: npm/$triple/*.node"; exit 1; }
-            cat "npm/$triple/package.json"
-          done
+          test -f npm/linux-x64-gnu/package.json || { echo "MISSING: npm/linux-x64-gnu/package.json"; exit 1; }
+          test -n "$(ls npm/linux-x64-gnu/*.node 2>/dev/null)" || { echo "MISSING: npm/linux-x64-gnu/*.node"; exit 1; }
+          cat npm/linux-x64-gnu/package.json
           node -e "const p=require('./package.json'); if(p.name!=='agentgc'){throw new Error('package name mismatch: '+p.name)}; console.log('umbrella',p.name,'@',p.version);"
 
-      - name: Publish platform sub-packages (with provenance)
+      - name: Publish platform sub-package (with provenance)
         working-directory: rust-now/agentgc-bindings-napi
         shell: bash
         env:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
           tag="${INPUT_TAG:-latest}"
-          for triple in darwin-arm64 darwin-x64 linux-x64-gnu win32-x64-msvc; do
-            (cd "npm/$triple" && npm publish --access public --provenance --tag "$tag")
-          done
+          (cd npm/linux-x64-gnu && npm publish --access public --provenance --tag "$tag")
 
       - name: Publish umbrella package (with provenance)
         working-directory: rust-now/agentgc-bindings-napi
