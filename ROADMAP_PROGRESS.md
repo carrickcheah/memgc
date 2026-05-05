@@ -54,7 +54,7 @@ Plan: [`docs/plans/M9b-npm-typescript-bindings.md`](docs/plans/M9b-npm-typescrip
 
 - [x] **M9b-A** — Q10 ADR (napi-rs locked)
 - [x] **M9b-B** — `agentgc-bindings-napi` crate scaffold + local round-trip
-- [ ] **M9b-C** — Cross-compile CI matrix (linux x64, darwin arm64+x64, win32 x64)
+- [WIP] **M9b-C** — Cross-compile CI matrix (linux x64, darwin arm64+x64, win32 x64)
 - [ ] **M9b-D** — TypeScript declarations + ESM/CJS dual export
 - [ ] **M9b-E** — npm publish v0.0.2 (5 packages: 1 umbrella + 4 platform)
 - [ ] **M9b-F** — `bun add agentgc` round-trip verified; doc at `docs/validation/2026-05-XX-bun-quickstart.md`

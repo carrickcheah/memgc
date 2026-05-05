@@ -1,0 +1,98 @@
+name: build-npm-binaries
+
+# Cross-compile the napi-rs `.node` artifact for all four supported
+# triples on every push to main that touches the binding crate, and
+# on every PR. M9b-E reuses the same matrix at release time to
+# publish the platform sub-packages — see `publish-npm.yml`.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'rust-now/agentgc-bindings-napi/**'
+      - 'rust-now/agentgc-core/**'
+      - 'rust-now/Cargo.toml'
+      - 'rust-now/Cargo.lock'
+      - '.github/workflows/build-npm-binaries.yml'
+  pull_request:
+    paths:
+      - 'rust-now/agentgc-bindings-napi/**'
+      - 'rust-now/agentgc-core/**'
+      - 'rust-now/Cargo.toml'
+      - 'rust-now/Cargo.lock'
+      - '.github/workflows/build-npm-binaries.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-latest
+            npm_pkg: linux-x64-gnu
+          - target: aarch64-apple-darwin
+            runner: macos-latest
+            npm_pkg: darwin-arm64
+          - target: x86_64-apple-darwin
+            runner: macos-13
+            npm_pkg: darwin-x64
+          - target: x86_64-pc-windows-msvc
+            runner: windows-latest
+            npm_pkg: win32-x64-msvc
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (1.95.0 + target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.95.0'
+          targets: ${{ matrix.target }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Cache cargo registry + target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust-now/target
+          key: napi-${{ matrix.target }}-${{ hashFiles('rust-now/Cargo.lock') }}
+          restore-keys: |
+            napi-${{ matrix.target }}-
+
+      - name: Install JS deps
+        working-directory: rust-now/agentgc-bindings-napi
+        run: bun install --frozen-lockfile
+
+      - name: Build .node
+        working-directory: rust-now/agentgc-bindings-napi
+        shell: bash
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+        run: |
+          bun run build -- --target "$BUILD_TARGET"
+          ls -la *.node
+
+      - name: Upload .node artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentgc-${{ matrix.npm_pkg }}
+          path: rust-now/agentgc-bindings-napi/agentgc.*.node
+          if-no-files-found: error
+          retention-days: 30
