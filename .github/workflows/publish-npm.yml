@@ -90,11 +90,17 @@ jobs:
           node -e "const p=require('./package.json'); if(p.name!=='agentgc'){throw new Error('package name mismatch: '+p.name)}; console.log('umbrella',p.name,'@',p.version);"
           npm pack --dry-run
 
-      - name: Publish umbrella (with provenance)
+      - name: Publish umbrella
+        # Note: --provenance is intentionally not used because sigstore
+        # only trusts github-hosted runners for provenance signing.
+        # Self-hosted runners still publish fine, just without the
+        # provenance badge. Re-enable in M9.1 when the platform
+        # sub-package model returns and the small publish step can
+        # move to a github-hosted runner.
         working-directory: rust-now/agentgc-bindings-napi
         shell: bash
         env:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
           tag="${INPUT_TAG:-latest}"
-          npm publish --access public --provenance --tag "$tag"
+          npm publish --access public --tag "$tag"
