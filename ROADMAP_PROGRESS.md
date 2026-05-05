@@ -75,8 +75,8 @@ Adds `cargo add agentgc` to the install matrix, alongside the existing `uv add a
 
 - [x] **M9c-A** — Cargo.toml publishability audit + `cargo publish --dry-run` — agentgc packaged 40 files / 137KB compressed; verifies cleanly with no warnings
 - [x] **M9c-B** — `agentgc@0.0.2` LIVE on crates.io (2026-05-05T17:57:05Z). 40 files / 137 KB compressed. Token issued via chrome-now agent at <https://crates.io/settings/tokens>; user verified email `cheah.carrick@gmail.com` to satisfy crates.io's first-publish gate. Reachable via `cargo add agentgc` and `cargo search agentgc`.
-- [ ] **M9c-C** — Configure crates.io trusted publisher for subsequent CI publishes
-- [ ] **M9c-D** — README quickstart adds `cargo add agentgc`
+- [x] **M9c-C** — Trusted publisher configured at <https://crates.io/crates/agentgc/settings> (publisher: GitHub, repo: carrickcheah/agentgc, workflow: `publish-cargo.yml`, env: `cargo`). publish-cargo.yml uses `rust-lang/crates-io-auth-action@v1` to exchange the GitHub OIDC token for a short-lived crates.io token at publish time. Future tag pushes trigger token-less publishes.
+- [x] **M9c-D** — README quickstart now lists `cargo add agentgc` alongside `uv add agentgc` and `bun add agentgc` (commit 5707a50).
 
 ## M9.1 — Windows VM + extended platform binaries
 
