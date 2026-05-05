@@ -1,0 +1,141 @@
+name: publish-python-wheels
+
+# M9-C / M9-D — promote the wheels built by build-python-wheels.yml
+# to TestPyPI (M9-C) or production PyPI (M9-D). Authentication uses
+# PyPI's "trusted publisher" OIDC flow, NOT API tokens stored in
+# repo secrets. Configure pending publishers at:
+#
+#   https://test.pypi.org/manage/account/publishing/
+#   https://pypi.org/manage/account/publishing/
+#
+# (project name `agentgc`, owner `carrickcheah`, repo `agentgc`,
+#  workflow `publish-python-wheels.yml`, environment `testpypi` /
+#  `pypi`). Until the trusted publishers are registered, the publish
+#  steps fail loudly with a "no permission to upload" error.
+#
+# Security: only consumes the workflow_dispatch input (run-id) and
+# github.ref. No untrusted user input is interpolated into run:
+# steps; the run-id is passed via env: -> $RUN_ID for safe quoting.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: 'Run ID of the build-python-wheels run that produced the wheels.'
+        required: true
+        type: string
+      target:
+        description: 'Where to publish.'
+        required: true
+        type: choice
+        options:
+          - testpypi
+          - pypi
+        default: testpypi
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    name: collect wheels
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run_id: ${{ steps.pick.outputs.run_id }}
+    steps:
+      - id: pick
+        env:
+          INPUT_RUN_ID: ${{ inputs.build_run_id }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -n "$INPUT_RUN_ID" ]; then
+            echo "run_id=$INPUT_RUN_ID" >> "$GITHUB_OUTPUT"
+          else
+            LATEST=$(gh run list \
+              --repo "$REPO" \
+              --workflow=build-python-wheels.yml \
+              --branch=main \
+              --status=success \
+              --limit=1 \
+              --json databaseId -q '.[0].databaseId')
+            echo "run_id=$LATEST" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download wheels artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ steps.pick.outputs.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p dist
+          gh run download "$RUN_ID" \
+            --repo "$REPO" \
+            --pattern 'wheels-*' \
+            --dir dist
+          find dist -name '*.whl' -exec mv -t dist {} + 2>/dev/null || true
+          find dist -mindepth 1 -type d -empty -delete
+          ls -la dist/
+
+      - name: Upload combined dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-to-publish
+          path: dist/*.whl
+
+  testpypi:
+    name: publish to TestPyPI
+    needs: collect
+    if: |
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi') ||
+      (github.event_name == 'push' && contains(github.ref, '-rc'))
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/agentgc
+    permissions:
+      id-token: write
+    steps:
+      - name: Download wheels
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-to-publish
+          path: dist
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          packages-dir: dist/
+          skip-existing: true
+          verbose: true
+
+  pypi:
+    name: publish to PyPI
+    needs: collect
+    if: |
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'pypi') ||
+      (github.event_name == 'push' && !contains(github.ref, '-rc'))
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/agentgc
+    permissions:
+      id-token: write
+    steps:
+      - name: Download wheels
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-to-publish
+          path: dist
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          skip-existing: true
+          verbose: true
