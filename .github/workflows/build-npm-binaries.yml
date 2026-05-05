@@ -1,20 +1,12 @@
 name: build-npm-binaries
 
-# Builds the napi-rs `.node` artifact for linux-x64-gnu on the
-# carrickcheah-managed Azure VM self-hosted runner. macOS arm64+x64
-# and Windows x64 are intentionally deferred to M9.1 — see
-# ROADMAP_PROGRESS.md and docs/plans/M9b-execution-detail.md.
+# Cross-compile the napi-rs `.node` artifact for both supported triples
+# on every push to main that touches the binding crate, and on every PR.
+# M9.1-W expanded coverage from linux-x64-gnu only to linux + windows.
 #
-# Why self-hosted: GitHub-hosted minutes are billed against the
-# personal account; the cross-platform matrix in M9b-C consumed
-# the limit. The Azure VM runs CI under the user's Azure
-# subscription, mirroring the deploy-azure-vm.yml pattern in
-# carrickcheah/ai-contact-bun.
-#
-# Runner requirement: a self-hosted runner with labels
-# {self-hosted, Linux, X64} must be registered on this repo.
-# See docs/plans/M9b-execution-detail.md §"Self-hosted runner"
-# for the registration steps.
+# Self-hosted runners — no GitHub Actions minutes consumed:
+#   linux-x64-gnu        agentgc-azure-runner   ai-contact-vm    Ubuntu 22.04
+#   win32-x64-msvc       agentgc-windows-runner agentgc-win-vm   Windows Server 2022
 
 on:
   workflow_dispatch:
@@ -34,28 +26,36 @@ on:
       - 'rust-now/Cargo.lock'
       - '.github/workflows/build-npm-binaries.yml'
 
-# Cancel in-progress runs of this workflow on the same ref when a
-# new push lands. Prevents the queue from filling with stale runs
-# while we wait on the single self-hosted runner.
+permissions:
+  contents: read
+
 concurrency:
   group: build-npm-${{ github.ref }}
   cancel-in-progress: true
 
-permissions:
-  contents: read
-
 jobs:
   build:
-    name: x86_64-unknown-linux-gnu
-    runs-on: [self-hosted, Linux, X64]
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: [self-hosted, Linux, X64]
+            npm_pkg: linux-x64-gnu
+          - target: x86_64-pc-windows-msvc
+            runner: [self-hosted, Windows, X64]
+            npm_pkg: win32-x64-msvc
+
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rust toolchain (1.95.0 + linux-gnu target)
+      - name: Install Rust toolchain (1.95.0 + target)
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.95.0'
-          targets: x86_64-unknown-linux-gnu
+          targets: ${{ matrix.target }}
 
       - uses: actions/setup-node@v4
         with:
@@ -66,17 +66,6 @@ jobs:
         with:
           bun-version: latest
 
-      - name: Cache cargo registry + target
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust-now/target
-          key: napi-linux-x64-gnu-${{ hashFiles('rust-now/Cargo.lock') }}
-          restore-keys: |
-            napi-linux-x64-gnu-
-
       - name: Install JS deps
         working-directory: rust-now/agentgc-bindings-napi
         run: bun install --frozen-lockfile
@@ -84,14 +73,16 @@ jobs:
       - name: Build .node
         working-directory: rust-now/agentgc-bindings-napi
         shell: bash
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
         run: |
-          bun run build -- --target x86_64-unknown-linux-gnu
+          bun run build -- --target "$BUILD_TARGET"
           ls -la *.node
 
       - name: Upload .node artifact
         uses: actions/upload-artifact@v4
         with:
-          name: agentgc-linux-x64-gnu
+          name: agentgc-${{ matrix.npm_pkg }}
           path: rust-now/agentgc-bindings-napi/agentgc.*.node
           if-no-files-found: error
           retention-days: 30

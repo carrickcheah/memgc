@@ -1,25 +1,9 @@
 name: publish-npm
 
-# Publishes agentgc to npm via OIDC trusted publishing. Triggered
-# manually (workflow_dispatch) or on a v* tag.
-#
-# v0.0.2 ships as a single all-in-one umbrella package: the linux-x64-gnu
-# .node binary is bundled directly inside `agentgc` (not a separate
-# platform sub-package). Reasons:
-#   - Single trusted-publisher config covers everything
-#   - Smaller surface for the alpha
-#   - When M9.1 adds macOS arm64+x64 + Windows x64, switch to the
-#     conventional optionalDependencies model with platform sub-pkgs
-#     and configure trusted publishers for each then
-#
-# `os: ["linux"], cpu: ["x64"]` in the umbrella package.json gates
-# install at the npm/bun layer — non-Linux-x64 hosts get a clear
-# "Unsupported platform" message instead of MODULE_NOT_FOUND at runtime.
-#
-# Trusted publisher config on npmjs.com (one-time, already done):
-#   Repository:    carrickcheah/agentgc
-#   Workflow file: .github/workflows/publish-npm.yml
-#   Environment:   npm
+# Publishes agentgc to npm via OIDC trusted publishing. Both Linux and
+# Windows .node binaries are bundled into the single umbrella package
+# (same approach as M9b-E, just with one more platform). v0.1.0 ships
+# Linux + Windows; macOS deferred to M9.2.
 
 on:
   workflow_dispatch:
@@ -42,8 +26,73 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  build-linux:
+    name: build linux-x64-gnu
+    runs-on: [self-hosted, Linux, X64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.95.0'
+          targets: x86_64-unknown-linux-gnu
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install JS deps
+        working-directory: rust-now/agentgc-bindings-napi
+        run: bun install --frozen-lockfile
+      - name: Build .node (release)
+        working-directory: rust-now/agentgc-bindings-napi
+        shell: bash
+        run: |
+          bun run build -- --target x86_64-unknown-linux-gnu
+          ls -la *.node
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agentgc-linux-x64-gnu
+          path: rust-now/agentgc-bindings-napi/agentgc.linux-x64-gnu.node
+          if-no-files-found: error
+          retention-days: 7
+
+  build-windows:
+    name: build win32-x64-msvc
+    runs-on: [self-hosted, Windows, X64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.95.0'
+          targets: x86_64-pc-windows-msvc
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install JS deps
+        working-directory: rust-now/agentgc-bindings-napi
+        run: bun install --frozen-lockfile
+      - name: Build .node (release)
+        working-directory: rust-now/agentgc-bindings-napi
+        shell: bash
+        run: |
+          bun run build -- --target x86_64-pc-windows-msvc
+          ls -la *.node
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agentgc-win32-x64-msvc
+          path: rust-now/agentgc-bindings-napi/agentgc.win32-x64-msvc.node
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
-    name: build + publish to npm
+    name: publish to npm
+    needs: [build-linux, build-windows]
     runs-on: [self-hosted, Linux, X64]
     environment:
       name: npm
@@ -53,50 +102,46 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Rust toolchain (1.95.0 + linux-gnu target)
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: '1.95.0'
-          targets: x86_64-unknown-linux-gnu
-
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
 
-      - uses: oven-sh/setup-bun@v2
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v4
         with:
-          bun-version: latest
+          name: agentgc-linux-x64-gnu
+          path: rust-now/agentgc-bindings-napi/_artifacts/linux
 
-      - name: Install JS deps
-        working-directory: rust-now/agentgc-bindings-napi
-        run: bun install --frozen-lockfile
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: agentgc-win32-x64-msvc
+          path: rust-now/agentgc-bindings-napi/_artifacts/windows
 
-      - name: Build .node (release)
+      - name: Stage both .node files into umbrella root
         working-directory: rust-now/agentgc-bindings-napi
         shell: bash
         run: |
-          bun run build -- --target x86_64-unknown-linux-gnu
-          ls -la *.node index.js index.d.ts
+          mv _artifacts/linux/agentgc.linux-x64-gnu.node .
+          mv _artifacts/windows/agentgc.win32-x64-msvc.node .
+          ls -la *.node
 
       - name: Sanity-check the umbrella package
         working-directory: rust-now/agentgc-bindings-napi
         shell: bash
         run: |
           test -f agentgc.linux-x64-gnu.node || { echo "MISSING: agentgc.linux-x64-gnu.node"; exit 1; }
+          test -f agentgc.win32-x64-msvc.node || { echo "MISSING: agentgc.win32-x64-msvc.node"; exit 1; }
           test -f index.js || { echo "MISSING: index.js"; exit 1; }
           test -f index.d.ts || { echo "MISSING: index.d.ts"; exit 1; }
           node -e "const p=require('./package.json'); if(p.name!=='agentgc'){throw new Error('package name mismatch: '+p.name)}; console.log('umbrella',p.name,'@',p.version);"
           npm pack --dry-run
 
       - name: Publish umbrella
-        # Note: --provenance is intentionally not used because sigstore
-        # only trusts github-hosted runners for provenance signing.
-        # Self-hosted runners still publish fine, just without the
-        # provenance badge. Re-enable in M9.1 when the platform
-        # sub-package model returns and the small publish step can
-        # move to a github-hosted runner.
+        # --provenance still off (sigstore requires github-hosted runners
+        # for provenance signing, and the publish step runs on our
+        # self-hosted Linux runner under the user's Azure subscription).
         working-directory: rust-now/agentgc-bindings-napi
         shell: bash
         env:
