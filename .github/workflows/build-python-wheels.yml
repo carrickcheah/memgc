@@ -47,6 +47,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      # QEMU registration is required for the aarch64 manylinux build:
+      # the maturin-action container runs aarch64 binaries (rustc, the
+      # uniffi-bindgen we just compiled) via binfmt_misc, and without
+      # this step Docker exits 1 trying to launch them. Harmless on
+      # native x86_64 runs.
+      - name: Set up QEMU
+        if: matrix.target == 'aarch64'
+        uses: docker/setup-qemu-action@v3
       - name: Build wheel (manylinux2014)
         uses: PyO3/maturin-action@v1
         with:
