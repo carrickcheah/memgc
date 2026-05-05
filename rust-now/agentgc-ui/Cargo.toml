@@ -2,7 +2,7 @@
 name = "agentgc-ui"
 version = "0.0.1"
 edition = "2024"
-license = "MIT"
+license = "Apache-2.0"
 description = "AgentGC local web UI — read-only inspection tool for memory state."
 repository = "https://github.com/carrickcheah/agentgc"
 rust-version = "1.95.0"

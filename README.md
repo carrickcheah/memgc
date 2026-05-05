@@ -265,10 +265,10 @@ That's the complete public surface. Every function is stateless, every storage i
 
 ```text
 ┌─────────────────────────────────────────────────────────┐
-│  TypeScript / Python Bindings (MIT, M9)                 │
+│  TypeScript / Python Bindings (Apache 2.0)              │
 │         ↓ FFI (uniffi-rs)                               │
 ├─────────────────────────────────────────────────────────┤
-│  agentgc-core (Rust, source-available, MIT path TBD)    │
+│  agentgc-core (Rust, Apache 2.0)                        │
 │  ┌─────────────────────────────────────────────────┐    │
 │  │  Memory<S, L>  ← BYO storage + BYO LLM          │    │
 │  │  ├─ extract()        injection guard + dedup    │    │
@@ -483,10 +483,19 @@ No token caps. No "pay per storage". You only pay for the memory intelligence or
 
 ## License
 
-- **Bindings, adapters, examples:** MIT (open source)
-- **`agentgc-core` Rust crate:** source-available; final license terms locked at M9 release. Today the source ships with the repository.
+**Apache License 2.0** — open source, with an explicit patent grant.
 
-See [LICENSE](./LICENSE) for current terms.
+This applies to the entire repository: `agentgc-core` (the Rust engine),
+`agentgc-bindings` (the Python wheel published as `agentgc` on PyPI),
+and `agentgc-ui` (the local web inspector). One license, no per-crate
+asterisks, no source-available trickery.
+
+The Apache 2.0 patent grant is the reason corporate procurement teams
+prefer this license over MIT — it explicitly says contributors won't
+sue downstream users over patents on their own contributions. MIT is
+silent on patents.
+
+See [LICENSE](./LICENSE) for the full text.
 
 ---
 
