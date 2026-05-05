@@ -19,4 +19,8 @@ codegen-units = 1
 # why local builds worked while the manylinux runner build did not.
 # Override: keep symbols on this crate only.
 [profile.release.package.agentgc-bindings]
-strip = false
+# Keep symbols (uniffi-bindgen looks them up by name to extract
+# metadata at wheel-build time); 'debuginfo' removes DWARF without
+# touching the symbol table, which gets the .so back to ~9MB
+# stripped-equivalent size.
+strip = "debuginfo"
