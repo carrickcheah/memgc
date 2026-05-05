@@ -69,20 +69,20 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install maturin via pip
-        shell: pwsh
+        shell: powershell
         run: pip install maturin
       - name: Ensure Rust toolchain
-        shell: pwsh
+        shell: powershell
         run: |
           rustup default ${{ env.RUST_TOOLCHAIN }}
           rustup target add x86_64-pc-windows-msvc
           rustc --version
       - name: Build wheel
-        shell: pwsh
+        shell: powershell
         run: |
           maturin build --release --out dist --target x86_64-pc-windows-msvc --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
       - name: Smoke test the wheel
-        shell: pwsh
+        shell: powershell
         run: |
           $venv = "$env:TEMP\agentgc-wheel-smoke"
           if (Test-Path $venv) { Remove-Item -Recurse -Force $venv }
