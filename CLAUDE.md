@@ -51,11 +51,28 @@ If asking would feel faster, ask yourself first whether the answer is on disk. I
 
 ## Project context
 
-AgentGC is a stateless memory-compression layer for autonomous AI agents. Pitch (do not soften without permission): *"We only fix one problem — mathematically pruning agent context so they don't hallucinate or bankrupt you."*
+AgentGC is **self-hostable AI memory for production agents**. The
+plain-English pitch (do not soften without permission):
 
-The headline function is `gc.consolidate(payload, llm_client, model)` — it takes a noisy 8k-token agent log and returns a dense ~140-token YAML state document.
+> Your agents remember things. Over time they remember too much, get
+> confused, and cost a fortune. AgentGC throws away the old stuff
+> intelligently — so your agents stay sharp, fast, and cheap. Runs on
+> your own server.
 
-Current state: **Rust-first production build**, milestone M1 (YAML schema) is the next code deliverable. See [`PLAN.md`](PLAN.md) for the milestone path, locked architectural decisions, and decision log.
+The technical positioning underneath: a Rust-core memory library with
+calibrated decay (6-component weighted score + half-life), audit-trail-
+by-default (version + lineage chain on every row), injection-safe
+extract / consolidate / retrieve, and concurrent hybrid recall (vector
++ BM25). Self-hosted by design; no cloud dependency. The `consolidate`
+function is the spearhead — it takes a noisy 8k-token agent log and
+returns a dense ~140-token YAML state document.
+
+Current state: **v0.0.1 shipped on PyPI** (2026-05-05). M1 through M9
++ Local UI all green. LongMemEval R@5 = 0.984 on the 450-question
+held-out split. License: Apache 2.0 across the workspace. See
+[`PLAN.md`](PLAN.md) for the milestone history,
+[`ROADMAP_PROGRESS.md`](ROADMAP_PROGRESS.md) for the current bundle
+state, and [`docs/decisions/`](docs/decisions/) for ADRs.
 
 ## Architecture (locked, see PLAN.md for full reasoning)
 

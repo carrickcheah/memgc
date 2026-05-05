@@ -1,16 +1,20 @@
 # AgentGC
 
-**AgentGC gives your AI agent a memory — without taking your data or breaking your budget.**
+**AgentGC is self-hostable AI memory for production agents.**
 
-> *"We only fix one problem — mathematically pruning agent context so they don't hallucinate or bankrupt you."*
+Your agents remember things. Over time they remember too much, get
+confused, and cost a fortune. AgentGC throws away the old stuff
+intelligently — so your agents stay sharp, fast, and cheap. Runs on
+your own server.
 
-AgentGC is a stateless memory layer for AI agents. You bring your own database (Postgres, SQLite, anything). AgentGC provides the intelligence: what to remember, how to retrieve it, when to forget, and what to archive for audit.
-
-- 🔓 **Stateless by design** — we never store your data. You keep full control.
-- ⚡ **Rust core** — Rust 1.95 (edition 2024). Sync library function, no daemon.
+- 🔓 **Self-hostable** — one Rust binary, your data never leaves your network.
+- 🧠 **Smart forgetting** — math decides what to delete, not LLM guesswork.
+- 📜 **Full history** — every memory carries a version chain; auditors can replay any point in time.
+- 🛡️ **Injection-safe** — six prompt-injection defenses none of the field ships.
 - 💸 **Cost-aware** — measured 81.6× cheaper than naive on autonomous agent loops.
-- 🏠 **Local-first** — SQLite for testing, Postgres for production. No cloud dependency.
-- 🛡️ **Production-grade** — 173 tests, 8 milestones shipped, 9 capabilities none of the field offer.
+- 🏠 **Bring your own** storage (SQLite / Postgres / in-memory), LLM (Anthropic / OpenAI / Azure / your own), embedder.
+- 📊 **LongMemEval R@5 = 0.984** on the 450-question held-out split — see [`docs/validation/2026-05-05-longmemeval-held-out.md`](docs/validation/2026-05-05-longmemeval-held-out.md).
+- 🧪 **Production-grade** — 291 tests passing, 9 milestones shipped, MIT-or-equivalent freedom under Apache 2.0.
 
 ---
 
