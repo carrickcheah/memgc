@@ -74,7 +74,7 @@ When v0.0.2 is live, evaluate which platform to add first based on user demand.
 Adds `cargo add agentgc-core` to the install matrix, alongside the existing `uv add agentgc` (PyPI) and `bun add agentgc` (npm). Names verified available on crates.io as of 2026-05-05.
 
 - [x] **M9c-A** — Cargo.toml publishability audit + `cargo publish --dry-run` — agentgc-core packaged 40 files / 137KB compressed; verifies cleanly with no warnings
-- [ ] **M9c-B** — First publish: `agentgc-core@0.0.2` on crates.io
+- [BLOCKED-USER] **M9c-B** — First publish: `agentgc-core@0.0.2` on crates.io. Genuine blocker: crates.io requires a browser-issued API token OR a "pending trusted publisher" config — both require user action on crates.io.org. Workflow ready (`.github/workflows/publish-cargo.yml`); user one-time action: <https://crates.io/me/tokens> create token + `gh secret set CARGO_REGISTRY_TOKEN`, OR <https://crates.io/me/pending-publishers> add pending trusted publisher (repo `carrickcheah/agentgc`, workflow `publish-cargo.yml`, env `cargo`).
 - [ ] **M9c-C** — Configure crates.io trusted publisher for subsequent CI publishes
 - [ ] **M9c-D** — README quickstart adds `cargo add agentgc-core`
 
@@ -82,7 +82,7 @@ Adds `cargo add agentgc-core` to the install matrix, alongside the existing `uv 
 
 Provisions a dedicated Windows VM via the Microsoft Azure Sponsorship subscription and ships Windows binaries on npm + PyPI alongside the Linux x64 ones. macOS stays deferred (see M9.2 below).
 
-- [ ] **M9.1-W-A** — Provision Azure Windows VM via `az` CLI
+- [x] **M9.1-W-A** — Provisioned `agentgc-win-vm` via `az` CLI: Standard_B2ms (2 vCPU, 8GB RAM, burstable), Windows Server 2022 Datacenter, 128GB OS disk, southeast-asia, RG-AI-CONTACT-VM (same as ai-contact-vm). Public IP 4.193.225.143; NSG locked down (no inbound — management via `az vm run-command invoke`). Auto-shutdown configured for 23:00 SGT (15:00 UTC). Admin password stored locally outside repo.
 - [ ] **M9.1-W-B** — Install toolchain + register `agentgc-windows-runner` (labels: self-hosted, Windows, X64)
 - [ ] **M9.1-W-C** — Switch npm distribution to platform sub-packages (umbrella → optionalDependencies + per-triple)
 - [ ] **M9.1-W-D** — Add Windows job to build-python-wheels.yml + publish v0.0.2 to PyPI
