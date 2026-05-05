@@ -48,14 +48,30 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 - [x] **UI-D** — 5 React views (scope explorer, row inspector, lineage timeline, sweep preview, recent activity) — committed in same commit as UI-B
 - [x] **UI-E** — Bundle + smoke test + README writeup (screenshot embed deferred — chrome-in-claude couldn't surface on-disk path; manual save is a 30s follow-up)
 
+## M9b — npm bindings via napi-rs
+
+Plan: [`docs/plans/M9b-npm-typescript-bindings.md`](docs/plans/M9b-npm-typescript-bindings.md) + [`docs/plans/M9b-execution-detail.md`](docs/plans/M9b-execution-detail.md) (read-only).
+
+- [x] **M9b-A** — Q10 ADR (napi-rs locked)
+- [ ] **M9b-B** — `agentgc-bindings-napi` crate scaffold + local round-trip
+- [ ] **M9b-C** — Cross-compile CI matrix (linux x64, darwin arm64+x64, win32 x64)
+- [ ] **M9b-D** — TypeScript declarations + ESM/CJS dual export
+- [ ] **M9b-E** — npm publish v0.0.2 (5 packages: 1 umbrella + 4 platform)
+- [ ] **M9b-F** — `bun add agentgc` round-trip verified; doc at `docs/validation/2026-05-XX-bun-quickstart.md`
+
 ---
 
 ## Done definition (cumulative)
 
-All four boxes checked when:
+Five bundle done-definitions checked when:
 - [x] M8b — vector retrieval ships with ~200 tests passing (actual: 268)
 - [x] LongMemEval R@5 reported honestly in `docs/validation/2026-05-05-longmemeval-held-out.md` (R@5=0.984, n=450)
 - [x] M9 — `uv add agentgc` works on macOS + Linux + Windows; verified via fresh-venv install in `docs/validation/2026-05-05-python-quickstart.md`
 - [x] Local UI — `agentgc-ui --storage sqlite://path` boots and all 5 views render correctly (verified via chrome-in-claude browser screenshots; UI-E)
+- [ ] M9b — `bun add agentgc` works on macOS (arm64+x64), Linux (x64), Windows (x64); placeholder gone, real `AgentGC` exported
 
-When all sub-phases above are `[x]` or `[INTENTIONAL-DEVIATION]` AND all four bundle done-definitions are met AND every commit is pushed, output exactly: `DONE`.
+The original M8b → UI bundle output `DONE` once all four bundle definitions were met. The active Ralph loop targets M9b only — when every M9b sub-phase above is `[x]` or `[INTENTIONAL-DEVIATION]` AND the M9b done-definition is met AND every commit is pushed, output exactly:
+
+```
+<promise>M9b DONE</promise>
+```
