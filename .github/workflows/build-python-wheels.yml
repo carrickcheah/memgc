@@ -57,9 +57,13 @@ jobs:
           rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
       - name: Smoke test the wheel
         run: |
+          # Always recreate the venv — self-hosted runners persist /tmp
+          # across runs, so a stale agentgc install would mask broken
+          # wheels (pip sees same-version-already-installed and skips).
+          rm -rf /tmp/agentgc-wheel-smoke
           python -m venv /tmp/agentgc-wheel-smoke
-          /tmp/agentgc-wheel-smoke/bin/pip install dist/*.whl
-          /tmp/agentgc-wheel-smoke/bin/python -c "import agentgc; assert hasattr(agentgc, 'AgentGC'), 'AgentGC missing'; print('agentgc wheel ok')"
+          /tmp/agentgc-wheel-smoke/bin/pip install --force-reinstall dist/*.whl
+          /tmp/agentgc-wheel-smoke/bin/python -c "import agentgc; assert hasattr(agentgc, 'AgentGC'), 'AgentGC missing'; print('agentgc wheel ok, version:', agentgc.__version__)"
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v4
         with:
