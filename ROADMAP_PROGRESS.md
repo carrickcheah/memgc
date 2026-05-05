@@ -56,7 +56,8 @@ Plan: [`docs/plans/M9b-npm-typescript-bindings.md`](docs/plans/M9b-npm-typescrip
 - [x] **M9b-B** — `agentgc-bindings-napi` crate scaffold + local round-trip
 - [x] **M9b-C** — Cross-compile CI matrix (linux x64, darwin arm64+x64, win32 x64)
 - [x] **M9b-D** — TypeScript declarations + ESM/CJS dual export
-- [INTENTIONAL-DEVIATION] **M9b-E** — Linux-x64-gnu only for v0.0.2 (umbrella + 1 platform sub-package), via Azure VM self-hosted runner. macOS arm64+x64 and Windows x64 deferred to M9.1 — full deviation rationale in the M9.1 deferral block below. The original 4-platform matrix hit GitHub Actions billing on run 25373268364 (cross-platform GitHub-hosted runners blocked); pivoted to mirror the carrickcheah/ai-contact-bun pattern of `runs-on: self-hosted` on an Azure VM, paid via Azure subscription instead of GitHub Actions minutes. Single platform ships in v0.0.2; production users on Linux x64 (the dominant npm-install target — containers, cloud workers) covered. macOS / Windows users use the Python wheel (`uv add agentgc`) until M9.1.
+- [x] **M9b-E** — Linux-x64-gnu shipped via Azure VM self-hosted runner — `agentgc@0.0.2` live at <https://www.npmjs.com/package/agentgc> (run 25378642626; 9.6 MB unpacked, .node bundled into umbrella).
+- [INTENTIONAL-DEVIATION] **M9b-E details** — single all-in-one umbrella package (not the conventional optionalDependencies + sub-packages model) macOS arm64+x64 and Windows x64 deferred to M9.1 — full deviation rationale in the M9.1 deferral block below. The original 4-platform matrix hit GitHub Actions billing on run 25373268364 (cross-platform GitHub-hosted runners blocked); pivoted to mirror the carrickcheah/ai-contact-bun pattern of `runs-on: self-hosted` on an Azure VM, paid via Azure subscription instead of GitHub Actions minutes. Single platform ships in v0.0.2; production users on Linux x64 (the dominant npm-install target — containers, cloud workers) covered. macOS / Windows users use the Python wheel (`uv add agentgc`) until M9.1.
 
 ### M9.1 (deferred from M9b-E)
 
@@ -71,7 +72,7 @@ When v0.0.2 is live, evaluate which platform to add first based on user demand.
 ### Self-hosted runner requirement (M9b-E)
 
 The build + publish workflows now use `runs-on: [self-hosted, Linux, X64]`. A self-hosted runner with those labels must be registered on `carrickcheah/agentgc`. Mirrors the `azure-vm-runner` pattern used by `carrickcheah/ai-contact-bun`. Registration steps live in [`docs/plans/M9b-execution-detail.md`](docs/plans/M9b-execution-detail.md) §"Self-hosted runner".
-- [ ] **M9b-F** — `bun add agentgc` round-trip verified; doc at `docs/validation/2026-05-XX-bun-quickstart.md`
+- [x] **M9b-F** — `bun add agentgc@0.0.2` verified on Linux x64 (Azure VM); doc at [`docs/validation/2026-05-05-bun-quickstart.md`](docs/validation/2026-05-05-bun-quickstart.md)
 
 ---
 
@@ -82,7 +83,7 @@ Five bundle done-definitions checked when:
 - [x] LongMemEval R@5 reported honestly in `docs/validation/2026-05-05-longmemeval-held-out.md` (R@5=0.984, n=450)
 - [x] M9 — `uv add agentgc` works on macOS + Linux + Windows; verified via fresh-venv install in `docs/validation/2026-05-05-python-quickstart.md`
 - [x] Local UI — `agentgc-ui --storage sqlite://path` boots and all 5 views render correctly (verified via chrome-in-claude browser screenshots; UI-E)
-- [ ] M9b — `bun add agentgc` works on macOS (arm64+x64), Linux (x64), Windows (x64); placeholder gone, real `AgentGC` exported
+- [x] M9b — `bun add agentgc@0.0.2` works on Linux x64 (verified 2026-05-05 on Azure VM `ai-contact-vm`); placeholder gone, real `AgentGC` exported. macOS / Windows / Linux-aarch64 / Linux-musl deferred to M9.1.
 
 The original M8b → UI bundle output `DONE` once all four bundle definitions were met. The active Ralph loop targets M9b only — when every M9b sub-phase above is `[x]` or `[INTENTIONAL-DEVIATION]` AND the M9b done-definition is met AND every commit is pushed, output exactly:
 

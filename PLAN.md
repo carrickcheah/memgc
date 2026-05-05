@@ -303,6 +303,26 @@ Seven shipped pieces (one ADR set, six code milestones):
 - **Calibrated retrieval** — BM25 sigmoid bands keep short-query
   scores comparable to long-query scores.
 
+### M9b — TypeScript bindings via napi-rs (✅ shipped 2026-05-05)
+
+`bun add agentgc` ships the same engine as `uv add agentgc`, via a
+napi-rs Node binding wrapping `agentgc-core`. v0.0.2 ships
+linux-x64-gnu only — the umbrella package bundles the .node binary
+directly (single trusted-publisher pattern). macOS arm64+x64 +
+Windows x64 are deferred to M9.1, when additional self-hosted
+runners can build them or GitHub Actions billing is restored.
+
+CI runs on the Azure VM self-hosted runner (`agentgc-azure-runner`),
+mirroring the carrickcheah/ai-contact-bun pattern. The publish
+workflow uses npm OIDC trusted publishing without `--provenance`
+(sigstore requires github-hosted runners for provenance signing —
+re-enable in M9.1).
+
+See [`docs/plans/M9b-npm-typescript-bindings.md`](docs/plans/M9b-npm-typescript-bindings.md)
+and [`docs/plans/M9b-execution-detail.md`](docs/plans/M9b-execution-detail.md);
+fresh-install validation transcript at
+[`docs/validation/2026-05-05-bun-quickstart.md`](docs/validation/2026-05-05-bun-quickstart.md).
+
 ---
 
 ## Open questions (must resolve before M3)

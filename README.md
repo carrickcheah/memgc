@@ -361,15 +361,24 @@ Side-by-side capability matrix. Detailed analysis at [`docs/validation/competito
 
 ### Installation (current state)
 
+**Python (any platform):**
+
 ```bash
-# Today: clone the Rust workspace
+uv add agentgc       # macOS / Linux / Windows
+```
+
+**TypeScript / Bun (Linux x64 only for v0.0.2; macOS + Windows in M9.1):**
+
+```bash
+bun add agentgc      # or: npm install agentgc
+```
+
+**Rust (clone the workspace):**
+
+```bash
 git clone https://github.com/carrickcheah/agentgc
 cd agentgc/rust-now
 cargo build --release
-
-# Soon (M9): install via package managers
-uv add agentgc       # Python
-npm install agentgc  # TypeScript
 ```
 
 ### Minimal example (Rust, today)
