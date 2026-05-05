@@ -318,7 +318,7 @@ fn main() {
     "directory": "rust-now/agentgc-bindings-napi"
   },
   "license": "Apache-2.0",
-  "author": "Carrick Cheah <cheah.carrick@green-methods.com>",
+  "author": "Carrick Cheah <carrick.cheah@green-methods.com>",
   "main": "index.js",
   "types": "index.d.ts",
   "files": [
