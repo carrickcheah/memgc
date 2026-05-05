@@ -86,15 +86,16 @@ jobs:
           bun run build -- --target "$BUILD_TARGET"
           ls -la *.node
 
-      # Musl build path — uses napi-rs's official Docker image which
-      # ships a proper musl sysroot (so libgcc_s.so.1 resolves) and a
-      # pre-baked Rust + Node toolchain. Bare `musl-gcc` from apt does
-      # NOT work for cdylib because the system linker can't find
-      # libgcc_s when invoked from musl-gcc's restricted path.
-      - name: Build .node (musl via napi-rs Docker image)
+      # Musl build path — uses messense/rust-musl-cross which ships a
+      # proper musl sysroot (so libgcc_s.so.1 resolves) and pre-built
+      # Rust target. Bare apt musl-tools fails to link cdylib because
+      # the system /usr/bin/ld can't find libgcc_s from musl-gcc's
+      # restricted lib path. Node is installed inside the container
+      # because the image is Rust-only.
+      - name: Build .node (musl via Docker)
         if: matrix.target == 'x86_64-unknown-linux-musl'
         env:
-          BUILDER_IMAGE: ghcr.io/napi-rs/napi-rs/nodejs-rust:lts-debian-musl
+          BUILDER_IMAGE: messense/rust-musl-cross:x86_64-musl
         run: |
           docker pull "$BUILDER_IMAGE"
           docker run --rm \
@@ -102,14 +103,21 @@ jobs:
             -w /build/rust-now/agentgc-bindings-napi \
             -e CARGO_TERM_COLOR=always \
             "$BUILDER_IMAGE" \
-            bash -c "
+            bash -c '
               set -euo pipefail
+              echo "=== rustup ==="
+              rustup --version
               rustup target add x86_64-unknown-linux-musl
-              corepack enable >/dev/null 2>&1 || true
+              echo "=== install node ==="
+              curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+              apt-get install -y nodejs
+              node --version
+              echo "=== install JS deps ==="
               npm install --no-audit --no-fund
+              echo "=== napi build ==="
               npx napi build --platform --release --target x86_64-unknown-linux-musl
               ls -la *.node
-            "
+            '
           ls -la rust-now/agentgc-bindings-napi/*.node
 
       - name: Upload .node artifact
