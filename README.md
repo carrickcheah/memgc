@@ -1,6 +1,7 @@
 # AgentGC
 
-**AgentGC is self-hostable AI memory for production agents.**
+**AgentGC is the memory OS for production agents.**
+**It garbage-collects the old stuff intelligently — so your agents stay sharp, fast, and cheap.**
 
 Your agents remember things. Over time they remember too much, get
 confused, and cost a fortune. AgentGC throws away the old stuff
