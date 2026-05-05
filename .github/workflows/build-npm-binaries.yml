@@ -1,11 +1,14 @@
 name: build-npm-binaries
 
-# Cross-compile the napi-rs `.node` artifact for both supported triples
+# Cross-compile the napi-rs `.node` artifact for the supported triples
 # on every push to main that touches the binding crate, and on every PR.
-# M9.1-W expanded coverage from linux-x64-gnu only to linux + windows.
+# M9.1-W expanded coverage from linux-x64-gnu only to linux-gnu + windows.
+# M9.1-E adds linux-x64-musl (built on the same Linux runner via
+# musl-tools — same architecture, just a different libc).
 #
 # Self-hosted runners — no GitHub Actions minutes consumed:
 #   linux-x64-gnu        agentgc-azure-runner   ai-contact-vm    Ubuntu 22.04
+#   linux-x64-musl       agentgc-azure-runner   ai-contact-vm    Ubuntu 22.04 + musl-tools
 #   win32-x64-msvc       agentgc-windows-runner agentgc-win-vm   Windows Server 2022
 
 on:
@@ -44,6 +47,9 @@ jobs:
           - target: x86_64-unknown-linux-gnu
             runner: [self-hosted, Linux, X64]
             npm_pkg: linux-x64-gnu
+          - target: x86_64-unknown-linux-musl
+            runner: [self-hosted, Linux, X64]
+            npm_pkg: linux-x64-musl
           - target: x86_64-pc-windows-msvc
             runner: [self-hosted, Windows, X64]
             npm_pkg: win32-x64-msvc
@@ -56,6 +62,15 @@ jobs:
         with:
           toolchain: '1.95.0'
           targets: ${{ matrix.target }}
+
+      - name: Install musl-tools (musl target only)
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: |
+          if ! command -v musl-gcc >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends musl-tools
+          fi
+          musl-gcc --version | head -1
 
       - uses: actions/setup-node@v4
         with:
@@ -72,6 +87,11 @@ jobs:
         shell: bash
         env:
           BUILD_TARGET: ${{ matrix.target }}
+          # Tell cargo/rustc to use musl-gcc when building the musl
+          # target. Harmless on the gnu/msvc rows because the env var
+          # is only consulted when that specific target is being built.
+          CC_x86_64_unknown_linux_musl: musl-gcc
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
         run: |
           bun run build -- --target "$BUILD_TARGET"
           ls -la *.node
