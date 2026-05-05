@@ -26,7 +26,7 @@ Four FFI mechanisms are realistic:
 
 ### sqlx requires native filesystem syscalls
 
-`agentgc-core` depends on `sqlx` with the `sqlite` feature. SQLite under sqlx
+`agentgc` depends on `sqlx` with the `sqlite` feature. SQLite under sqlx
 calls `open(2)`, `pread(2)`, `fdatasync(2)` — none of which exist in WASM
 without a host-provided shim. `wasm-bindgen` would force us to ship a parallel
 storage flavor (in-memory only, or a JS-side IndexedDB shim) just to load the
@@ -89,7 +89,7 @@ on the existing `rust-now/agentgc-bindings/`. Two reasons:
    wouldn't cleanly gate the macro expansion across two distinct binding
    ABIs.
 
-The `agentgc-core` crate is the shared substrate. Both binding crates are
+The `agentgc` crate is the shared substrate. Both binding crates are
 thin wrappers — neither owns business logic.
 
 ### Async API, identical to uniffi

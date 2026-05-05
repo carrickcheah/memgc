@@ -18,9 +18,9 @@ The user typed "approve" earlier when I laid out the M9b options; treat the `/ra
 
 ### M9c — crates.io
 - M9c-A — Cargo.toml publishability audit + cargo publish --dry-run
-- M9c-B — First publish of agentgc-core@0.0.2 to crates.io (needs API token)
+- M9c-B — First publish of agentgc@0.0.2 to crates.io (needs API token)
 - M9c-C — Configure crates.io trusted publisher for subsequent CI publishes
-- M9c-D — README quickstart adds `cargo add agentgc-core`
+- M9c-D — README quickstart adds `cargo add agentgc`
 
 ### M9.1-Windows — Windows VM + Windows binaries
 - M9.1-W-A — Provision Azure Windows VM via `az` CLI (subscription: Microsoft Azure Sponsorship)
@@ -55,13 +55,13 @@ The user typed "approve" earlier when I laid out the M9b options; treat the `/ra
 ## Constraints specific to this loop
 
 - **Max iterations: 30.** If we haven't completed all 9 sub-phases by iteration 30, output a final state summary instead of `<promise>...</promise>`. The Ralph runtime is configured "unlimited" but we self-cap.
-- **Irreversible operations get one chance.** Once `agentgc-core@0.0.2` ships to crates.io it cannot be unpublished — only yanked. Verify with `--dry-run` first; first-publish gates: name available (✓), Cargo.toml metadata complete (✓), license file present (✓), repo public (✓).
+- **Irreversible operations get one chance.** Once `agentgc@0.0.2` ships to crates.io it cannot be unpublished — only yanked. Verify with `--dry-run` first; first-publish gates: name available (✓), Cargo.toml metadata complete (✓), license file present (✓), repo public (✓).
 - **Azure provisioning: pick the cheapest viable SKU.** Standard_D2s_v5 (2 vCPU, 8GB, ~$70/mo) is enough for a Windows compile job. Auto-shutdown nightly. Use existing resource group + region as `ai-contact-vm`.
 - **macOS stays deferred.** No Mac VMs in this loop. macOS Apple Silicon + Intel are M9.2 (or further). Don't touch them.
 
 ## Completion
 
-When all 9 sub-phases above are `[x]` AND the published artifacts verify (`cargo search agentgc-core`, `npm view agentgc@0.1.0`, `pip show agentgc==0.0.2`) AND all commits are pushed, output exactly:
+When all 9 sub-phases above are `[x]` AND the published artifacts verify (`cargo search agentgc`, `npm view agentgc@0.1.0`, `pip show agentgc==0.0.2`) AND all commits are pushed, output exactly:
 
 ```
 <promise>M9c+W DONE</promise>

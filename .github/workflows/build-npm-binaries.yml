@@ -14,14 +14,14 @@ on:
     branches: [main]
     paths:
       - 'rust-now/agentgc-bindings-napi/**'
-      - 'rust-now/agentgc-core/**'
+      - 'rust-now/agentgc/**'
       - 'rust-now/Cargo.toml'
       - 'rust-now/Cargo.lock'
       - '.github/workflows/build-npm-binaries.yml'
   pull_request:
     paths:
       - 'rust-now/agentgc-bindings-napi/**'
-      - 'rust-now/agentgc-core/**'
+      - 'rust-now/agentgc/**'
       - 'rust-now/Cargo.toml'
       - 'rust-now/Cargo.lock'
       - '.github/workflows/build-npm-binaries.yml'

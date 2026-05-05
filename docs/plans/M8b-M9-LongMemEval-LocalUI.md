@@ -90,9 +90,9 @@ pub struct AzureOpenAIEmbedder { /* via deployment name */ }
 ```
 
 Files touched:
-- `rust-now/agentgc-core/src/llm/embedder.rs` (new — trait + error type)
-- `rust-now/agentgc-core/src/llm/embedders/{openai,voyage,azure}.rs` (new)
-- `rust-now/agentgc-core/src/llm.rs` (re-exports)
+- `rust-now/agentgc/src/llm/embedder.rs` (new — trait + error type)
+- `rust-now/agentgc/src/llm/embedders/{openai,voyage,azure}.rs` (new)
+- `rust-now/agentgc/src/llm.rs` (re-exports)
 - ~6 unit tests with `wiremock` covering happy path + provider errors + dimension mismatch
 
 Done when:
@@ -120,10 +120,10 @@ impl Storage for PostgresStorage {
 ```
 
 Files touched:
-- `rust-now/agentgc-core/src/storage/postgres.rs` (new)
-- `rust-now/agentgc-core/migrations/postgres/001_init.sql` (new — mirrors SQLite migrations 1+2+3+4 collapsed)
-- `rust-now/agentgc-core/Cargo.toml` (add `sqlx` postgres feature)
-- `rust-now/agentgc-core/src/storage/mod.rs` (re-export `PostgresStorage`)
+- `rust-now/agentgc/src/storage/postgres.rs` (new)
+- `rust-now/agentgc/migrations/postgres/001_init.sql` (new — mirrors SQLite migrations 1+2+3+4 collapsed)
+- `rust-now/agentgc/Cargo.toml` (add `sqlx` postgres feature)
+- `rust-now/agentgc/src/storage/mod.rs` (re-export `PostgresStorage`)
 - ~9 contract tests run against a `testcontainers-rs` postgres container; reuse the existing `contract::*` suite verbatim — that's why the contract tests exist
 
 Done when:
@@ -138,7 +138,7 @@ Risks:
 ### M8b-D — BM25 implementation + query-adaptive sigmoid (~1 day)
 
 ```rust
-// rust-now/agentgc-core/src/retrieve/bm25.rs (new)
+// rust-now/agentgc/src/retrieve/bm25.rs (new)
 pub struct Bm25Scorer {
     k1: f64,  // default 1.5
     b: f64,   // default 0.75
@@ -165,8 +165,8 @@ pub fn bm25_sigmoid(score: f64, query_tokens: usize) -> f64 {
 ```
 
 Files touched:
-- `rust-now/agentgc-core/src/retrieve/bm25.rs` (new)
-- `rust-now/agentgc-core/src/retrieve/mod.rs` (new — converts existing `retrieve.rs` into a module)
+- `rust-now/agentgc/src/retrieve/bm25.rs` (new)
+- `rust-now/agentgc/src/retrieve/mod.rs` (new — converts existing `retrieve.rs` into a module)
 - ~6 unit tests covering Okapi correctness + each token-bucket boundary
 
 Done when:
@@ -177,7 +177,7 @@ Done when:
 ### M8b-E — Concurrent hybrid recall (~1 day)
 
 ```rust
-// rust-now/agentgc-core/src/retrieve.rs (rewritten)
+// rust-now/agentgc/src/retrieve.rs (rewritten)
 pub async fn retrieve_hybrid<S, E>(
     storage: &S,
     embedder: &E,
@@ -214,11 +214,11 @@ fn search_by_text(&self, scope: &str, text: &str, limit: usize)
 Default impls for both fall back to existing `query()` so `InMemoryStorage` works without changes. `PostgresStorage` overrides with native pgvector + Postgres FTS. `SqliteStorage` overrides BM25-only (vector returns Empty).
 
 Files touched:
-- `rust-now/agentgc-core/src/retrieve.rs` (extended)
-- `rust-now/agentgc-core/src/storage/mod.rs` (two new trait methods + defaults)
-- `rust-now/agentgc-core/src/storage/{in_memory,sqlite,postgres}.rs` (overrides)
-- `rust-now/agentgc-core/src/storage/contract.rs` (~5 new shared tests)
-- `rust-now/agentgc-core/src/agent.rs` (`AgentGC::retrieve_hybrid()` handle method)
+- `rust-now/agentgc/src/retrieve.rs` (extended)
+- `rust-now/agentgc/src/storage/mod.rs` (two new trait methods + defaults)
+- `rust-now/agentgc/src/storage/{in_memory,sqlite,postgres}.rs` (overrides)
+- `rust-now/agentgc/src/storage/contract.rs` (~5 new shared tests)
+- `rust-now/agentgc/src/agent.rs` (`AgentGC::retrieve_hybrid()` handle method)
 
 Done when:
 - A 4-doc corpus with one exact-keyword match and one semantic match returns both in top-k regardless of query phrasing
@@ -232,8 +232,8 @@ Borrow Mem0's formula `boost = 1.0 / (1.0 + 0.001 * (n - 1).pow(2))` where `n` i
 This rolls into the `diversity` component of the M7b score, so it's a `Memory::score` extension, not a new component. Documented in `Memory::score` rustdoc.
 
 Files touched:
-- `rust-now/agentgc-core/src/memory.rs` (extend score function)
-- `rust-now/agentgc-core/src/memory.rs` (~3 new tests)
+- `rust-now/agentgc/src/memory.rs` (extend score function)
+- `rust-now/agentgc/src/memory.rs` (~3 new tests)
 
 Done when:
 - A row tagged `["user"]` (n=1000) scores measurably lower on diversity than a row tagged `["dr_chen"]` (n=3)
@@ -277,7 +277,7 @@ Every system in our comparison matrix has a published number. We don't. After M8
 ### LME-A — Harness + dataset (~half day)
 
 ```rust
-// rust-now/agentgc-core/examples/longmemeval.rs (new)
+// rust-now/agentgc/examples/longmemeval.rs (new)
 fn main() {
     let split = std::fs::read_to_string("benchmarks/lme_split_50_450.json").unwrap();
     let data = std::fs::read_to_string("benchmarks/longmemeval_s_cleaned.json").unwrap();
@@ -289,8 +289,8 @@ fn main() {
 ```
 
 Files touched:
-- `rust-now/agentgc-core/examples/longmemeval.rs` (new)
-- `rust-now/agentgc-core/benchmarks/lme_split_50_450.json` — copied verbatim from mempalace so our held-out 450 are bit-for-bit identical to theirs
+- `rust-now/agentgc/examples/longmemeval.rs` (new)
+- `rust-now/agentgc/benchmarks/lme_split_50_450.json` — copied verbatim from mempalace so our held-out 450 are bit-for-bit identical to theirs
 - Dataset itself: download script writes to `/tmp/longmemeval-data/`
 
 Done when:
@@ -432,7 +432,7 @@ Done when:
 
 | Risk | Mitigation |
 |---|---|
-| `agentgc` PyPI name unavailable | ADR Q10 picks a fallback (`agentgc-py`, `agentgc-core`); register early |
+| `agentgc` PyPI name unavailable | ADR Q10 picks a fallback (`agentgc-py`, `agentgc`); register early |
 | License blocker — PyPI requires explicit terms | ADR Q11 locks license at publish; coordinate with the existing `LICENSE` file |
 | uniffi async constructor pattern doesn't survive packaging | Re-test `await AgentGC.open(...)` in the published wheel before flipping the roadmap |
 | Cross-compile flakiness on Windows | Drop Windows from M9 if blocking; ship as M9.1 follow-up |
@@ -455,12 +455,12 @@ This is **the first daemon-shaped thing AgentGC ships**. It's a separate `agentg
 
 ## Phases
 
-### UI-A — `Storage::dry_sweep` + audit ring buffer primitives (~1 day, in `agentgc-core`)
+### UI-A — `Storage::dry_sweep` + audit ring buffer primitives (~1 day, in `agentgc`)
 
 The UI needs two new core primitives:
 
 ```rust
-// rust-now/agentgc-core/src/storage/mod.rs
+// rust-now/agentgc/src/storage/mod.rs
 fn dry_sweep(&self, config: &SweepConfig)
     -> impl Future<Output = Result<Vec<DrySweepRow>>> + Send;
 ```
@@ -488,10 +488,10 @@ let gc = AgentGC::new(storage, llm, "model").with_audit_log(1000);
 Records the last 1000 `extract`/`retrieve`/`consolidate`/`sweep`/`archive` operations as `AuditEntry { op, scope_or_id, ts, duration_ms }`. Pure in-process, no disk write, opt-in.
 
 Files touched:
-- `rust-now/agentgc-core/src/memory.rs` (`Memory::score_breakdown` returning `ScoreBreakdown`)
-- `rust-now/agentgc-core/src/storage/mod.rs` (`dry_sweep` trait method + `DrySweepRow` type)
-- `rust-now/agentgc-core/src/storage/{in_memory,sqlite,postgres}.rs` (overrides)
-- `rust-now/agentgc-core/src/agent.rs` (`with_audit_log` + `audit_entries()`)
+- `rust-now/agentgc/src/memory.rs` (`Memory::score_breakdown` returning `ScoreBreakdown`)
+- `rust-now/agentgc/src/storage/mod.rs` (`dry_sweep` trait method + `DrySweepRow` type)
+- `rust-now/agentgc/src/storage/{in_memory,sqlite,postgres}.rs` (overrides)
+- `rust-now/agentgc/src/agent.rs` (`with_audit_log` + `audit_entries()`)
 - ~5 new contract tests
 
 Done when:
@@ -503,7 +503,7 @@ Done when:
 
 ```
 rust-now/
-├── agentgc-core/
+├── agentgc/
 ├── agentgc-bindings/
 └── agentgc-ui/         (new)
     ├── Cargo.toml
@@ -642,7 +642,7 @@ If serial: **~13-17 days**.
 |---|---|---|
 | M8b before LongMemEval | LongMemEval's 80% target requires hybrid retrieval. Running it on keyword-only would produce a number we'd have to rerun. | ✅ |
 | LongMemEval before M9 | The README pitch is much stronger when "uv add agentgc; here's our 85% R@5" lands together. | ✅ |
-| Local UI last | UI needs `dry_sweep` + `score_breakdown` + audit log primitives, all of which ship as part of UI-A's `agentgc-core` work. Building UI first means bouncing between core + UI changes. | ✅ |
+| Local UI last | UI needs `dry_sweep` + `score_breakdown` + audit log primitives, all of which ship as part of UI-A's `agentgc` work. Building UI first means bouncing between core + UI changes. | ✅ |
 | TypeScript bindings deferred to M9b | uniffi doesn't generate TS natively. Choosing napi-rs vs WASM is its own ADR. Don't bundle. | ✅ |
 | SQLite vector backend rejected | sqlite-vss / libsql add deps and platform quirks for marginal value. Postgres is the answer. | Pending Q7 ADR |
 | `pgvector` ivfflat default `lists=100` | Standard pgvector tuning for ~10k-100k rows. Caller-tunable via URL. | Pending Q8 ADR |

@@ -97,7 +97,7 @@ cd rust-now && cargo build
 cd rust-now && cargo test
 
 # Single test
-cd rust-now && cargo test --package agentgc-core schema::tests::yaml_round_trip
+cd rust-now && cargo test --package agentgc schema::tests::yaml_round_trip
 
 # Lint / format
 cargo clippy --all-targets
@@ -116,7 +116,7 @@ agentgc/
 ├── rust-now/                        # Cargo workspace root
 │   ├── Cargo.toml
 │   ├── rust-toolchain.toml
-│   └── agentgc-core/                # the brain — closed-source target
+│   └── agentgc/                # the brain — closed-source target
 │       ├── Cargo.toml
 │       ├── src/
 │       │   ├── lib.rs

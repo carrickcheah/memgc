@@ -272,7 +272,7 @@ That's the complete public surface. Every function is stateless, every storage i
 │  TypeScript / Python Bindings (Apache 2.0)              │
 │         ↓ FFI (uniffi-rs)                               │
 ├─────────────────────────────────────────────────────────┤
-│  agentgc-core (Rust, Apache 2.0)                        │
+│  agentgc (Rust, Apache 2.0)                        │
 │  ┌─────────────────────────────────────────────────┐    │
 │  │  Memory<S, L>  ← BYO storage + BYO LLM          │    │
 │  │  ├─ extract()        injection guard + dedup    │    │
@@ -384,7 +384,7 @@ cargo build --release
 ### Minimal example (Rust, today)
 
 ```rust
-use agentgc_core::{AgentGC, SweepConfig, llm::AzureOpenAIClient, storage::SqliteStorage};
+use agentgc::{AgentGC, SweepConfig, llm::AzureOpenAIClient, storage::SqliteStorage};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -500,7 +500,7 @@ No token caps. No "pay per storage". You only pay for the memory intelligence or
 
 **Apache License 2.0** — open source, with an explicit patent grant.
 
-This applies to the entire repository: `agentgc-core` (the Rust engine),
+This applies to the entire repository: `agentgc` (the Rust engine),
 `agentgc-bindings` (the Python wheel published as `agentgc` on PyPI),
 and `agentgc-ui` (the local web inspector). One license, no per-crate
 asterisks, no source-available trickery.

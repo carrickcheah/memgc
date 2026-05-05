@@ -17,7 +17,7 @@ on:
   pull_request:
     paths:
       - 'rust-now/agentgc-bindings/**'
-      - 'rust-now/agentgc-core/**'
+      - 'rust-now/agentgc/**'
       - 'rust-now/Cargo.lock'
       - '.github/workflows/build-python-wheels.yml'
 

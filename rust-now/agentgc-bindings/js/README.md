@@ -16,7 +16,7 @@ silently end up with a broken integration.
 
 ## What's working today
 
-- **Rust core** (the engine): `cargo add agentgc-core --git https://github.com/carrickcheah/agentgc`
+- **Rust core** (the engine): `cargo add agentgc --git https://github.com/carrickcheah/agentgc`
 - **Python wheel:** `uv add agentgc` (macOS, Linux x86_64, Windows — works as of v0.0.2)
 - **Local web inspector:** `cargo run -p agentgc-ui -- --storage sqlite:///tmp/your.db`
 

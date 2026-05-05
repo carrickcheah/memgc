@@ -13,7 +13,7 @@ agentgc/
 ├── rust-now/                         # Cargo workspace root
 │   ├── Cargo.toml                    # workspace manifest
 │   ├── rust-toolchain.toml           # pins 1.95.0
-│   ├── agentgc-core/                 # the brain (closed-source target)
+│   ├── agentgc/                 # the brain (closed-source target)
 │   │   ├── Cargo.toml
 │   │   └── src/
 │   │       ├── lib.rs
@@ -44,7 +44,7 @@ Each milestone has a hard "go/no-go" gate. We do not start the next milestone un
 **What:** Define `AgentState`, `ActiveTask`, `Artifact`, `ContextEntry` as serde structs. Round-trip tests against the canonical example from the master plan.
 
 **Done when:**
-- `cargo test --package agentgc-core` green
+- `cargo test --package agentgc` green
 - Master-plan YAML parses → struct → re-serializes → parses again, structurally equal
 - Optional fields (`active_task`, empty `learned_rules`) handled with `#[serde(default)]` / `Option`
 - Edge case: `relevance: 0` round-trips (it's the "drop" sentinel)
@@ -306,7 +306,7 @@ Seven shipped pieces (one ADR set, six code milestones):
 ### M9b — TypeScript bindings via napi-rs (✅ shipped 2026-05-05)
 
 `bun add agentgc` ships the same engine as `uv add agentgc`, via a
-napi-rs Node binding wrapping `agentgc-core`. v0.0.2 ships
+napi-rs Node binding wrapping `agentgc`. v0.0.2 ships
 linux-x64-gnu only — the umbrella package bundles the .node binary
 directly (single trusted-publisher pattern). macOS arm64+x64 +
 Windows x64 are deferred to M9.1, when additional self-hosted
@@ -333,7 +333,7 @@ These are decisions the master plan didn't fully answer. We resolve them in writ
 
 **Decision: trait-based plug-in interface, with three first-class pre-built implementations.**
 
-- Define `trait LlmClient` in `agentgc-core::llm` with a single `async fn complete(...)` method.
+- Define `trait LlmClient` in `agentgc::llm` with a single `async fn complete(...)` method.
 - Ship `AnthropicClient`, `OpenAIClient`, and `AzureOpenAIClient` as separate public types (each with its own quickstart, error notes, and test file). `OpenAIClient` and `AzureOpenAIClient` share a private HTTP helper internally — DRY internals, distinct DX externally.
 - The trait does **not** expose temperature / top_p / stop_sequences — `consolidate()` controls hyperparameters internally to avoid "my temperature setting broke compression" support burden.
 - v1 scope is non-streaming, no tool calling, no vision, no Anthropic prompt caching.
@@ -399,7 +399,7 @@ Schema mapping (SQLite → Postgres):
 | `embedding` | BLOB | `vector(768)` if pgvector available, else BYTEA |
 
 Migrations:
-- Hand-written per backend in `crates/agentgc-core/migrations/{sqlite,postgres}/001_init.sql`
+- Hand-written per backend in `crates/agentgc/migrations/{sqlite,postgres}/001_init.sql`
 - Run via `sqlx::migrate!()` on first connect
 - Default table prefix: `agentgc_` (e.g., `agentgc_memories`); configurable via `.with_table_prefix(...)`
 - pgvector detection: try `CREATE EXTENSION IF NOT EXISTS vector`, fall back to BYTEA + Rust-side cosine similarity if permission denied
@@ -427,7 +427,7 @@ The riskiest part of M3. Cannot be answered up front — needs iteration on a re
 | Tokenization | `tiktoken-rs` |
 | HTTP | `reqwest` (rustls, no openssl dep) |
 | SQLite | `rusqlite` with `bundled` feature |
-| Tests | `cargo test`; integration tests live in `agentgc-core/tests/` |
+| Tests | `cargo test`; integration tests live in `agentgc/tests/` |
 | Commits | Conventional Commits + `Co-Authored-By: Claude Opus 4.7 (1M context)` trailer |
 
 ---

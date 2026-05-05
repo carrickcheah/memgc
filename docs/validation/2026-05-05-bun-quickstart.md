@@ -108,7 +108,7 @@ M9b-F SMOKE OK
   the storage init path
 - `gc.extract()` correctly surfaces an `[EXTRACT]` error when the
   underlying LLM call fails (bad Azure endpoint), proving the
-  error mapping from `agentgc-core::AgentError::Extract` →
+  error mapping from `agentgc::AgentError::Extract` →
   napi `Error` with prefixed message
 
 ## Conclusion

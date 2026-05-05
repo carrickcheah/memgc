@@ -86,7 +86,7 @@ Four FFI mechanisms are realistic:
 
 ### sqlx requires native filesystem syscalls
 
-`agentgc-core` depends on `sqlx` with the `sqlite` feature. SQLite under sqlx
+`agentgc` depends on `sqlx` with the `sqlite` feature. SQLite under sqlx
 calls `open(2)`, `pread(2)`, `fdatasync(2)` — none of which exist in WASM
 without a host-provided shim. `wasm-bindgen` would force us to ship a parallel
 storage flavor (in-memory only, or a JS-side IndexedDB shim) just to load the
@@ -225,8 +225,8 @@ Edit `rust-now/Cargo.toml`:
 ```diff
  [workspace]
  resolver = "2"
--members = ["agentgc-core", "agentgc-bindings", "agentgc-ui"]
-+members = ["agentgc-core", "agentgc-bindings", "agentgc-bindings-napi", "agentgc-ui"]
+-members = ["agentgc", "agentgc-bindings", "agentgc-ui"]
++members = ["agentgc", "agentgc-bindings", "agentgc-bindings-napi", "agentgc-ui"]
 ```
 
 ### Step 2 — Create the crate directory tree
@@ -264,7 +264,7 @@ crate-type = ["cdylib"]
 name = "agentgc_napi"
 
 [dependencies]
-agentgc-core = { path = "../agentgc-core" }
+agentgc = { path = "../agentgc" }
 napi = { version = "2.16", default-features = false, features = ["napi4", "async", "tokio_rt"] }
 napi-derive = "2.16"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
@@ -389,7 +389,7 @@ Full skeleton — error envelope, FFI row types, async class methods. Mirrors `r
 //!
 //! Mirrors the uniffi Python surface in `agentgc-bindings/`. The two
 //! binding crates intentionally coexist: uniffi → Python wheel,
-//! napi-rs → npm package. They share `agentgc-core` but neither
+//! napi-rs → npm package. They share `agentgc` but neither
 //! shares Row types with the other.
 //!
 //! Concrete-type binding: `SqliteStorage` + `AzureOpenAIClient`.
@@ -400,11 +400,11 @@ Full skeleton — error envelope, FFI row types, async class methods. Mirrors `r
 
 #![deny(clippy::all)]
 
-use agentgc_core::llm::AzureOpenAIClient;
-use agentgc_core::memory::Memory;
-use agentgc_core::schema::{ActiveTask, AgentState, Artifact, ContextEntry, TaskStatus};
-use agentgc_core::storage::SqliteStorage;
-use agentgc_core::{AgentError as CoreAgentError, AgentGC as CoreAgentGC};
+use agentgc::llm::AzureOpenAIClient;
+use agentgc::memory::Memory;
+use agentgc::schema::{ActiveTask, AgentState, Artifact, ContextEntry, TaskStatus};
+use agentgc::storage::SqliteStorage;
+use agentgc::{AgentError as CoreAgentError, AgentGC as CoreAgentGC};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 

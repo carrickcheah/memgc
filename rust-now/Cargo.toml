@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["agentgc-core", "agentgc-bindings", "agentgc-bindings-napi", "agentgc-ui"]
+members = ["agentgc", "agentgc-bindings", "agentgc-bindings-napi", "agentgc-ui"]
 
 # Release-profile tuning applies to all members. The motivation is the
 # napi-rs `.node` binary distributed via npm — smaller artifacts mean
-# faster `bun add agentgc` installs. The other crates (agentgc-core
+# faster `bun add agentgc` installs. The other crates (agentgc
 # rlib, agentgc-ui binary) inherit the same tuning at no cost.
 [profile.release]
 lto = true

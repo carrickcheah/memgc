@@ -35,7 +35,7 @@ different things** — see "What each benchmark actually measures" below.
 | 100-turn cost (cache-trap model) | ~1.0× (essentially break-even) | Honest disclosure: under prompt-caching at low mutation rates, AgentGC's consolidate overhead cancels the per-turn savings. AgentGC's real value is for history growth + high-mutation autonomous agents. |
 
 Numbers measured with the harness in
-[`rust-now/agentgc-core/examples/validation_suite.rs`](../../rust-now/agentgc-core/examples/validation_suite.rs).
+[`rust-now/agentgc/examples/validation_suite.rs`](../../rust-now/agentgc/examples/validation_suite.rs).
 Latest report: [`2026-05-04-cost-and-latency.md`](2026-05-04-cost-and-latency.md).
 
 ## Capability matrix (post-M8a, 2026-05-04)

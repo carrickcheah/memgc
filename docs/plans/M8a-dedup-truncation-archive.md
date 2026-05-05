@@ -41,13 +41,13 @@ Estimated effort: **3-4 focused days** total. Pattern 3 is ~half the work becaus
 
 | File | Edit |
 | --- | --- |
-| `rust-now/agentgc-core/src/memory.rs` | Add `content_hash: String` field to `Memory`. Hash function helper `Memory::compute_hash(content: &str) -> String`. Default is computed at `Memory::new` time. |
-| `rust-now/agentgc-core/migrations/sqlite/20260506000001_content_hash.sql` | **New file.** `ALTER TABLE agentgc_memories ADD COLUMN content_hash TEXT NOT NULL DEFAULT ''` + a UNIQUE index on `(scope, content_hash)` to prevent races. |
-| `rust-now/agentgc-core/src/storage/mod.rs` | New trait method `find_by_hash(scope: &str, hash: &str) -> Option<Memory>`. Default impl uses `query` + filter. Adapters override. |
-| `rust-now/agentgc-core/src/storage/in_memory.rs` | Override `find_by_hash` for O(n) scan. |
-| `rust-now/agentgc-core/src/storage/sqlite.rs` | Override `find_by_hash` with indexed lookup. Update INSERT/upsert/`row_to_memory` for the new column. |
-| `rust-now/agentgc-core/src/extract.rs` | After LLM extraction, hash the content and call `storage.find_by_hash(scope, hash)` first. If hit: bump recall signals on the existing row, return it. If miss: save new row. |
-| `rust-now/agentgc-core/src/storage/contract.rs` | Three new tests: `find_by_hash_returns_none_when_missing`, `find_by_hash_returns_existing_row`, `extract_dedupes_identical_content_in_same_scope`. |
+| `rust-now/agentgc/src/memory.rs` | Add `content_hash: String` field to `Memory`. Hash function helper `Memory::compute_hash(content: &str) -> String`. Default is computed at `Memory::new` time. |
+| `rust-now/agentgc/migrations/sqlite/20260506000001_content_hash.sql` | **New file.** `ALTER TABLE agentgc_memories ADD COLUMN content_hash TEXT NOT NULL DEFAULT ''` + a UNIQUE index on `(scope, content_hash)` to prevent races. |
+| `rust-now/agentgc/src/storage/mod.rs` | New trait method `find_by_hash(scope: &str, hash: &str) -> Option<Memory>`. Default impl uses `query` + filter. Adapters override. |
+| `rust-now/agentgc/src/storage/in_memory.rs` | Override `find_by_hash` for O(n) scan. |
+| `rust-now/agentgc/src/storage/sqlite.rs` | Override `find_by_hash` with indexed lookup. Update INSERT/upsert/`row_to_memory` for the new column. |
+| `rust-now/agentgc/src/extract.rs` | After LLM extraction, hash the content and call `storage.find_by_hash(scope, hash)` first. If hit: bump recall signals on the existing row, return it. If miss: save new row. |
+| `rust-now/agentgc/src/storage/contract.rs` | Three new tests: `find_by_hash_returns_none_when_missing`, `find_by_hash_returns_existing_row`, `extract_dedupes_identical_content_in_same_scope`. |
 
 ## Hash design
 
@@ -88,8 +88,8 @@ Already have `sha1` in scope from M7a phase 2 (or add it). MD5 was Mem0's choice
 
 | File | Edit |
 | --- | --- |
-| `rust-now/agentgc-core/src/consolidate.rs` | New private fn `truncate_if_oversized(payload: &str) -> Cow<str>`. Apply before the wrap + format step (currently before `<relevant-memories>` tagging). |
-| `rust-now/agentgc-core/src/consolidate.rs` (tests) | Three new tests: `consolidate_passes_undersized_payload_unchanged`, `consolidate_truncates_oversized_payload`, `truncation_keeps_head_and_tail_with_marker`. |
+| `rust-now/agentgc/src/consolidate.rs` | New private fn `truncate_if_oversized(payload: &str) -> Cow<str>`. Apply before the wrap + format step (currently before `<relevant-memories>` tagging). |
+| `rust-now/agentgc/src/consolidate.rs` (tests) | Three new tests: `consolidate_passes_undersized_payload_unchanged`, `consolidate_truncates_oversized_payload`, `truncation_keeps_head_and_tail_with_marker`. |
 
 ## Algorithm
 
@@ -143,13 +143,13 @@ Memory rows become first-class versioned objects. Updates produce a new row with
 
 | File | Edit |
 | --- | --- |
-| `rust-now/agentgc-core/src/memory.rs` | Add `status: MemoryStatus`, `version: u32`, `lineage_id: Uuid` fields. New enum `MemoryStatus { Active, Archived, Deleted }`. Defaults: status=Active, version=1, lineage_id=id. |
-| `rust-now/agentgc-core/migrations/sqlite/20260506000002_status_version_lineage.sql` | **New file.** `ALTER TABLE agentgc_memories ADD COLUMN status TEXT NOT NULL DEFAULT 'active'; ADD COLUMN version INTEGER NOT NULL DEFAULT 1; ADD COLUMN lineage_id TEXT NOT NULL DEFAULT '';` Then `UPDATE agentgc_memories SET lineage_id = id WHERE lineage_id = ''` to backfill. New index on `lineage_id`. |
-| `rust-now/agentgc-core/src/storage/mod.rs` | Two new trait methods: `archive(id: Uuid) -> Result<()>` and `history(lineage_id: Uuid) -> Result<Vec<Memory>>`. Update `Query` to add `include_archived: bool` (default false). |
-| `rust-now/agentgc-core/src/storage/in_memory.rs` | Override `archive` (flip status, bump version on the lineage's max-version row). Override `history` (filter map by lineage_id). Update `query` to apply `include_archived` filter. |
-| `rust-now/agentgc-core/src/storage/sqlite.rs` | Override `archive` and `history`. Update INSERT/upsert + `row_to_memory` for three new columns. Update SELECT to filter `WHERE status = 'active'` by default. |
-| `rust-now/agentgc-core/src/storage/contract.rs` | Six new tests covering archive, history, and default-active filtering across both adapters. |
-| `rust-now/agentgc-core/src/lib.rs` | Re-export `MemoryStatus`. |
+| `rust-now/agentgc/src/memory.rs` | Add `status: MemoryStatus`, `version: u32`, `lineage_id: Uuid` fields. New enum `MemoryStatus { Active, Archived, Deleted }`. Defaults: status=Active, version=1, lineage_id=id. |
+| `rust-now/agentgc/migrations/sqlite/20260506000002_status_version_lineage.sql` | **New file.** `ALTER TABLE agentgc_memories ADD COLUMN status TEXT NOT NULL DEFAULT 'active'; ADD COLUMN version INTEGER NOT NULL DEFAULT 1; ADD COLUMN lineage_id TEXT NOT NULL DEFAULT '';` Then `UPDATE agentgc_memories SET lineage_id = id WHERE lineage_id = ''` to backfill. New index on `lineage_id`. |
+| `rust-now/agentgc/src/storage/mod.rs` | Two new trait methods: `archive(id: Uuid) -> Result<()>` and `history(lineage_id: Uuid) -> Result<Vec<Memory>>`. Update `Query` to add `include_archived: bool` (default false). |
+| `rust-now/agentgc/src/storage/in_memory.rs` | Override `archive` (flip status, bump version on the lineage's max-version row). Override `history` (filter map by lineage_id). Update `query` to apply `include_archived` filter. |
+| `rust-now/agentgc/src/storage/sqlite.rs` | Override `archive` and `history`. Update INSERT/upsert + `row_to_memory` for three new columns. Update SELECT to filter `WHERE status = 'active'` by default. |
+| `rust-now/agentgc/src/storage/contract.rs` | Six new tests covering archive, history, and default-active filtering across both adapters. |
+| `rust-now/agentgc/src/lib.rs` | Re-export `MemoryStatus`. |
 
 ## Lineage semantics
 

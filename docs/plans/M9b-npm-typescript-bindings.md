@@ -68,7 +68,7 @@ Add a fourth workspace member that wraps the same surface uniffi exposes, but fo
 Crate layout:
 ```
 rust-now/agentgc-bindings-napi/
-├── Cargo.toml                 # cdylib, depends on agentgc-core + napi + napi-derive
+├── Cargo.toml                 # cdylib, depends on agentgc + napi + napi-derive
 ├── build.rs                   # napi-build for bindgen
 ├── package.json               # @napi-rs/cli wired to `napi build`
 ├── src/
@@ -105,7 +105,7 @@ export class AgentGCError extends Error {
 
 **Done when:**
 - `cd rust-now/agentgc-bindings-napi && bun run build` produces `agentgc.<host-triple>.node`
-- `bun test` round-trips through the YAML schema (mirroring the Rust integration test in `agentgc-core/tests/`)
+- `bun test` round-trips through the YAML schema (mirroring the Rust integration test in `agentgc/tests/`)
 - The error envelope matches Python's six-variant shape (verified by a unit test that asserts `err.code === 'GOVERNOR'` on an oversized payload)
 - `cargo clippy --all-targets -p agentgc-bindings-napi` clean
 - The Rust workspace still builds — no regression to the uniffi crate
@@ -224,4 +224,4 @@ When all sub-phases above are `[x]` AND the bundle done-definition is met AND ev
 
 ## After M9b: M9c (parked)
 
-Per user direction (2026-05-05): once M9b ships, the next milestone is **M9c — crates.io publish**. Sub-phases TBD; will be planned at M9c-A time. Goal: stake the `agentgc` and/or `agentgc-core` name on crates.io and publish v0.0.2 of the Rust core as a real consumable crate.
+Per user direction (2026-05-05): once M9b ships, the next milestone is **M9c — crates.io publish**. Sub-phases TBD; will be planned at M9c-A time. Goal: stake the `agentgc` and/or `agentgc` name on crates.io and publish v0.0.2 of the Rust core as a real consumable crate.

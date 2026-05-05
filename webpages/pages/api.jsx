@@ -132,14 +132,14 @@ MockEmbedder::new(canned_responses, dimensions)`,
           <div className="eyebrow">API · v0.0.2</div>
           <h1 className="h1">API Reference.</h1>
           <p className="lede">
-            The complete public surface of <code>agentgc-core</code>. Six top-level operations on
+            The complete public surface of <code>agentgc</code>. Six top-level operations on
             the <code>AgentGC</code> handle, three pluggable traits (Storage / LLM / Embedder),
             and a handful of supporting types. The Python wheel exposes a strict subset; the Rust
             crate has the full surface.
           </p>
 
           <Callout type="info" title="Two surfaces, one library">
-            The Rust API (<code>use agentgc_core::*</code>) is the source of truth. The Python wheel
+            The Rust API (<code>use agentgc::*</code>) is the source of truth. The Python wheel
             (<code>uv add agentgc</code>) re-exports a curated subset via uniffi. Both share the
             same on-disk schema; you can drive a SQLite file from one and read it from the other.
           </Callout>
@@ -211,7 +211,7 @@ MockEmbedder::new(canned_responses, dimensions)`,
 
           <h2 id="memory" className="h2">Memory</h2>
           <p>The core row type. Every field is part of the public schema.</p>
-          <CodeBlock filename="agentgc_core::memory" code={memoryShape.code} raw={memoryShape.raw} />
+          <CodeBlock filename="agentgc::memory" code={memoryShape.code} raw={memoryShape.raw} />
 
           <p>
             <code>scope</code> is the partition key — every retrieve query starts with a scope,
@@ -235,7 +235,7 @@ MockEmbedder::new(canned_responses, dimensions)`,
             <code> SqliteStorage</code>, <code>PostgresStorage</code>, <code>InMemoryStorage</code>.
             All three pass the same ~70-test contract suite, byte-identical.
           </p>
-          <CodeBlock filename="agentgc_core::storage" code={storageTrait.code} raw={storageTrait.raw} />
+          <CodeBlock filename="agentgc::storage" code={storageTrait.code} raw={storageTrait.raw} />
 
           <Callout type="note" title="Native AFIT, no async-trait">
             Methods use Rust 1.95's native Async-Fn-In-Trait. No <code>#[async_trait]</code> macro
@@ -249,7 +249,7 @@ MockEmbedder::new(canned_responses, dimensions)`,
             Async + batch. Send <code>Vec&lt;String&gt;</code> in, get{' '}
             <code>Vec&lt;Vec&lt;f32&gt;&gt;</code> back in the same order.
           </p>
-          <CodeBlock filename="agentgc_core::llm::embedder" code={embedderTrait.code} raw={embedderTrait.raw} />
+          <CodeBlock filename="agentgc::llm::embedder" code={embedderTrait.code} raw={embedderTrait.raw} />
 
           <h2 id="errors" className="h2">Errors</h2>
           <p>

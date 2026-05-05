@@ -2,7 +2,7 @@
 //!
 //! Mirrors the uniffi Python surface in `agentgc-bindings/`. The two
 //! binding crates intentionally coexist: uniffi → Python wheel,
-//! napi-rs → npm package. They share `agentgc-core` but neither
+//! napi-rs → npm package. They share `agentgc` but neither
 //! shares Row types with the other.
 //!
 //! Concrete-type binding: `SqliteStorage` + `AzureOpenAIClient`.

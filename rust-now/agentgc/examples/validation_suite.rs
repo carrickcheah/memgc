@@ -10,7 +10,7 @@
 //! 4. Projects cost over a 100-turn agent loop with vs without AgentGC
 //!
 //! Reads the same four AZURE_OPENAI_* env vars as `azure_smoke`. Run with:
-//!     cargo run --example validation_suite -p agentgc-core
+//!     cargo run --example validation_suite -p agentgc
 //!
 //! Writes a markdown report to `target/validation_<timestamp>.md`.
 

@@ -23,7 +23,7 @@ const MESSAGE = [
   '    uv pip install agentgc    (one-off in any venv)',
   '',
   'Or drive the Rust crate directly:',
-  '    cargo add agentgc-core --git https://github.com/carrickcheah/agentgc',
+  '    cargo add agentgc --git https://github.com/carrickcheah/agentgc',
   '',
   'Follow https://github.com/carrickcheah/agentgc for the TypeScript release.',
 ].join('\n');

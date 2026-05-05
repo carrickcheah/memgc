@@ -42,7 +42,7 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 
 ## Local Web UI
 
-- [x] **UI-A** — `Storage::dry_sweep` + `score_breakdown` + audit ring buffer (in agentgc-core)
+- [x] **UI-A** — `Storage::dry_sweep` + `score_breakdown` + audit ring buffer (in agentgc)
 - [x] **UI-B** — `agentgc-ui` crate scaffold (axum + Bun + React + Vite + Tailwind)
 - [x] **UI-C** — 5 read-only handlers (scopes, memory, lineage, sweep preview, audit) — committed in same commit as UI-B
 - [x] **UI-D** — 5 React views (scope explorer, row inspector, lineage timeline, sweep preview, recent activity) — committed in same commit as UI-B
@@ -71,12 +71,12 @@ When v0.0.2 is live, evaluate which platform to add first based on user demand.
 
 ## M9c — crates.io publish
 
-Adds `cargo add agentgc-core` to the install matrix, alongside the existing `uv add agentgc` (PyPI) and `bun add agentgc` (npm). Names verified available on crates.io as of 2026-05-05.
+Adds `cargo add agentgc` to the install matrix, alongside the existing `uv add agentgc` (PyPI) and `bun add agentgc` (npm). Names verified available on crates.io as of 2026-05-05.
 
-- [x] **M9c-A** — Cargo.toml publishability audit + `cargo publish --dry-run` — agentgc-core packaged 40 files / 137KB compressed; verifies cleanly with no warnings
-- [BLOCKED-USER] **M9c-B** — First publish: `agentgc-core@0.0.2` on crates.io. Genuine blocker: crates.io requires a browser-issued API token OR a "pending trusted publisher" config — both require user action on crates.io.org. Workflow ready (`.github/workflows/publish-cargo.yml`); user one-time action: <https://crates.io/me/tokens> create token + `gh secret set CARGO_REGISTRY_TOKEN`, OR <https://crates.io/me/pending-publishers> add pending trusted publisher (repo `carrickcheah/agentgc`, workflow `publish-cargo.yml`, env `cargo`).
+- [x] **M9c-A** — Cargo.toml publishability audit + `cargo publish --dry-run` — agentgc packaged 40 files / 137KB compressed; verifies cleanly with no warnings
+- [BLOCKED-USER] **M9c-B** — First publish: `agentgc@0.0.2` on crates.io. Genuine blocker: crates.io requires a browser-issued API token OR a "pending trusted publisher" config — both require user action on crates.io.org. Workflow ready (`.github/workflows/publish-cargo.yml`); user one-time action: <https://crates.io/me/tokens> create token + `gh secret set CARGO_REGISTRY_TOKEN`, OR <https://crates.io/me/pending-publishers> add pending trusted publisher (repo `carrickcheah/agentgc`, workflow `publish-cargo.yml`, env `cargo`).
 - [ ] **M9c-C** — Configure crates.io trusted publisher for subsequent CI publishes
-- [ ] **M9c-D** — README quickstart adds `cargo add agentgc-core`
+- [ ] **M9c-D** — README quickstart adds `cargo add agentgc`
 
 ## M9.1 — Windows VM + extended platform binaries
 
@@ -84,7 +84,7 @@ Provisions a dedicated Windows VM via the Microsoft Azure Sponsorship subscripti
 
 - [x] **M9.1-W-A** — Provisioned `agentgc-win-vm` via `az` CLI: Standard_B2ms (2 vCPU, 8GB RAM, burstable), Windows Server 2022 Datacenter, 128GB OS disk, southeast-asia, RG-AI-CONTACT-VM (same as ai-contact-vm). Public IP 4.193.225.143; NSG locked down (no inbound — management via `az vm run-command invoke`). Auto-shutdown configured for 23:00 SGT (15:00 UTC). Admin password stored locally outside repo.
 - [x] **M9.1-W-B** — Toolchain installed via `az vm run-command` (no RDP/WinRM): Visual Studio 2022 Build Tools (VCTools workload), Rust 1.95.0 with x86_64-pc-windows-msvc, Node 24.0.0, Python 3.12.10, Bun 1.3.13. Runner `agentgc-windows-runner` registered with labels {self-hosted, Windows, X64, azure}, running as Windows service (StartType=Automatic).
-- [WIP] **M9.1-W-C** — Extend npm distribution to Linux + Windows. Going with bundled-umbrella (both .node files inside the single agentgc package) instead of the optionalDependencies + sub-packages model — avoids the per-platform trusted-publisher click-through. Bumps to v0.1.0 (breaking install profile: drops `os: ["linux"]` lock).
+- [x] **M9.1-W-C** — `agentgc@0.1.0` LIVE on npm with Linux x64 + Windows x64 binaries bundled into a single umbrella (run 25387632604). Drops `os: ["linux"]` lock; new `os: ["linux","win32"], cpu: ["x64"]`. Auto-generated `index.js` loader picks the right `.node` at import time. Tarball ~10MB unpacked.
 - [ ] **M9.1-W-D** — Add Windows job to build-python-wheels.yml + publish v0.0.2 to PyPI
 - [ ] **M9.1-W-E** — Fresh-install validation on Windows VM (bun + uv); transcript at `docs/validation/2026-05-XX-windows-quickstart.md`
 
