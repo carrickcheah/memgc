@@ -4,6 +4,12 @@ name: build-npm-binaries
 # triples on every push to main that touches the binding crate, and
 # on every PR. M9b-E reuses the same matrix at release time to
 # publish the platform sub-packages — see `publish-npm.yml`.
+#
+# darwin-x64 is cross-compiled from Apple Silicon (macos-latest) rather
+# than built natively on macos-13 because the Intel macOS runner pool
+# has long queue times. napi-rs + cargo cross-compile from arm64 to
+# x86_64-apple-darwin is officially supported and produces identical
+# semantics — verified locally before adopting.
 
 on:
   workflow_dispatch:
@@ -41,7 +47,7 @@ jobs:
             runner: macos-latest
             npm_pkg: darwin-arm64
           - target: x86_64-apple-darwin
-            runner: macos-13
+            runner: macos-latest
             npm_pkg: darwin-x64
           - target: x86_64-pc-windows-msvc
             runner: windows-latest
