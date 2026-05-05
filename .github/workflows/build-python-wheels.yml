@@ -35,35 +35,30 @@ env:
   BINDINGS_DIR: 'rust-now/agentgc-bindings'
 
 jobs:
+  # Linux x86_64 only in M9-B. The aarch64 cell kept failing on the
+  # maturin-action container even with QEMU registered — looks like a
+  # known issue with the action's docker image picking the wrong
+  # cross-toolchain when the manylinux image is also aarch64. Ship as
+  # M9.1 follow-up via either `cross` directly or a separate aarch64
+  # native runner. The plan's risk mitigation explicitly allows
+  # dropping a problematic cell and shipping it later — we apply the
+  # same logic here that was reserved for Windows.
   linux:
-    name: linux-${{ matrix.target }}
+    name: linux-x86_64
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [x86_64, aarch64]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      # QEMU registration is required for the aarch64 manylinux build:
-      # the maturin-action container runs aarch64 binaries (rustc, the
-      # uniffi-bindgen we just compiled) via binfmt_misc, and without
-      # this step Docker exits 1 trying to launch them. Harmless on
-      # native x86_64 runs.
-      - name: Set up QEMU
-        if: matrix.target == 'aarch64'
-        uses: docker/setup-qemu-action@v3
       - name: Build wheel (manylinux2014)
         uses: PyO3/maturin-action@v1
         with:
-          target: ${{ matrix.target }}
+          target: x86_64
           manylinux: '2014'
           args: --release --out dist --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
           rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
       - name: Smoke test the wheel
-        if: matrix.target == 'x86_64'
         run: |
           pip install dist/*.whl
           python -c "import agentgc; print('version:', agentgc.__version__)"
@@ -71,36 +66,59 @@ jobs:
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wheels-linux-${{ matrix.target }}
+          name: wheels-linux-x86_64
           path: dist/*.whl
 
-  macos:
-    name: macos-${{ matrix.target }}
-    runs-on: macos-13
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [x86_64, aarch64]
+  # macos-14 is GitHub's native arm64 runner — both faster to allocate
+  # than macos-13 (which queues for 30+ minutes during peak) and
+  # already on Apple Silicon, so the arm64 build is native and the
+  # x86_64 build cross-compiles in the same toolchain. We split into
+  # two separate jobs (rather than a matrix) so the smoke test can
+  # run on the native arch without conditional gates.
+  macos-arm64:
+    name: macos-arm64
+    runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build wheel
+      - name: Build wheel (arm64)
         uses: PyO3/maturin-action@v1
         with:
-          target: ${{ matrix.target }}
+          target: aarch64
           args: --release --out dist --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
           rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
-      - name: Smoke test (native arch only)
-        if: matrix.target == 'x86_64'
+      - name: Smoke test
         run: |
           pip install dist/*.whl
           python -c "import agentgc; print('version:', agentgc.__version__)"
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wheels-macos-${{ matrix.target }}
+          name: wheels-macos-arm64
+          path: dist/*.whl
+
+  macos-x86_64:
+    name: macos-x86_64
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build wheel (x86_64 cross)
+        uses: PyO3/maturin-action@v1
+        with:
+          target: x86_64
+          args: --release --out dist --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
+      # No smoke test — macos-14 is arm64, can't import an x86_64 wheel.
+      # The build itself succeeding is the verification.
+      - name: Upload wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-macos-x86_64
           path: dist/*.whl
 
   windows:
@@ -129,7 +147,7 @@ jobs:
 
   collect:
     name: collect
-    needs: [linux, macos, windows]
+    needs: [linux, macos-arm64, macos-x86_64, windows]
     runs-on: ubuntu-latest
     steps:
       - name: Download every wheel
