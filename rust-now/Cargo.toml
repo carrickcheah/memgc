@@ -10,3 +10,13 @@ members = ["agentgc-core", "agentgc-bindings", "agentgc-bindings-napi", "agentgc
 lto = true
 strip = "symbols"
 codegen-units = 1
+
+# uniffi (agentgc-bindings) embeds metadata into the .so / .dylib that
+# `uniffi-bindgen --library` reads at wheel-build time. On Linux ELF,
+# `strip = "symbols"` removes those sections — uniffi-bindgen runs
+# silently and produces an empty wrapper, so the wheel ships without
+# the Python AgentGc class. macOS Mach-O is more permissive, which is
+# why local builds worked while the manylinux runner build did not.
+# Override: keep symbols on this crate only.
+[profile.release.package.agentgc-bindings]
+strip = false
