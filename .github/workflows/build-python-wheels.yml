@@ -1,20 +1,13 @@
 name: build-python-wheels
 
-# Build the Python wheel via maturin on the agentgc Azure VM
-# self-hosted runner. Mirrors the M9b-E pattern: avoid GitHub-hosted
-# billing by running CI under the user's Azure subscription. Linux
-# x86_64 (manylinux2014) only — macOS arm64+x64 and Windows x64
-# wheels deferred to M9.1, the same window where the npm bindings
-# pick up additional platform coverage.
+# Build Python wheels via maturin on Azure self-hosted runners.
+# v0.1.0 (M9.1-W) extends coverage to Linux x86_64 + Windows x64.
+# macOS arm64+x64 wheels still deferred to M9.2 (no Mac runner yet).
 #
-# v0.0.1 already shipped to PyPI with the full 4-platform wheel set
-# (run 25358409793). v0.0.2 stays unpublished on PyPI until M9.1
-# adds the deferred platforms back; pyproject.toml carries 0.0.2
-# as the in-flight version and a v0.0.2 PyPI release will only land
-# once parity with v0.0.1's platform matrix is restored.
-#
-# Security: only consumes static matrix values — no untrusted user
-# input is interpolated into `run:` steps.
+# v0.0.1 shipped to PyPI with the full 4-platform set (run 25358409793).
+# v0.0.2 stayed unpublished due to platform regression risk; v0.0.3
+# will republish once Linux + Windows wheels are validated and macOS
+# wheels can be backported from v0.0.1's set if needed.
 
 on:
   workflow_dispatch:
@@ -57,9 +50,6 @@ jobs:
           rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
       - name: Smoke test the wheel
         run: |
-          # Always recreate the venv — self-hosted runners persist /tmp
-          # across runs, so a stale agentgc install would mask broken
-          # wheels (pip sees same-version-already-installed and skips).
           rm -rf /tmp/agentgc-wheel-smoke
           python -m venv /tmp/agentgc-wheel-smoke
           /tmp/agentgc-wheel-smoke/bin/pip install --force-reinstall dist/*.whl
@@ -70,9 +60,37 @@ jobs:
           name: wheels-linux-x86_64
           path: dist/*.whl
 
+  windows:
+    name: windows-x64
+    runs-on: [self-hosted, Windows, X64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: x64
+          args: --release --out dist --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - name: Smoke test the wheel
+        shell: pwsh
+        run: |
+          $venv = "$env:TEMP\agentgc-wheel-smoke"
+          if (Test-Path $venv) { Remove-Item -Recurse -Force $venv }
+          python -m venv $venv
+          & "$venv\Scripts\pip.exe" install --force-reinstall (Get-ChildItem dist\*.whl).FullName
+          & "$venv\Scripts\python.exe" -c "import agentgc; assert hasattr(agentgc, 'AgentGC'), 'AgentGC missing'; print('agentgc wheel ok, version:', agentgc.__version__)"
+      - name: Upload wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-windows-x64
+          path: dist/*.whl
+
   collect:
     name: collect
-    needs: [linux]
+    needs: [linux, windows]
     runs-on: [self-hosted, Linux, X64]
     steps:
       - name: Download every wheel

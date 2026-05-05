@@ -51,7 +51,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: agentgc-linux-x64-gnu
-          path: rust-now/agentgc-bindings-napi/agentgc.linux-x64-gnu.node
+          path: |
+            rust-now/agentgc-bindings-napi/agentgc.linux-x64-gnu.node
+            rust-now/agentgc-bindings-napi/index.js
+            rust-now/agentgc-bindings-napi/index.d.ts
           if-no-files-found: error
           retention-days: 7
 
@@ -113,13 +116,15 @@ jobs:
           name: agentgc-win32-x64-msvc
           path: rust-now/agentgc-bindings-napi/_artifacts/windows
 
-      - name: Stage both .node files into umbrella root
+      - name: Stage both .node files + JS bindings into umbrella root
         working-directory: rust-now/agentgc-bindings-napi
         shell: bash
         run: |
           mv _artifacts/linux/agentgc.linux-x64-gnu.node .
+          mv _artifacts/linux/index.js .
+          mv _artifacts/linux/index.d.ts .
           mv _artifacts/windows/agentgc.win32-x64-msvc.node .
-          ls -la *.node
+          ls -la *.node index.js index.d.ts
 
       - name: Sanity-check the umbrella package
         working-directory: rust-now/agentgc-bindings-napi
