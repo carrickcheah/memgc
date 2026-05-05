@@ -412,6 +412,43 @@ cat docs/validation/2026-05-04-cost-and-latency.md
 
 ---
 
+## Local web UI — read-only memory inspector
+
+The `agentgc-ui` crate is a small axum + React + Tailwind binary that
+shows you what's in your AgentGC memory store. Five views:
+
+- **Scope explorer** — drill into the memories under each scope, with
+  an Active / Active+Archived status filter
+- **Row inspector** — full content + a horizontal bar chart of the
+  six score components (frequency · relevance · diversity · recency ·
+  consolidation · conceptual) so you see *why* a row is surviving or
+  about to be collected
+- **Lineage timeline** — vertical version chain for any row's
+  `lineage_id`, with status pill colors (Active / Archived / Deleted)
+- **Sweep preview** — a dry-run of `Storage::sweep` under the current
+  config: scanned / keep / collect / expire counts plus the per-row
+  classification, before you flip the trigger on the real sweep
+- **Recent activity** — opt-in audit log of every `extract`,
+  `retrieve`, `consolidate`, `sweep` operation (wired up via
+  `AgentGC::with_audit_log(1000)` on the host process)
+
+```bash
+# One-shot: build SPA, seed a demo database, boot the UI
+cd rust-now/agentgc-ui
+./build-and-run.sh
+# → http://127.0.0.1:7676
+
+# Or against your own SQLite / Postgres database
+./build-and-run.sh --skip-seed --storage sqlite:///path/to/your.db
+```
+
+The Rust binary embeds the React build via `rust-embed` so deployment
+is one self-contained executable — no separate `static/` directory to
+ship. Localhost-only by default (`--host 127.0.0.1`); SSO is
+Enterprise-tier territory.
+
+---
+
 ## Pricing
 
 We follow the Qdrant model: **local is 100% free, forever.**
@@ -438,7 +475,7 @@ No token caps. No "pay per storage". You only pay for the memory intelligence or
 - [x] M8b — vector retrieval (`PostgresStorage` + pgvector, BM25 hybrid recall, query-adaptive sigmoid)
 - [ ] M9 — Python wheel via `maturin`, npm publish, `uv add agentgc` works
 - [x] LongMemEval benchmark run — **R@5 = 0.984** on the 450-question held-out split with M8b hybrid retrieval + Azure text-embedding-3-large (target was ≥ 80%). Methodology + reproduction in [`docs/validation/2026-05-05-longmemeval-held-out.md`](docs/validation/2026-05-05-longmemeval-held-out.md).
-- [ ] Local Web UI (read-only memory inspection)
+- [x] Local Web UI — read-only memory inspector with five views (scope explorer, row inspector, lineage timeline, sweep preview, recent activity). `cd rust-now/agentgc-ui && ./build-and-run.sh`. Pure Rust binary; React SPA embedded via `rust-embed`.
 - [ ] Cloud API tier
 - [ ] Enterprise local (SSO, audit logs)
 

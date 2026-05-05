@@ -39,7 +39,7 @@ async fn axum_test_server_compiles_against_workspace() {
     // Trivial smoke: a `TestServer` can be constructed against an
     // empty router. This fails to compile when axum or axum-test
     // versions drift, which is the actual signal we want.
-    use axum::{routing::get, Router};
+    use axum::{Router, routing::get};
     let app: Router = Router::new().route("/ping", get(|| async { "pong" }));
     let server = TestServer::new(app).expect("build axum-test TestServer");
     let response = server.get("/ping").await;
