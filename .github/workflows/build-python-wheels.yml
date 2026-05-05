@@ -1,24 +1,26 @@
 name: build-python-wheels
 
-# M9-B — cross-compile the Python wheel via maturin for the publish
-# targets the M9 plan locks in: manylinux2014 (x86_64 + aarch64),
-# macos (x86_64 + arm64), and windows (x64). Each matrix cell
-# produces a wheel artifact and verifies that `import agentgc`
-# succeeds on the same OS/arch the wheel was built for.
+# Build the Python wheel via maturin on the agentgc Azure VM
+# self-hosted runner. Mirrors the M9b-E pattern: avoid GitHub-hosted
+# billing by running CI under the user's Azure subscription. Linux
+# x86_64 (manylinux2014) only — macOS arm64+x64 and Windows x64
+# wheels deferred to M9.1, the same window where the npm bindings
+# pick up additional platform coverage.
 #
-# Security note: this workflow only consumes static matrix values
-# and `github.ref` — no untrusted user input (issue titles, PR
-# descriptions, commit messages) is ever interpolated into a `run:`
-# step, so the standard "GitHub Actions injection" failure modes
-# don't apply here.
+# v0.0.1 already shipped to PyPI with the full 4-platform wheel set
+# (run 25358409793). v0.0.2 stays unpublished on PyPI until M9.1
+# adds the deferred platforms back; pyproject.toml carries 0.0.2
+# as the in-flight version and a v0.0.2 PyPI release will only land
+# once parity with v0.0.1's platform matrix is restored.
+#
+# Security: only consumes static matrix values — no untrusted user
+# input is interpolated into `run:` steps.
 
 on:
   workflow_dispatch:
   push:
     tags:
       - 'v*'
-    branches:
-      - main
   pull_request:
     paths:
       - 'rust-now/agentgc-bindings/**'
@@ -27,25 +29,20 @@ on:
       - '.github/workflows/build-python-wheels.yml'
 
 env:
-  # Pin the Rust toolchain so wheels built across matrix cells use
-  # the same compiler, matching `rust-now/rust-toolchain.toml`.
   RUST_TOOLCHAIN: '1.95.0'
-  # Where the bindings crate lives. Centralized so we don't repeat
-  # the path in every job.
   BINDINGS_DIR: 'rust-now/agentgc-bindings'
 
+permissions:
+  contents: read
+
+concurrency:
+  group: build-python-wheels-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  # Linux x86_64 only in M9-B. The aarch64 cell kept failing on the
-  # maturin-action container even with QEMU registered — looks like a
-  # known issue with the action's docker image picking the wrong
-  # cross-toolchain when the manylinux image is also aarch64. Ship as
-  # M9.1 follow-up via either `cross` directly or a separate aarch64
-  # native runner. The plan's risk mitigation explicitly allows
-  # dropping a problematic cell and shipping it later — we apply the
-  # same logic here that was reserved for Windows.
   linux:
     name: linux-x86_64
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -60,95 +57,19 @@ jobs:
           rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
       - name: Smoke test the wheel
         run: |
-          pip install dist/*.whl
-          python -c "import agentgc; print('version:', agentgc.__version__)"
-          python -c "import agentgc; assert hasattr(agentgc, 'AgentGC'), 'AgentGC missing'"
+          python -m venv /tmp/agentgc-wheel-smoke
+          /tmp/agentgc-wheel-smoke/bin/pip install dist/*.whl
+          /tmp/agentgc-wheel-smoke/bin/python -c "import agentgc; assert hasattr(agentgc, 'AgentGC'), 'AgentGC missing'; print('agentgc wheel ok')"
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v4
         with:
           name: wheels-linux-x86_64
           path: dist/*.whl
 
-  # macos-14 is GitHub's native arm64 runner — both faster to allocate
-  # than macos-13 (which queues for 30+ minutes during peak) and
-  # already on Apple Silicon, so the arm64 build is native and the
-  # x86_64 build cross-compiles in the same toolchain. We split into
-  # two separate jobs (rather than a matrix) so the smoke test can
-  # run on the native arch without conditional gates.
-  macos-arm64:
-    name: macos-arm64
-    runs-on: macos-14
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Build wheel (arm64)
-        uses: PyO3/maturin-action@v1
-        with:
-          target: aarch64
-          args: --release --out dist --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
-          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
-      - name: Smoke test
-        run: |
-          pip install dist/*.whl
-          python -c "import agentgc; print('version:', agentgc.__version__)"
-      - name: Upload wheel artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: wheels-macos-arm64
-          path: dist/*.whl
-
-  macos-x86_64:
-    name: macos-x86_64
-    runs-on: macos-14
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Build wheel (x86_64 cross)
-        uses: PyO3/maturin-action@v1
-        with:
-          target: x86_64
-          args: --release --out dist --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
-          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
-      # No smoke test — macos-14 is arm64, can't import an x86_64 wheel.
-      # The build itself succeeding is the verification.
-      - name: Upload wheel artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: wheels-macos-x86_64
-          path: dist/*.whl
-
-  windows:
-    name: windows-x64
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Build wheel
-        uses: PyO3/maturin-action@v1
-        with:
-          target: x64
-          args: --release --out dist --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
-          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
-      - name: Smoke test
-        run: |
-          pip install (Get-ChildItem dist\*.whl)
-          python -c "import agentgc; print('version:', agentgc.__version__)"
-      - name: Upload wheel artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: wheels-windows-x64
-          path: dist/*.whl
-
   collect:
     name: collect
-    needs: [linux, macos-arm64, macos-x86_64, windows]
-    runs-on: ubuntu-latest
+    needs: [linux]
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - name: Download every wheel
         uses: actions/download-artifact@v4
