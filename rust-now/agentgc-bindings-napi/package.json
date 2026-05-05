@@ -70,5 +70,11 @@
     "@types/node": "^20",
     "bun-types": "^1.3.13",
     "typescript": "^5.5"
+  },
+  "optionalDependencies": {
+    "agentgc-linux-x64-gnu": "0.0.2",
+    "agentgc-darwin-arm64": "0.0.2",
+    "agentgc-darwin-x64": "0.0.2",
+    "agentgc-win32-x64-msvc": "0.0.2"
   }
 }
