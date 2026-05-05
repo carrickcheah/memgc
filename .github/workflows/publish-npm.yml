@@ -1,9 +1,10 @@
 name: publish-npm
 
-# Publishes agentgc to npm via OIDC trusted publishing. Both Linux and
-# Windows .node binaries are bundled into the single umbrella package
-# (same approach as M9b-E, just with one more platform). v0.1.0 ships
-# Linux + Windows; macOS deferred to M9.2.
+# Publishes agentgc to npm via OIDC trusted publishing. Linux x64 (gnu),
+# Linux x64 (musl), and Windows x64 (msvc) .node binaries are bundled
+# into the single umbrella package (same approach as M9b-E, just with
+# more platforms). v0.1.0 shipped Linux-gnu + Windows; v0.1.1 adds
+# Linux-musl (M9.1-E). macOS deferred to M9.2.
 
 on:
   workflow_dispatch:
@@ -58,6 +59,46 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-linux-musl:
+    name: build linux-x64-musl
+    runs-on: [self-hosted, Linux, X64]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build .node (release, via Docker)
+        env:
+          BUILDER_IMAGE: messense/rust-musl-cross:x86_64-musl
+        run: |
+          HOST_UID=$(id -u)
+          HOST_GID=$(id -g)
+          docker pull "$BUILDER_IMAGE"
+          docker run --rm \
+            -v "$PWD:/build" \
+            -w /build/rust-now/agentgc-bindings-napi \
+            -e CARGO_TERM_COLOR=always \
+            -e HOST_UID="$HOST_UID" \
+            -e HOST_GID="$HOST_GID" \
+            "$BUILDER_IMAGE" \
+            bash -c '
+              set -euo pipefail
+              rustup target add x86_64-unknown-linux-musl
+              curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+              apt-get install -y nodejs
+              npm install --no-audit --no-fund
+              npx napi build --platform --release --target x86_64-unknown-linux-musl
+              ls -la *.node
+              chown -R "${HOST_UID}:${HOST_GID}" /build
+            '
+          ls -la rust-now/agentgc-bindings-napi/agentgc.linux-x64-musl.node
+      - name: Reclaim ownership (always)
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agentgc-linux-x64-musl
+          path: rust-now/agentgc-bindings-napi/agentgc.linux-x64-musl.node
+          if-no-files-found: error
+          retention-days: 7
+
   build-windows:
     name: build win32-x64-msvc
     runs-on: [self-hosted, Windows, X64]
@@ -89,7 +130,7 @@ jobs:
 
   publish:
     name: publish to npm
-    needs: [build-linux, build-windows]
+    needs: [build-linux, build-linux-musl, build-windows]
     runs-on: [self-hosted, Linux, X64]
     environment:
       name: npm
@@ -104,11 +145,17 @@ jobs:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
 
-      - name: Download Linux artifact
+      - name: Download Linux gnu artifact
         uses: actions/download-artifact@v4
         with:
           name: agentgc-linux-x64-gnu
           path: rust-now/agentgc-bindings-napi/_artifacts/linux
+
+      - name: Download Linux musl artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: agentgc-linux-x64-musl
+          path: rust-now/agentgc-bindings-napi/_artifacts/linux-musl
 
       - name: Download Windows artifact
         uses: actions/download-artifact@v4
@@ -116,13 +163,14 @@ jobs:
           name: agentgc-win32-x64-msvc
           path: rust-now/agentgc-bindings-napi/_artifacts/windows
 
-      - name: Stage both .node files + JS bindings into umbrella root
+      - name: Stage all .node files + JS bindings into umbrella root
         working-directory: rust-now/agentgc-bindings-napi
         shell: bash
         run: |
           mv _artifacts/linux/agentgc.linux-x64-gnu.node .
           mv _artifacts/linux/index.js .
           mv _artifacts/linux/index.d.ts .
+          mv _artifacts/linux-musl/agentgc.linux-x64-musl.node .
           mv _artifacts/windows/agentgc.win32-x64-msvc.node .
           ls -la *.node index.js index.d.ts
 
@@ -131,6 +179,7 @@ jobs:
         shell: bash
         run: |
           test -f agentgc.linux-x64-gnu.node || { echo "MISSING: agentgc.linux-x64-gnu.node"; exit 1; }
+          test -f agentgc.linux-x64-musl.node || { echo "MISSING: agentgc.linux-x64-musl.node"; exit 1; }
           test -f agentgc.win32-x64-msvc.node || { echo "MISSING: agentgc.win32-x64-msvc.node"; exit 1; }
           test -f index.js || { echo "MISSING: index.js"; exit 1; }
           test -f index.d.ts || { echo "MISSING: index.d.ts"; exit 1; }
