@@ -74,7 +74,7 @@ When v0.0.2 is live, evaluate which platform to add first based on user demand.
 Adds `cargo add agentgc` to the install matrix, alongside the existing `uv add agentgc` (PyPI) and `bun add agentgc` (npm). Names verified available on crates.io as of 2026-05-05.
 
 - [x] **M9c-A** — Cargo.toml publishability audit + `cargo publish --dry-run` — agentgc packaged 40 files / 137KB compressed; verifies cleanly with no warnings
-- [BLOCKED-USER] **M9c-B** — First publish: `agentgc@0.0.2` on crates.io. Genuine blocker: crates.io requires a browser-issued API token OR a "pending trusted publisher" config — both require user action on crates.io.org. Workflow ready (`.github/workflows/publish-cargo.yml`); user one-time action: <https://crates.io/me/tokens> create token + `gh secret set CARGO_REGISTRY_TOKEN`, OR <https://crates.io/me/pending-publishers> add pending trusted publisher (repo `carrickcheah/agentgc`, workflow `publish-cargo.yml`, env `cargo`).
+- [x] **M9c-B** — `agentgc@0.0.2` LIVE on crates.io (2026-05-05T17:57:05Z). 40 files / 137 KB compressed. Token issued via chrome-now agent at <https://crates.io/settings/tokens>; user verified email `cheah.carrick@gmail.com` to satisfy crates.io's first-publish gate. Reachable via `cargo add agentgc` and `cargo search agentgc`.
 - [ ] **M9c-C** — Configure crates.io trusted publisher for subsequent CI publishes
 - [ ] **M9c-D** — README quickstart adds `cargo add agentgc`
 

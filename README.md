@@ -367,18 +367,16 @@ Side-by-side capability matrix. Detailed analysis at [`docs/validation/competito
 uv add agentgc       # macOS / Linux / Windows
 ```
 
-**TypeScript / Bun (Linux x64 only for v0.0.2; macOS + Windows in M9.1):**
+**TypeScript / Bun (Linux x64 + Windows x64 in v0.1.0; macOS in M9.2):**
 
 ```bash
 bun add agentgc      # or: npm install agentgc
 ```
 
-**Rust (clone the workspace):**
+**Rust:**
 
 ```bash
-git clone https://github.com/carrickcheah/agentgc
-cd agentgc/rust-now
-cargo build --release
+cargo add agentgc    # crates.io
 ```
 
 ### Minimal example (Rust, today)
