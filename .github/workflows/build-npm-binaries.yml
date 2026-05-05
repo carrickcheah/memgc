@@ -58,43 +58,59 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install Rust toolchain (1.95.0 + target)
+        if: matrix.target != 'x86_64-unknown-linux-musl'
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.95.0'
           targets: ${{ matrix.target }}
 
-      - name: Install musl-tools (musl target only)
-        if: matrix.target == 'x86_64-unknown-linux-musl'
-        run: |
-          if ! command -v musl-gcc >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends musl-tools
-          fi
-          musl-gcc --version | head -1
-
       - uses: actions/setup-node@v4
+        if: matrix.target != 'x86_64-unknown-linux-musl'
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
 
 
       - name: Install JS deps
+        if: matrix.target != 'x86_64-unknown-linux-musl'
         working-directory: rust-now/agentgc-bindings-napi
         run: bun install --frozen-lockfile
 
-      - name: Build .node
+      - name: Build .node (gnu / msvc)
+        if: matrix.target != 'x86_64-unknown-linux-musl'
         working-directory: rust-now/agentgc-bindings-napi
         shell: bash
         env:
           BUILD_TARGET: ${{ matrix.target }}
-          # Tell cargo/rustc to use musl-gcc when building the musl
-          # target. Harmless on the gnu/msvc rows because the env var
-          # is only consulted when that specific target is being built.
-          CC_x86_64_unknown_linux_musl: musl-gcc
-          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
         run: |
           bun run build -- --target "$BUILD_TARGET"
           ls -la *.node
+
+      # Musl build path — uses napi-rs's official Docker image which
+      # ships a proper musl sysroot (so libgcc_s.so.1 resolves) and a
+      # pre-baked Rust + Node toolchain. Bare `musl-gcc` from apt does
+      # NOT work for cdylib because the system linker can't find
+      # libgcc_s when invoked from musl-gcc's restricted path.
+      - name: Build .node (musl via napi-rs Docker image)
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        env:
+          BUILDER_IMAGE: ghcr.io/napi-rs/napi-rs/nodejs-rust:lts-debian-musl
+        run: |
+          docker pull "$BUILDER_IMAGE"
+          docker run --rm \
+            -v "$PWD:/build" \
+            -w /build/rust-now/agentgc-bindings-napi \
+            -e CARGO_TERM_COLOR=always \
+            "$BUILDER_IMAGE" \
+            bash -c "
+              set -euo pipefail
+              rustup target add x86_64-unknown-linux-musl
+              corepack enable >/dev/null 2>&1 || true
+              npm install --no-audit --no-fund
+              npx napi build --platform --release --target x86_64-unknown-linux-musl
+              ls -la *.node
+            "
+          ls -la rust-now/agentgc-bindings-napi/*.node
 
       - name: Upload .node artifact
         uses: actions/upload-artifact@v4
