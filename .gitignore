@@ -26,3 +26,12 @@ __pycache__/
 # uniffi generates these into the python source tree at `maturin develop`
 # time; they are build artifacts, not source.
 rust-now/agentgc-bindings/python/agentgc/agentgc/
+
+# Node / React build artifacts (UI-B onwards)
+node_modules/
+dist/
+*.tsbuildinfo
+# Vite build output → committed at static/ for rust-embed; don't
+# also track it under the React source dir if someone runs vite
+# without --outDir override.
+rust-now/agentgc-ui/ui/static/

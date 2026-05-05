@@ -43,7 +43,7 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 ## Local Web UI
 
 - [x] **UI-A** — `Storage::dry_sweep` + `score_breakdown` + audit ring buffer (in agentgc-core)
-- [ ] **UI-B** — `agentgc-ui` crate scaffold (axum + Bun + React + Vite + Tailwind)
+- [WIP] **UI-B** — `agentgc-ui` crate scaffold (axum + Bun + React + Vite + Tailwind)
 - [ ] **UI-C** — 5 read-only handlers (scopes, memory, lineage, sweep preview, audit)
 - [ ] **UI-D** — 5 React views (scope explorer, row inspector, lineage timeline, sweep preview, recent activity)
 - [ ] **UI-E** — Bundle + smoke test + README screenshot
