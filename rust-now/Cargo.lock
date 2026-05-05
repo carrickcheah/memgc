@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "agentgc-bindings"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "agentgc-core",
  "thiserror 1.0.69",
@@ -14,7 +14,7 @@ dependencies = [
 
 [[package]]
 name = "agentgc-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "chrono",
  "hex",
@@ -37,7 +37,7 @@ dependencies = [
 
 [[package]]
 name = "agentgc-ui"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "agentgc-core",
  "axum",
