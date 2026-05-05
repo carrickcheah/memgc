@@ -1,0 +1,74 @@
+{
+  "name": "agentgc",
+  "version": "0.0.2",
+  "description": "Self-hostable AI memory for production agents — calibrated decay, audit-trail-by-default, injection-safe.",
+  "keywords": [
+    "agent",
+    "memory",
+    "llm",
+    "ai",
+    "rag",
+    "consolidate",
+    "compress",
+    "garbage-collection",
+    "agentgc"
+  ],
+  "homepage": "https://goagentgc.com",
+  "bugs": {
+    "url": "https://github.com/carrickcheah/agentgc/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/carrickcheah/agentgc.git",
+    "directory": "rust-now/agentgc-bindings-napi"
+  },
+  "license": "Apache-2.0",
+  "author": "Carrick Cheah <cheah.carrick@green-methods.com>",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js",
+      "require": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "napi build --platform --release",
+    "build:debug": "napi build --platform",
+    "prepublishOnly": "napi prepublish -t npm",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "napi": {
+    "name": "agentgc",
+    "triples": {
+      "defaults": false,
+      "additional": [
+        "x86_64-unknown-linux-gnu",
+        "aarch64-apple-darwin",
+        "x86_64-apple-darwin",
+        "x86_64-pc-windows-msvc"
+      ]
+    }
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "^2.18.4",
+    "@types/node": "^20",
+    "bun-types": "^1.3.13",
+    "typescript": "^5.5"
+  }
+}

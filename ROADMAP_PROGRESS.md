@@ -53,7 +53,7 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 Plan: [`docs/plans/M9b-npm-typescript-bindings.md`](docs/plans/M9b-npm-typescript-bindings.md) + [`docs/plans/M9b-execution-detail.md`](docs/plans/M9b-execution-detail.md) (read-only).
 
 - [x] **M9b-A** — Q10 ADR (napi-rs locked)
-- [ ] **M9b-B** — `agentgc-bindings-napi` crate scaffold + local round-trip
+- [x] **M9b-B** — `agentgc-bindings-napi` crate scaffold + local round-trip
 - [ ] **M9b-C** — Cross-compile CI matrix (linux x64, darwin arm64+x64, win32 x64)
 - [ ] **M9b-D** — TypeScript declarations + ESM/CJS dual export
 - [ ] **M9b-E** — npm publish v0.0.2 (5 packages: 1 umbrella + 4 platform)
