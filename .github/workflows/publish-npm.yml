@@ -1,0 +1,62 @@
+name: publish-npm
+
+# Publishes the agentgc placeholder package to npm using OIDC
+# trusted publishing — no NPM_TOKEN secret needed.
+#
+# To bootstrap: configure a "pending trusted publisher" in npm
+# (Settings → Trusted Publishers) with:
+#   Repository:      carrickcheah/agentgc
+#   Workflow file:   .github/workflows/publish-npm.yml
+#   Environment:     npm
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'npm dist-tag to publish under'
+        required: true
+        type: choice
+        options:
+          - latest
+          - next
+          - rc
+        default: latest
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: publish to npm
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/agentgc
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Sanity check the package
+        working-directory: rust-now/agentgc-bindings/js
+        run: |
+          npm pack --dry-run
+          node -e "const p=require('./package.json'); if(p.name!=='agentgc'){throw new Error('package name mismatch: '+p.name)}; console.log('package',p.name,'@',p.version);"
+
+      - name: Publish (with provenance)
+        working-directory: rust-now/agentgc-bindings/js
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag="${INPUT_TAG:-latest}"
+          echo "Publishing agentgc with --tag $tag"
+          npm publish --access public --provenance --tag "$tag"
