@@ -96,12 +96,17 @@ jobs:
         if: matrix.target == 'x86_64-unknown-linux-musl'
         env:
           BUILDER_IMAGE: messense/rust-musl-cross:x86_64-musl
+          HOST_UID: ${{ github.run_id }}
         run: |
+          HOST_UID=$(id -u)
+          HOST_GID=$(id -g)
           docker pull "$BUILDER_IMAGE"
           docker run --rm \
             -v "$PWD:/build" \
             -w /build/rust-now/agentgc-bindings-napi \
             -e CARGO_TERM_COLOR=always \
+            -e HOST_UID="$HOST_UID" \
+            -e HOST_GID="$HOST_GID" \
             "$BUILDER_IMAGE" \
             bash -c '
               set -euo pipefail
@@ -117,8 +122,18 @@ jobs:
               echo "=== napi build ==="
               npx napi build --platform --release --target x86_64-unknown-linux-musl
               ls -la *.node
+              echo "=== chown back to host ==="
+              chown -R "${HOST_UID}:${HOST_GID}" /build
             '
           ls -la rust-now/agentgc-bindings-napi/*.node
+
+      # Defensive cleanup: even if the chown step inside the container
+      # fails (eg the build itself errored before reaching it), reclaim
+      # ownership so the next job's checkout can clean the workspace.
+      - name: Reclaim workspace ownership (musl, always)
+        if: always() && matrix.target == 'x86_64-unknown-linux-musl'
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
 
       - name: Upload .node artifact
         uses: actions/upload-artifact@v4
