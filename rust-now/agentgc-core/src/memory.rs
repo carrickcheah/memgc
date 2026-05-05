@@ -280,9 +280,34 @@ impl Memory {
         half_life: Duration,
         tag_freq: Option<&TagFrequency>,
     ) -> f64 {
-        // log1p saturates near recall_count = 10. Beyond that the
-        // numerator keeps growing, so clamp to keep the component
-        // properly normalized in [0, 1].
+        let breakdown = self.score_breakdown(now, weights, half_life, tag_freq);
+        breakdown.weighted_total(weights)
+    }
+
+    /// Per-component score breakdown. Returns the same six components
+    /// `score()` aggregates internally, each in `[0, 1]`, before the
+    /// per-component `ScoreWeights` are applied. Powers the UI's score
+    /// breakdown bar chart (UI-D's "Row inspector" view) and any
+    /// caller doing reweighting analysis without re-implementing the
+    /// component math.
+    ///
+    /// The weighted sum is reachable via `breakdown.weighted_total(weights)`
+    /// — that's the value `score()` returns. The contract:
+    ///
+    /// ```text
+    /// score(...) == score_breakdown(...).weighted_total(weights)
+    /// ```
+    ///
+    /// is locked by a contract test in this module.
+    pub fn score_breakdown(
+        &self,
+        now: DateTime<Utc>,
+        _weights: &ScoreWeights,
+        half_life: Duration,
+        tag_freq: Option<&TagFrequency>,
+    ) -> ScoreBreakdown {
+        // log1p saturates near recall_count = 10. Clamp keeps the
+        // component normalized in [0, 1].
         let frequency = ((1.0 + f64::from(self.recall_count)).ln()
             / (1.0 + FREQUENCY_SATURATION).ln())
         .min(1.0);
@@ -295,9 +320,8 @@ impl Memory {
 
         // Exponential half-life decay: `exp(-ln(2) · age / half_life)`.
         // `last_accessed` falls back to `created_at` so a never-touched
-        // row decays from its birth, not from epoch. The `.max(0)` clamp
-        // pins recency to 1.0 for tests that construct future timestamps;
-        // without it, a negative age yields `inf`.
+        // row decays from its birth, not from epoch. `.max(0)` pins
+        // recency to 1.0 for tests with future-dated timestamps.
         let last_touch = self.last_accessed.unwrap_or(self.created_at);
         let age_seconds = (now - last_touch).num_seconds().max(0) as f64;
         let half_life_seconds = half_life.num_seconds().max(1) as f64;
@@ -307,12 +331,52 @@ impl Memory {
 
         let conceptual = (self.tags.len() as f64 / CONCEPTUAL_SATURATION).min(1.0);
 
-        weights.frequency * frequency
-            + weights.relevance * relevance
-            + weights.diversity * diversity
-            + weights.recency * recency
-            + weights.consolidation * consolidation
-            + weights.conceptual * conceptual
+        ScoreBreakdown {
+            frequency,
+            relevance,
+            diversity,
+            recency,
+            consolidation,
+            conceptual,
+        }
+    }
+}
+
+/// Per-component breakdown of a memory's sweep score. Each field is
+/// in `[0, 1]` (modulo float rounding). Multiply pairwise with a
+/// `ScoreWeights` to recover the scalar `Memory::score` returns.
+///
+/// This is the UI-A primitive that powers the score breakdown bar
+/// chart in the Row inspector view: the operator sees *why* a row
+/// scored high (recency dominated) or low (no recall signal) without
+/// having to reverse-engineer the formula.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ScoreBreakdown {
+    /// Recall-count contribution, log-saturated near recall_count = 10.
+    pub frequency: f64,
+    /// `Memory::importance`, clamped to `[0, 1]`.
+    pub relevance: f64,
+    /// Distinct query-hash count, optionally attenuated by tag rarity.
+    pub diversity: f64,
+    /// Half-life decay since `last_accessed` (or `created_at`).
+    pub recency: f64,
+    /// Distinct recall-day count, saturated at `MAX_RECALL_DAYS`.
+    pub consolidation: f64,
+    /// Tag count, saturated at `CONCEPTUAL_SATURATION`.
+    pub conceptual: f64,
+}
+
+impl ScoreBreakdown {
+    /// Weighted sum of the six components. The result equals
+    /// `Memory::score(now, weights, half_life)` modulo IEEE-754
+    /// rounding (the contract test pins this within `f64::EPSILON`).
+    pub fn weighted_total(&self, weights: &ScoreWeights) -> f64 {
+        weights.frequency * self.frequency
+            + weights.relevance * self.relevance
+            + weights.diversity * self.diversity
+            + weights.recency * self.recency
+            + weights.consolidation * self.consolidation
+            + weights.conceptual * self.conceptual
     }
 }
 
@@ -865,6 +929,109 @@ mod tests {
         assert!(
             (bare - with_freq).abs() < 1e-12,
             "no-tag row must not be attenuated by entity boost"
+        );
+    }
+
+    // ----------------------------------------------------------------
+    // UI-A — score_breakdown contract: every component in [0, 1] and
+    // the weighted sum equals Memory::score within float epsilon.
+    // ----------------------------------------------------------------
+
+    #[test]
+    fn score_breakdown_components_in_unit_interval() {
+        let now = Utc::now();
+        let weights = ScoreWeights::default();
+        let half_life = Duration::days(14);
+
+        // A populated row that exercises every component non-trivially.
+        let mut m = Memory::new("u", "x");
+        m.recall_count = 5;
+        m.importance = 0.7;
+        m.query_hashes = (0..3).map(|i| format!("h{i}")).collect();
+        m.recall_days = (0..4)
+            .map(|i| {
+                NaiveDate::from_ymd_opt(2026, 1, 1)
+                    .unwrap()
+                    .checked_add_days(chrono::Days::new(i))
+                    .unwrap()
+            })
+            .collect();
+        m.tags = vec!["color".into(), "vehicle".into()];
+
+        let b = m.score_breakdown(now, &weights, half_life, None);
+        for (name, v) in [
+            ("frequency", b.frequency),
+            ("relevance", b.relevance),
+            ("diversity", b.diversity),
+            ("recency", b.recency),
+            ("consolidation", b.consolidation),
+            ("conceptual", b.conceptual),
+        ] {
+            assert!(
+                (0.0..=1.0).contains(&v) && v.is_finite(),
+                "{name} = {v} fell outside [0, 1]"
+            );
+        }
+    }
+
+    #[test]
+    fn score_breakdown_weighted_total_matches_score() {
+        // The contract: `score(...) == score_breakdown(...).weighted_total(weights)`.
+        // Float-epsilon equality, not exact, because the component math
+        // and the weighted sum take slightly different code paths.
+        let now = Utc::now();
+        let weights = ScoreWeights::default();
+        let half_life = Duration::days(14);
+
+        let mut m = Memory::new("u", "test");
+        m.recall_count = 7;
+        m.importance = 0.42;
+        m.query_hashes = vec!["a".into(), "b".into(), "c".into()];
+        m.recall_days = vec![
+            NaiveDate::from_ymd_opt(2026, 5, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 5, 2).unwrap(),
+        ];
+        m.tags = vec!["alpha".into()];
+        m.last_accessed = Some(now - Duration::days(3));
+
+        let scalar = m.score(now, &weights, half_life);
+        let total = m
+            .score_breakdown(now, &weights, half_life, None)
+            .weighted_total(&weights);
+        assert!(
+            (scalar - total).abs() < 1e-12,
+            "score breakdown must reconstruct score: scalar={scalar}, total={total}"
+        );
+    }
+
+    #[test]
+    fn score_breakdown_with_corpus_attenuates_diversity_only() {
+        // Sanity-check that the entity boost lands on `diversity` and
+        // nothing else. Compare two breakdowns of the same row, one
+        // with corpus stats and one without; only the diversity field
+        // should differ.
+        let now = Utc::now();
+        let weights = ScoreWeights::default();
+        let half_life = Duration::days(14);
+
+        let mut m = Memory::new("u", "test");
+        m.tags = vec!["common_tag".into()];
+        m.query_hashes = vec!["h1".into(), "h2".into(), "h3".into()];
+
+        let mut freq = TagFrequency::default();
+        freq.counts.insert("common_tag".into(), 500);
+
+        let bare = m.score_breakdown(now, &weights, half_life, None);
+        let with_freq = m.score_breakdown(now, &weights, half_life, Some(&freq));
+
+        assert!((bare.frequency - with_freq.frequency).abs() < 1e-12);
+        assert!((bare.relevance - with_freq.relevance).abs() < 1e-12);
+        assert!((bare.recency - with_freq.recency).abs() < 1e-12);
+        assert!((bare.consolidation - with_freq.consolidation).abs() < 1e-12);
+        assert!((bare.conceptual - with_freq.conceptual).abs() < 1e-12);
+        assert!(
+            with_freq.diversity < bare.diversity,
+            "common-tag row must have attenuated diversity"
         );
     }
 }

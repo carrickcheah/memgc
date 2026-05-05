@@ -8,7 +8,7 @@
 //! `S: Storage` instance, so state never leaks between tests.
 
 use crate::memory::{Memory, MemoryStatus, Query, ScoreWeights};
-use crate::storage::{Storage, SweepConfig};
+use crate::storage::{Storage, SweepAction, SweepConfig};
 use chrono::{Duration, Utc};
 use uuid::Uuid;
 
@@ -737,4 +737,87 @@ pub async fn sweep_zero_weights_collects_everything<S: Storage>(storage: S) {
 
     let remaining = storage.query(&Query::for_scope("u")).await.unwrap();
     assert!(remaining.is_empty());
+}
+
+// ----------------------------------------------------------------------
+// UI-A — dry_sweep contract tests. The reference contract: dry_sweep
+// returns one row per active memory with the same classification an
+// actual sweep() would apply. Adapters that override must agree with
+// this reference, byte-for-byte.
+// ----------------------------------------------------------------------
+
+pub async fn dry_sweep_classifies_keep_active<S: Storage>(storage: S) {
+    // A fresh row scores ~0.30 under default weights — well above the
+    // 0.05 threshold. dry_sweep should mark it KeepActive.
+    storage.save(Memory::new("u", "fresh row")).await.unwrap();
+    let preview = storage.dry_sweep(&SweepConfig::default()).await.unwrap();
+    assert_eq!(preview.len(), 1);
+    assert_eq!(preview[0].action, SweepAction::KeepActive);
+    assert_eq!(preview[0].memory.content, "fresh row");
+    assert!(preview[0].score > SweepConfig::default().survival_threshold);
+}
+
+pub async fn dry_sweep_classifies_collect<S: Storage>(storage: S) {
+    // An ancient unimportant row scores below 0.05; dry_sweep marks
+    // it Collect.
+    let mut stale = mk_aged("u", "stale", Duration::days(120));
+    stale.importance = 0.0;
+    storage.save(stale).await.unwrap();
+    let preview = storage.dry_sweep(&SweepConfig::default()).await.unwrap();
+    assert_eq!(preview.len(), 1);
+    assert_eq!(preview[0].action, SweepAction::Collect);
+}
+
+pub async fn dry_sweep_classifies_expire<S: Storage>(storage: S) {
+    // A TTL-elapsed row is Expire regardless of score.
+    let mut expired = mk_aged("u", "expired", Duration::hours(1));
+    expired.ttl_seconds = Some(60);
+    storage.save(expired).await.unwrap();
+    let preview = storage.dry_sweep(&SweepConfig::default()).await.unwrap();
+    assert_eq!(preview.len(), 1);
+    assert_eq!(preview[0].action, SweepAction::Expire);
+}
+
+pub async fn dry_sweep_skips_archived_rows<S: Storage>(storage: S) {
+    // Archived rows must not appear in dry_sweep — the audit
+    // guarantee mirrors what sweep() honors.
+    let mut active = Memory::new("u", "active");
+    active.status = MemoryStatus::Active;
+    let mut archived = Memory::new("u", "archived");
+    archived.status = MemoryStatus::Archived;
+    storage.save(active).await.unwrap();
+    storage.save(archived).await.unwrap();
+    let preview = storage.dry_sweep(&SweepConfig::default()).await.unwrap();
+    assert_eq!(preview.len(), 1);
+    assert_eq!(preview[0].memory.content, "active");
+}
+
+pub async fn dry_sweep_matches_sweep_classification<S: Storage>(storage: S) {
+    // The headline contract: the set of memories dry_sweep would
+    // delete equals the set sweep actually deletes. Build a corpus
+    // mixing all three actions, run dry_sweep, capture which ids
+    // would be deleted, then run sweep and compare row counts.
+    storage.save(Memory::new("u", "fresh")).await.unwrap();
+
+    let mut stale = mk_aged("u", "stale", Duration::days(120));
+    stale.importance = 0.0;
+    storage.save(stale).await.unwrap();
+
+    let mut expired = mk_aged("u", "expired", Duration::hours(1));
+    expired.ttl_seconds = Some(60);
+    storage.save(expired).await.unwrap();
+
+    let cfg = SweepConfig::default();
+    let preview = storage.dry_sweep(&cfg).await.unwrap();
+    let predicted_deleted: usize = preview
+        .iter()
+        .filter(|r| r.action != SweepAction::KeepActive)
+        .count();
+
+    let stats = storage.sweep(&cfg).await.unwrap();
+    let actual_deleted = stats.expired + stats.collected;
+    assert_eq!(
+        predicted_deleted as u64, actual_deleted,
+        "dry_sweep must predict exactly what sweep deletes"
+    );
 }

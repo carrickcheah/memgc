@@ -5,7 +5,8 @@
 
 use crate::memory::{Memory, MemoryStatus, Query};
 use crate::storage::{
-    Result, Storage, StorageError, SweepConfig, SweepStats, filter_sort_paginate, is_ttl_expired,
+    DrySweepRow, Result, Storage, StorageError, SweepConfig, SweepStats, classify_for_sweep,
+    filter_sort_paginate, is_ttl_expired,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::de::DeserializeOwned;
@@ -213,6 +214,30 @@ impl Storage for SqliteStorage {
         // SQL UPDATE silently affects zero rows for missing ids — matches
         // the trait contract.
         Ok(())
+    }
+
+    async fn dry_sweep(&self, config: &SweepConfig) -> Result<Vec<DrySweepRow>> {
+        // Score every active row using the same code path as `sweep`.
+        // Read-only query — no transaction wrapper needed.
+        let now = Utc::now();
+        let sql = format!("SELECT {MEMORY_COLUMNS} FROM agentgc_memories WHERE status = 'active'");
+        let rows = sqlx::query(&sql)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(sqlx_err)?;
+        let memories: Vec<Memory> = rows.iter().map(row_to_memory).collect::<Result<Vec<_>>>()?;
+        Ok(memories
+            .into_iter()
+            .map(|m| {
+                let (score, component_breakdown, action) = classify_for_sweep(&m, config, now);
+                DrySweepRow {
+                    memory: m,
+                    score,
+                    component_breakdown,
+                    action,
+                }
+            })
+            .collect())
     }
 
     async fn sweep(&self, config: &SweepConfig) -> Result<SweepStats> {
@@ -534,6 +559,26 @@ mod tests {
     #[tokio::test]
     async fn search_by_embedding_default_returns_empty() {
         contract::search_by_embedding_default_returns_empty(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn dry_sweep_classifies_keep_active() {
+        contract::dry_sweep_classifies_keep_active(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn dry_sweep_classifies_collect() {
+        contract::dry_sweep_classifies_collect(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn dry_sweep_classifies_expire() {
+        contract::dry_sweep_classifies_expire(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn dry_sweep_skips_archived_rows() {
+        contract::dry_sweep_skips_archived_rows(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn dry_sweep_matches_sweep_classification() {
+        contract::dry_sweep_matches_sweep_classification(fresh().await).await;
     }
 
     /// SQLite-only: round-trip every recall-signal field with non-default

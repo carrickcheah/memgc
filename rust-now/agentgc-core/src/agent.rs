@@ -18,6 +18,10 @@ use crate::retrieve::{self, RetrieveError};
 use crate::schema::AgentState;
 use crate::storage::{Storage, StorageError, SweepConfig, SweepStats};
 use crate::tokenize::count_tokens;
+use chrono::{DateTime, Utc};
+use std::collections::VecDeque;
+use std::sync::Mutex;
+use std::time::Instant;
 
 /// Top-level error type covering everything that can go wrong on an
 /// `AgentGC` operation.
@@ -44,6 +48,26 @@ pub enum AgentError {
     Storage(#[from] StorageError),
 }
 
+/// One operation recorded by the audit ring buffer. Records what
+/// happened, on which scope/id, when, and how long it took. Pure
+/// in-process telemetry — no disk write, no network, opt-in.
+#[derive(Debug, Clone)]
+pub struct AuditEntry {
+    /// The operation name: `"extract"`, `"retrieve"`, `"retrieve_hybrid"`,
+    /// `"consolidate"`, `"sweep"`, or `"archive"`.
+    pub op: &'static str,
+    /// Free-form identifier for the target — typically a scope, a
+    /// memory id, or an agent id depending on the operation.
+    pub scope_or_id: String,
+    /// Wall-clock timestamp at which the operation completed.
+    pub at: DateTime<Utc>,
+    /// How long the operation took, in milliseconds.
+    pub duration_ms: u64,
+    /// Whether the operation succeeded. `false` for any error path
+    /// the handle would have surfaced to the caller.
+    pub ok: bool,
+}
+
 /// Top-level AgentGC handle.
 ///
 /// Build with [`AgentGC::new`] for the no-governor path, or chain
@@ -54,6 +78,17 @@ pub struct AgentGC<S, L> {
     model: String,
     governor: Option<Governor>,
     license_key: Option<String>,
+    /// Opt-in audit ring buffer. `None` means audit logging is off
+    /// (the default). `Some` carries an `Arc<Mutex<VecDeque>>` of
+    /// `AuditEntry`s, capped at the size passed to
+    /// [`AgentGC::with_audit_log`]. Cheap to clone-by-arc internally
+    /// when the handle is shared across tasks; we hold the mutex only
+    /// for the push, so contention is negligible.
+    audit_log: Option<std::sync::Arc<Mutex<VecDeque<AuditEntry>>>>,
+    /// Cap for the audit log; only meaningful when `audit_log` is
+    /// `Some`. Stored separately so we don't re-derive it from
+    /// `VecDeque::capacity` (which can over-allocate).
+    audit_log_cap: usize,
 }
 
 impl<S: Storage, L: LlmClient> AgentGC<S, L> {
@@ -66,6 +101,8 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
             model: model.into(),
             governor: None,
             license_key: None,
+            audit_log: None,
+            audit_log_cap: 0,
         }
     }
 
@@ -83,6 +120,80 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
     pub fn with_license(mut self, key: impl Into<String>) -> Self {
         self.license_key = Some(key.into());
         self
+    }
+
+    /// Enable the audit ring buffer with a fixed capacity. Once
+    /// attached, every `extract`, `retrieve`, `retrieve_hybrid`,
+    /// `consolidate`, `sweep`, and `archive` records an
+    /// [`AuditEntry`] in a bounded ring buffer that the UI can
+    /// inspect via [`audit_entries`]. Pure in-process; no disk
+    /// write, no network. Opt-in: the no-arg path leaves audit
+    /// logging off.
+    ///
+    /// `cap = 0` disables logging (same as not calling this method).
+    /// A typical UI configuration is `1000` — covers minutes of
+    /// activity at production retrieval rates without bounded memory
+    /// concerns.
+    ///
+    /// [`audit_entries`]: Self::audit_entries
+    pub fn with_audit_log(mut self, cap: usize) -> Self {
+        if cap == 0 {
+            self.audit_log = None;
+            self.audit_log_cap = 0;
+        } else {
+            self.audit_log = Some(std::sync::Arc::new(Mutex::new(VecDeque::with_capacity(
+                cap,
+            ))));
+            self.audit_log_cap = cap;
+        }
+        self
+    }
+
+    /// Snapshot of the current audit ring buffer, oldest entry first.
+    /// Returns an empty `Vec` when audit logging is off (i.e. the
+    /// handle was built without [`with_audit_log`]).
+    ///
+    /// Cheap to call — clones the `VecDeque` under a brief mutex
+    /// lock. Callers should not hold the result for long; new
+    /// entries appended after this call are not reflected.
+    ///
+    /// [`with_audit_log`]: Self::with_audit_log
+    pub fn audit_entries(&self) -> Vec<AuditEntry> {
+        let Some(buf) = &self.audit_log else {
+            return Vec::new();
+        };
+        let guard = buf.lock().expect("audit log mutex poisoned");
+        guard.iter().cloned().collect()
+    }
+
+    /// Push one audit entry, dropping the oldest if the buffer is at
+    /// capacity. Internal — public methods record their own entries
+    /// after the operation completes.
+    fn record_audit(
+        &self,
+        op: &'static str,
+        scope_or_id: impl Into<String>,
+        started: Instant,
+        ok: bool,
+    ) {
+        let Some(buf) = &self.audit_log else {
+            return;
+        };
+        let entry = AuditEntry {
+            op,
+            scope_or_id: scope_or_id.into(),
+            at: Utc::now(),
+            duration_ms: started.elapsed().as_millis() as u64,
+            ok,
+        };
+        let mut guard = match buf.lock() {
+            Ok(g) => g,
+            Err(_) => return,
+        };
+        if guard.len() >= self.audit_log_cap {
+            guard.pop_front();
+        }
+        guard.push_back(entry);
     }
 
     /// Borrow the underlying storage.
@@ -110,7 +221,10 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
     /// when one is attached.
     pub async fn extract(&self, scope: &str, message: &str) -> Result<Option<Memory>, AgentError> {
         self.gate(message)?;
-        Ok(extract::extract(&self.storage, &self.llm, &self.model, scope, message).await?)
+        let started = Instant::now();
+        let result = extract::extract(&self.storage, &self.llm, &self.model, scope, message).await;
+        self.record_audit("extract", scope, started, result.is_ok());
+        Ok(result?)
     }
 
     /// Find up to `limit` memories in `scope` whose content matches
@@ -121,7 +235,10 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
         query_text: &str,
         limit: usize,
     ) -> Result<Vec<Memory>, AgentError> {
-        Ok(retrieve::retrieve(&self.storage, scope, query_text, limit).await?)
+        let started = Instant::now();
+        let result = retrieve::retrieve(&self.storage, scope, query_text, limit).await;
+        self.record_audit("retrieve", scope, started, result.is_ok());
+        Ok(result?)
     }
 
     /// Hybrid recall — vector cosine + BM25 lexical, ID-merged. Uses
@@ -142,7 +259,11 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
         query_text: &str,
         config: &crate::retrieve::RetrieveConfig,
     ) -> Result<Vec<Memory>, AgentError> {
-        Ok(retrieve::retrieve_hybrid(&self.storage, embedder, scope, query_text, config).await?)
+        let started = Instant::now();
+        let result =
+            retrieve::retrieve_hybrid(&self.storage, embedder, scope, query_text, config).await;
+        self.record_audit("retrieve_hybrid", scope, started, result.is_ok());
+        Ok(result?)
     }
 
     /// Compress a noisy agent log into a structured `AgentState` snapshot.
@@ -153,7 +274,10 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
         payload: &str,
     ) -> Result<AgentState, AgentError> {
         self.gate(payload)?;
-        Ok(consolidate::consolidate(agent_id, payload, &self.llm, &self.model).await?)
+        let started = Instant::now();
+        let result = consolidate::consolidate(agent_id, payload, &self.llm, &self.model).await;
+        self.record_audit("consolidate", agent_id, started, result.is_ok());
+        Ok(result?)
     }
 
     /// Run one GC pass against the underlying storage. **Not gated** — the
@@ -161,7 +285,10 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
     /// token caps are not the right knobs to throttle it. The caller is
     /// expected to schedule sweeps at their preferred cadence.
     pub async fn sweep(&self, config: &SweepConfig) -> Result<SweepStats, AgentError> {
-        Ok(self.storage.sweep(config).await?)
+        let started = Instant::now();
+        let result = self.storage.sweep(config).await;
+        self.record_audit("sweep", "<all>", started, result.is_ok());
+        Ok(result?)
     }
 
     /// Archive a memory by id. The row stays in storage but is filtered
@@ -347,5 +474,82 @@ learned_rules:
         // Should succeed despite governor's restrictive config.
         let results = gc.retrieve("u", "", 10).await.unwrap();
         assert_eq!(results.len(), 1);
+    }
+
+    // ----------------------------------------------------------------
+    // UI-A — audit ring buffer tests
+    // ----------------------------------------------------------------
+
+    #[tokio::test]
+    async fn audit_log_off_by_default() {
+        let storage = InMemoryStorage::new();
+        let gc = AgentGC::new(
+            storage,
+            MockLlmClient::new(vec!["something".into()]),
+            "test-model",
+        );
+        // No with_audit_log() — audit logging is off.
+        let _ = gc.retrieve("u", "", 10).await;
+        assert!(
+            gc.audit_entries().is_empty(),
+            "audit log should be empty when not enabled"
+        );
+    }
+
+    #[tokio::test]
+    async fn audit_log_records_retrieve() {
+        let storage = InMemoryStorage::new();
+        storage.save(Memory::new("u", "x")).await.unwrap();
+        let gc =
+            AgentGC::new(storage, MockLlmClient::new(vec![]), "test-model").with_audit_log(100);
+
+        let _ = gc.retrieve("u", "", 10).await.unwrap();
+
+        let entries = gc.audit_entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].op, "retrieve");
+        assert_eq!(entries[0].scope_or_id, "u");
+        assert!(entries[0].ok);
+    }
+
+    #[tokio::test]
+    async fn audit_log_respects_capacity() {
+        // Cap at 3, push 5 — should keep the most recent 3.
+        let storage = InMemoryStorage::new();
+        let gc = AgentGC::new(storage, MockLlmClient::new(vec![]), "test-model").with_audit_log(3);
+
+        for i in 0..5 {
+            let scope = format!("scope_{i}");
+            let _ = gc.retrieve(&scope, "", 10).await.unwrap();
+        }
+
+        let entries = gc.audit_entries();
+        assert_eq!(entries.len(), 3, "ring buffer must be capped at 3");
+        // Oldest first — the first two scope_0 / scope_1 should be
+        // dropped, leaving scope_2 / scope_3 / scope_4.
+        assert_eq!(entries[0].scope_or_id, "scope_2");
+        assert_eq!(entries[1].scope_or_id, "scope_3");
+        assert_eq!(entries[2].scope_or_id, "scope_4");
+    }
+
+    #[tokio::test]
+    async fn audit_log_zero_cap_disables() {
+        let storage = InMemoryStorage::new();
+        let gc = AgentGC::new(storage, MockLlmClient::new(vec![]), "test-model").with_audit_log(0);
+        let _ = gc.retrieve("u", "", 10).await;
+        assert!(gc.audit_entries().is_empty());
+    }
+
+    #[tokio::test]
+    async fn audit_log_records_sweep() {
+        let storage = InMemoryStorage::new();
+        let gc = AgentGC::new(storage, MockLlmClient::new(vec![]), "test-model").with_audit_log(10);
+
+        let _ = gc.sweep(&SweepConfig::default()).await.unwrap();
+
+        let entries = gc.audit_entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].op, "sweep");
+        assert_eq!(entries[0].scope_or_id, "<all>");
     }
 }

@@ -17,7 +17,8 @@
 
 use crate::memory::{Memory, MemoryStatus, Query};
 use crate::storage::{
-    Result, Storage, StorageError, SweepConfig, SweepStats, filter_sort_paginate, is_ttl_expired,
+    DrySweepRow, Result, Storage, StorageError, SweepConfig, SweepStats, classify_for_sweep,
+    filter_sort_paginate, is_ttl_expired,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::de::DeserializeOwned;
@@ -283,6 +284,28 @@ impl Storage for PostgresStorage {
                 Ok((memory, similarity))
             })
             .collect()
+    }
+
+    async fn dry_sweep(&self, config: &SweepConfig) -> Result<Vec<DrySweepRow>> {
+        let now = Utc::now();
+        let sql = format!("SELECT {MEMORY_COLUMNS} FROM agentgc_memories WHERE status = 'active'");
+        let rows = sqlx::query(&sql)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(sqlx_err)?;
+        let memories: Vec<Memory> = rows.iter().map(row_to_memory).collect::<Result<Vec<_>>>()?;
+        Ok(memories
+            .into_iter()
+            .map(|m| {
+                let (score, component_breakdown, action) = classify_for_sweep(&m, config, now);
+                DrySweepRow {
+                    memory: m,
+                    score,
+                    component_breakdown,
+                    action,
+                }
+            })
+            .collect())
     }
 
     async fn sweep(&self, config: &SweepConfig) -> Result<SweepStats> {
@@ -710,6 +733,31 @@ mod tests {
     async fn search_by_text_is_scope_isolated() {
         let s = fresh().await;
         contract::search_by_text_is_scope_isolated(s.storage).await;
+    }
+    #[tokio::test]
+    async fn dry_sweep_classifies_keep_active() {
+        let s = fresh().await;
+        contract::dry_sweep_classifies_keep_active(s.storage).await;
+    }
+    #[tokio::test]
+    async fn dry_sweep_classifies_collect() {
+        let s = fresh().await;
+        contract::dry_sweep_classifies_collect(s.storage).await;
+    }
+    #[tokio::test]
+    async fn dry_sweep_classifies_expire() {
+        let s = fresh().await;
+        contract::dry_sweep_classifies_expire(s.storage).await;
+    }
+    #[tokio::test]
+    async fn dry_sweep_skips_archived_rows() {
+        let s = fresh().await;
+        contract::dry_sweep_skips_archived_rows(s.storage).await;
+    }
+    #[tokio::test]
+    async fn dry_sweep_matches_sweep_classification() {
+        let s = fresh().await;
+        contract::dry_sweep_matches_sweep_classification(s.storage).await;
     }
 
     /// Postgres-specific: native pgvector cosine returns the closest

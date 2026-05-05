@@ -3,7 +3,8 @@
 
 use crate::memory::{Memory, MemoryStatus, Query};
 use crate::storage::{
-    Result, Storage, SweepConfig, SweepStats, filter_sort_paginate, is_ttl_expired,
+    DrySweepRow, Result, Storage, SweepConfig, SweepStats, classify_for_sweep,
+    filter_sort_paginate, is_ttl_expired,
 };
 use chrono::{DateTime, Utc};
 use std::collections::HashMap;
@@ -144,6 +145,27 @@ impl Storage for InMemoryStorage {
             .cloned()
             .collect();
         rows.sort_by_key(|m| m.version);
+        Ok(rows)
+    }
+
+    async fn dry_sweep(&self, config: &SweepConfig) -> Result<Vec<DrySweepRow>> {
+        // Mirror sweep's "active rows only" filter so the
+        // classification matches what an actual sweep would do.
+        let now = Utc::now();
+        let map = self.map();
+        let rows: Vec<DrySweepRow> = map
+            .values()
+            .filter(|m| m.status == MemoryStatus::Active)
+            .map(|m| {
+                let (score, component_breakdown, action) = classify_for_sweep(m, config, now);
+                DrySweepRow {
+                    memory: m.clone(),
+                    score,
+                    component_breakdown,
+                    action,
+                }
+            })
+            .collect();
         Ok(rows)
     }
 
@@ -350,5 +372,25 @@ mod tests {
     #[tokio::test]
     async fn search_by_embedding_default_returns_empty() {
         contract::search_by_embedding_default_returns_empty(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn dry_sweep_classifies_keep_active() {
+        contract::dry_sweep_classifies_keep_active(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn dry_sweep_classifies_collect() {
+        contract::dry_sweep_classifies_collect(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn dry_sweep_classifies_expire() {
+        contract::dry_sweep_classifies_expire(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn dry_sweep_skips_archived_rows() {
+        contract::dry_sweep_skips_archived_rows(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn dry_sweep_matches_sweep_classification() {
+        contract::dry_sweep_matches_sweep_classification(fresh().await).await;
     }
 }

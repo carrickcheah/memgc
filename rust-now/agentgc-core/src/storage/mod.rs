@@ -88,6 +88,38 @@ impl Default for SweepConfig {
     }
 }
 
+/// What [`Storage::dry_sweep`] would do to a row if `sweep` were
+/// called now under the same `SweepConfig`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SweepAction {
+    /// The row's score is above `survival_threshold` and its TTL (if
+    /// any) has not elapsed — sweep would leave it in place.
+    KeepActive,
+    /// The row's score fell at or below `survival_threshold`. Sweep
+    /// would delete it.
+    Collect,
+    /// The row's TTL has elapsed and `enforce_ttl` is `true`. Sweep
+    /// would delete it regardless of score.
+    Expire,
+}
+
+/// One per-row result from [`Storage::dry_sweep`]. Powers the UI's
+/// sweep-preview view (UI-D) — operators see *what* would be
+/// collected and *why* before flipping the trigger on the real sweep.
+#[derive(Debug, Clone)]
+pub struct DrySweepRow {
+    /// The full row. Cloned out of storage so the UI can render
+    /// content + tags + lineage without a second fetch.
+    pub memory: Memory,
+    /// The aggregate sweep score under the supplied `SweepConfig`.
+    pub score: f64,
+    /// Per-component breakdown — same six components
+    /// `Memory::score_breakdown` returns. Powers the UI's bar chart.
+    pub component_breakdown: crate::memory::ScoreBreakdown,
+    /// What the actual `sweep()` would do to this row.
+    pub action: SweepAction,
+}
+
 /// Counts returned from a [`Storage::sweep`] call.
 ///
 /// `scanned − expired − collected = survivors`, useful for telemetry
@@ -222,6 +254,36 @@ pub trait Storage: Send + Sync {
     /// [`Memory::score`]: crate::memory::Memory::score
     fn sweep(&self, config: &SweepConfig) -> impl Future<Output = Result<SweepStats>> + Send;
 
+    /// Score every active row under `config` and return what
+    /// [`sweep`] would do to each — without actually deleting
+    /// anything. The contract:
+    ///
+    /// ```text
+    /// dry_sweep(cfg).iter().filter(|r| r.action != KeepActive).count()
+    ///   == sweep(cfg).expired + sweep(cfg).collected
+    /// ```
+    ///
+    /// is locked by a contract test.
+    ///
+    /// Adapters MUST override this — the default returns an empty
+    /// `Vec` because the existing trait surface has no "iterate every
+    /// active row across scopes" primitive. Each adapter fetches
+    /// directly from its underlying store (the same SELECT `sweep`
+    /// uses) and applies the same scoring code path so the
+    /// classification matches `sweep` byte-for-byte.
+    ///
+    /// Powers the UI's sweep-preview view: operators preview the
+    /// effect of a sweep config before running the real thing.
+    ///
+    /// [`sweep`]: Self::sweep
+    fn dry_sweep(
+        &self,
+        config: &SweepConfig,
+    ) -> impl Future<Output = Result<Vec<DrySweepRow>>> + Send {
+        let _ = config;
+        async move { Ok(Vec::new()) }
+    }
+
     /// Vector similarity search. Return up to `limit` rows whose
     /// `embedding` is closest (by cosine similarity) to `vector`,
     /// paired with their cosine *similarity* in `[0, 1]` (not
@@ -320,6 +382,27 @@ pub(crate) fn is_ttl_expired(m: &Memory, now: DateTime<Utc>) -> bool {
         let deadline = m.created_at + Duration::seconds(s);
         now >= deadline
     })
+}
+
+/// Score `m` and decide what `sweep()` would do to it. Returns a
+/// `(score, breakdown, action)` triple ready to drop into a
+/// `DrySweepRow`. Adapters use this to keep `dry_sweep` and `sweep`
+/// classification byte-for-byte identical.
+pub(crate) fn classify_for_sweep(
+    m: &Memory,
+    config: &SweepConfig,
+    now: DateTime<Utc>,
+) -> (f64, crate::memory::ScoreBreakdown, SweepAction) {
+    let breakdown = m.score_breakdown(now, &config.weights, config.half_life, None);
+    let score = breakdown.weighted_total(&config.weights);
+    let action = if config.enforce_ttl && is_ttl_expired(m, now) {
+        SweepAction::Expire
+    } else if score <= config.survival_threshold {
+        SweepAction::Collect
+    } else {
+        SweepAction::KeepActive
+    };
+    (score, breakdown, action)
 }
 
 /// Apply the post-fetch filter, sort, and pagination contract that every
