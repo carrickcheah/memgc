@@ -63,11 +63,36 @@ Plan: [`docs/plans/M9b-npm-typescript-bindings.md`](docs/plans/M9b-npm-typescrip
 
 - [ ] **M9.1-A** — macOS arm64 (`aarch64-apple-darwin`) — needs self-hosted Mac runner OR restored GitHub Actions billing
 - [ ] **M9.1-B** — macOS x64 (`x86_64-apple-darwin`) — same as above; may cross-compile from M9.1-A's runner
-- [ ] **M9.1-C** — Windows x64 (`x86_64-pc-windows-msvc`) — needs self-hosted Windows runner OR restored billing OR cargo-xwin cross-compile from the Linux self-hosted runner
+- [WIP-as-M9.1-W] **M9.1-C** — Windows x64 (`x86_64-pc-windows-msvc`) — moving forward as M9.1-Windows below
 - [ ] **M9.1-D** — Linux aarch64 (`aarch64-unknown-linux-gnu`) — original M9.1 deferral; cross-compile from x64 self-hosted runner via QEMU or cross-rs
 - [ ] **M9.1-E** — Linux x64 musl (`x86_64-unknown-linux-musl`) — for Alpine compatibility
 
 When v0.0.2 is live, evaluate which platform to add first based on user demand.
+
+## M9c — crates.io publish
+
+Adds `cargo add agentgc-core` to the install matrix, alongside the existing `uv add agentgc` (PyPI) and `bun add agentgc` (npm). Names verified available on crates.io as of 2026-05-05.
+
+- [x] **M9c-A** — Cargo.toml publishability audit + `cargo publish --dry-run` — agentgc-core packaged 40 files / 137KB compressed; verifies cleanly with no warnings
+- [ ] **M9c-B** — First publish: `agentgc-core@0.0.2` on crates.io
+- [ ] **M9c-C** — Configure crates.io trusted publisher for subsequent CI publishes
+- [ ] **M9c-D** — README quickstart adds `cargo add agentgc-core`
+
+## M9.1 — Windows VM + extended platform binaries
+
+Provisions a dedicated Windows VM via the Microsoft Azure Sponsorship subscription and ships Windows binaries on npm + PyPI alongside the Linux x64 ones. macOS stays deferred (see M9.2 below).
+
+- [ ] **M9.1-W-A** — Provision Azure Windows VM via `az` CLI
+- [ ] **M9.1-W-B** — Install toolchain + register `agentgc-windows-runner` (labels: self-hosted, Windows, X64)
+- [ ] **M9.1-W-C** — Switch npm distribution to platform sub-packages (umbrella → optionalDependencies + per-triple)
+- [ ] **M9.1-W-D** — Add Windows job to build-python-wheels.yml + publish v0.0.2 to PyPI
+- [ ] **M9.1-W-E** — Fresh-install validation on Windows VM (bun + uv); transcript at `docs/validation/2026-05-XX-windows-quickstart.md`
+
+### M9.2 (still deferred)
+
+- [ ] macOS arm64 + x64 — needs self-hosted Mac (Azure Mac Pro is expensive; cross-compile from Linux is fragile)
+- [ ] Linux aarch64 — cross-compile via QEMU or `cross-rs` from the existing Linux Azure VM
+- [ ] Linux x64 musl — Alpine compatibility, can build in a musl-cross docker image on the existing Linux runner
 
 ### Self-hosted runner requirement (M9b-E)
 

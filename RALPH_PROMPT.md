@@ -1,107 +1,70 @@
-# Ralph Task: Execute M9b — TypeScript bindings via napi-rs
+# Ralph Task: Execute Option C — M9c (crates.io) + M9.1-Windows
 
-Execute the M9b roadmap end-to-end. Six sub-phases, executed sequentially in this order: M9b-A, M9b-B, M9b-C, M9b-D, M9b-E, M9b-F.
+After M9b shipped (`agentgc@0.0.2` live on npm; all 4 workflows on Azure self-hosted; `<promise>M9b DONE</promise>` already output), the user picked Option C from my recommendation: continue with M9c (crates.io publish) and M9.1-Windows (provision a Windows VM, ship Windows binaries for npm + PyPI).
 
-**Authoritative plan documents (read-only inputs, do not modify):**
-- Strategic plan: [`docs/plans/M9b-npm-typescript-bindings.md`](docs/plans/M9b-npm-typescript-bindings.md)
-- Detailed runbook (concrete code, file paths, commands): [`docs/plans/M9b-execution-detail.md`](docs/plans/M9b-execution-detail.md)
+**Authoritative plan documents:**
+- M9b (shipped): [`docs/plans/M9b-execution-detail.md`](docs/plans/M9b-execution-detail.md)
+- M9c + M9.1-Windows scope: this prompt + the task list (`TaskList`)
 
-The runbook contains the exact code skeletons, Cargo.toml content, package.json content, workflow YAML, test scaffolds, commit messages, and verification gates for every sub-phase. Follow it literally unless reality reveals a need to deviate.
+User pre-authorization: **proceed through every sub-phase without prompting for confirmation**, including:
+- crates.io first publish (irreversible — yank-not-delete)
+- Azure VM provisioning (~$30-100/mo with Sponsorship subscription)
+- npm umbrella → sub-package switch + new platform package names
+- PyPI v0.0.2 publish (with Linux + Windows wheels; macOS stays on v0.0.1)
 
-User pre-authorization: **approve all** — proceed through every sub-phase without prompting for confirmation. The user has pre-approved the entire M9b plan including npm publishes (M9b-E) and the version bump (v0.0.2 → v0.0.3 if M9b-E reveals a need; otherwise stay at v0.0.2).
+The user typed "approve" earlier when I laid out the M9b options; treat the `/ralph-loop:ralph-loop` invocation with `to continue option c` as continued approval to execute Option C end-to-end.
+
+## Scope (matches the 9 TaskCreate entries)
+
+### M9c — crates.io
+- M9c-A — Cargo.toml publishability audit + cargo publish --dry-run
+- M9c-B — First publish of agentgc-core@0.0.2 to crates.io (needs API token)
+- M9c-C — Configure crates.io trusted publisher for subsequent CI publishes
+- M9c-D — README quickstart adds `cargo add agentgc-core`
+
+### M9.1-Windows — Windows VM + Windows binaries
+- M9.1-W-A — Provision Azure Windows VM via `az` CLI (subscription: Microsoft Azure Sponsorship)
+- M9.1-W-B — Toolchain on Windows VM + register `agentgc-windows-runner` (labels: self-hosted, Windows, X64)
+- M9.1-W-C — Switch npm distribution to platform sub-packages (umbrella → optionalDependencies + per-triple packages); configure trusted publishers
+- M9.1-W-D — Add Windows job to build-python-wheels.yml + publish v0.0.2 wheels (Linux + Windows; macOS stays on v0.0.1)
+- M9.1-W-E — Fresh-install validation on Windows VM (bun + uv); document at `docs/validation/`
 
 ## Progress tracking
 
-Maintain `ROADMAP_PROGRESS.md` at the repo root as the single source of truth for state across iterations. The existing file already tracks M8b/M9/UI as `[x]`; preserve that history and append a new `## M9b — npm bindings via napi-rs` block at the bottom (above the cumulative done-definition).
+`ROADMAP_PROGRESS.md` is the source of truth. Append a `## M9c — crates.io publish` block and a `## M9.1 — Windows + extended platforms` block. Update before/after each sub-phase.
 
-On the first iteration, append all six sub-phases as `[ ]`:
-
-```
-## M9b — npm bindings via napi-rs
-
-- [ ] **M9b-A** — Q10 ADR (napi-rs locked)
-- [ ] **M9b-B** — agentgc-bindings-napi crate scaffold + local round-trip
-- [ ] **M9b-C** — Cross-compile CI matrix (linux x64, darwin arm64+x64, win32 x64)
-- [ ] **M9b-D** — TypeScript declarations + ESM/CJS dual export
-- [ ] **M9b-E** — npm publish v0.0.2 (5 packages: 1 umbrella + 4 platform)
-- [ ] **M9b-F** — `bun add agentgc` round-trip verified; doc at `docs/validation/2026-05-XX-bun-quickstart.md`
-```
-
-Then update the cumulative done-definition section to add a new bullet:
-
-```
-- [ ] M9b — `bun add agentgc` works on macOS (arm64+x64), Linux (x64), Windows (x64); placeholder gone, real `AgentGC` exported
-```
-
-Markers:
-- `[ ]` not started
-- `[WIP]` in progress
-- `[x]` complete and pushed
-- `[BLOCKED]` with one-line reason
-- `[INTENTIONAL-DEVIATION]` with one-line reason
-
-Update `ROADMAP_PROGRESS.md` at the start (`[WIP]`) and end (`[x]`) of every sub-phase, and commit that update with the phase work.
+`TaskList` (the in-session task tracker) mirrors the same sub-phases. Mark `in_progress` → `completed` as work proceeds.
 
 ## Per-phase workflow
 
-Repeat for every sub-phase, in order:
+1. Re-read this prompt + the task list to refresh state.
+2. Mark sub-phase `[WIP]` in `ROADMAP_PROGRESS.md` + `in_progress` in TaskList.
+3. Execute. Each sub-phase is one commit when possible.
+4. Run gates: `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace --no-run`. For workflow changes, validate YAML.
+5. If gates green: write a Conventional Commit message scoped to that sub-phase. **No `Co-Authored-By` trailer.** Commit + push.
+6. Mark `[x]` + `completed`. Move on.
 
-1. Mark the sub-phase `[WIP]` in `ROADMAP_PROGRESS.md`.
-2. Re-read the relevant section of [`docs/plans/M9b-execution-detail.md`](docs/plans/M9b-execution-detail.md) to refresh scope, files touched, code skeletons, and done-when criteria.
-3. Implement only what this sub-phase specifies. Do not bleed into the next sub-phase. The runbook lists concrete files and code; copy them verbatim except where a real-world adjustment is required (record any adjustment in the commit message).
-4. Code-simplify: remove dead code, collapse duplication, clarify naming, match surrounding idioms.
-5. Code-review: read your own diff critically — edge cases, error handling, trait bounds, async correctness, test coverage, no leaked secrets, no `console.log` / `dbg!` / `println!` debugging left behind.
-6. Run locally and ensure ALL pass (where applicable to this phase):
-   - `cargo fmt --all -- --check` (run from `rust-now/`)
-   - `cargo clippy --workspace --all-targets -- -D warnings` (run from `rust-now/`)
-   - `cargo test --workspace` (run from `rust-now/`)
-   - For M9b-B/D/F: `bun test` and `bun run typecheck` from `rust-now/agentgc-bindings-napi/`
-   - For M9b-C/E: workflow files validated by `gh workflow view` or `actionlint` if available; the actual run-green check happens after push
-7. If anything fails: fix, re-review, re-run from step 4. Do not advance until all gates are green.
-8. Verify the sub-phase done-when criteria from the runbook are actually met. If not, fix before advancing.
-9. Write a clear conventional commit message scoped to this single sub-phase. Examples (also listed in the runbook):
-   - `docs(adr): Q10 — lock napi-rs as the TypeScript FFI mechanism`
-   - `feat(napi): agentgc-bindings-napi crate scaffold (M9b-B)`
-   - `ci(napi): cross-compile matrix for the npm binary (M9b-C)`
-   - `feat(napi): TypeScript declarations + ESM/CJS exports (M9b-D)`
-   - `ci(napi): publish v0.0.2 with real bindings (M9b-E)`
-   - `docs(m9b): M9b shipped — agentgc bindings on npm + bun quickstart`
-10. Commit and push. **No `Co-Authored-By` trailer** (per CLAUDE.md hard rule).
-11. Mark the sub-phase `[x]` in `ROADMAP_PROGRESS.md` and commit that update.
-12. Only then move to the next sub-phase.
+## Hard rules (still apply from M9b)
 
-## Milestone-level gates
+- `uv` not `pip` for Python project mode
+- `bun` not `bunx`/`npm install`/`pnpm`
+- No Co-Authored-By in any commit message
+- Image assets in `docs/images/`
+- ADRs go in `docs/decisions/` if a substantive decision needs locking
 
-- **After M9b-A:** ADR is committed before any code lands. Q10 is the source of truth — implementation phases must match its locked decisions.
-- **After M9b-B:** workspace `cargo test --workspace` is green; `bun test` is green; clippy warning-clean. Crate adds no regression to the existing uniffi (Python) crate.
-- **After M9b-C:** all four CI matrix jobs green on `workflow_dispatch` or PR run. Do not advance to M9b-D with red CI.
-- **After M9b-D:** generated `index.d.ts` carries Rust doc-comments; `bun run typecheck` green; install resolution works from a scratch dir.
-- **After M9b-E:** all five npm packages live (`agentgc@0.0.2` umbrella + 4 platform sub-packages). `npm view` confirms each. The placeholder error from `rust-now/agentgc-bindings/js/index.js:38` no longer fires when a user `bun add agentgc`s.
-- **After M9b-F:** validation doc committed, ROADMAP_PROGRESS.md updated, README.md gains a TypeScript quickstart section, PLAN.md marks M9b shipped.
+## Constraints specific to this loop
 
-## Constraints
-
-- Never combine sub-phases in one commit. One sub-phase = one commit (plus its `[x]` flip in `ROADMAP_PROGRESS.md` which can be the same commit).
-- Never skip the test/lint/typecheck gate, even for trivial doc changes. At minimum run `cargo fmt --check` and `cargo clippy`.
-- The ADR (`docs/decisions/Q10-typescript-ffi.md`) must be written as a real ADR file in M9b-A before any code phase starts. The runbook contains the full ADR text; copy it.
-- If a sub-phase is genuinely blocked — upstream API down (e.g. npm registry), dependency unavailable, ambiguous requirement the runbook does not resolve — mark it `[BLOCKED]` with a one-line reason in `ROADMAP_PROGRESS.md` and STOP. Do not skip-ahead past M9b-E (publish) since later phases depend on it.
-- Do not modify the plan documents (`docs/plans/M9b-*.md`). They are read-only input. If a discrepancy between plan and reality emerges, log it in `ROADMAP_PROGRESS.md` as `[INTENTIONAL-DEVIATION]` with reason.
-- **Hard rules from CLAUDE.md still apply:** `uv` not `pip`, `bun` not `bunx`/`npm install`/`pnpm`, no `Co-Authored-By` trailer, no Docker, no framework integrations in README, image assets in `docs/images/`.
-- The single exception to "no `npm`": `npm publish` itself in the publish workflow (M9b-E). npm is the registry — we have to call its CLI to upload. `npm view` for verification is also fine.
+- **Max iterations: 30.** If we haven't completed all 9 sub-phases by iteration 30, output a final state summary instead of `<promise>...</promise>`. The Ralph runtime is configured "unlimited" but we self-cap.
+- **Irreversible operations get one chance.** Once `agentgc-core@0.0.2` ships to crates.io it cannot be unpublished — only yanked. Verify with `--dry-run` first; first-publish gates: name available (✓), Cargo.toml metadata complete (✓), license file present (✓), repo public (✓).
+- **Azure provisioning: pick the cheapest viable SKU.** Standard_D2s_v5 (2 vCPU, 8GB, ~$70/mo) is enough for a Windows compile job. Auto-shutdown nightly. Use existing resource group + region as `ai-contact-vm`.
+- **macOS stays deferred.** No Mac VMs in this loop. macOS Apple Silicon + Intel are M9.2 (or further). Don't touch them.
 
 ## Completion
 
-When every sub-phase in the new `## M9b — npm bindings via napi-rs` block in `ROADMAP_PROGRESS.md` is `[x]` or `[INTENTIONAL-DEVIATION]`, the M9b done-definition is met, and every commit is pushed, output exactly:
+When all 9 sub-phases above are `[x]` AND the published artifacts verify (`cargo search agentgc-core`, `npm view agentgc@0.1.0`, `pip show agentgc==0.0.2`) AND all commits are pushed, output exactly:
 
 ```
-<promise>M9b DONE</promise>
+<promise>M9c+W DONE</promise>
 ```
 
-The stop hook detects the `<promise>` tag with the literal text `M9b DONE` and terminates the loop. Do not output the promise tag at any other point — the loop will halt prematurely.
-
-The done-definition:
-- M9b — `bun add agentgc` works on macOS (arm64+x64), Linux (x64), Windows (x64); placeholder gone, real `AgentGC` exported, validation transcript committed under `docs/validation/`.
-
-## After M9b
-
-Out of scope for this loop. The user has parked **M9c — crates.io publish** as a separate milestone. Do not start it from this loop. After outputting `M9b DONE`, terminate.
+If we hit iteration 30 without full completion, output a `<promise>M9c+W STATUS: <summary>` style status instead — but only if everything in that summary is genuinely true.
