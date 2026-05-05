@@ -51,7 +51,7 @@ jobs:
           targets: x86_64-unknown-linux-gnu
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           registry-url: 'https://registry.npmjs.org'
       - uses: oven-sh/setup-bun@v2
         with:
@@ -86,14 +86,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           registry-url: 'https://registry.npmjs.org'
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-      - name: Install JS deps
-        working-directory: rust-now/agentgc-bindings-napi
-        run: bun install --frozen-lockfile
 
       - name: Download platform artifact
         uses: actions/download-artifact@v4
@@ -105,13 +99,8 @@ jobs:
         working-directory: rust-now/agentgc-bindings-napi
         shell: bash
         run: |
-          mkdir -p npm/linux-x64-gnu
           mv _artifacts/agentgc.*.node npm/linux-x64-gnu/
           ls -la npm/linux-x64-gnu/
-
-      - name: Generate npm sub-package manifest
-        working-directory: rust-now/agentgc-bindings-napi
-        run: bun x napi prepublish -t npm --skip-gh-release
 
       - name: Sanity-check the layout
         working-directory: rust-now/agentgc-bindings-napi
@@ -123,13 +112,13 @@ jobs:
           node -e "const p=require('./package.json'); if(p.name!=='agentgc'){throw new Error('package name mismatch: '+p.name)}; console.log('umbrella',p.name,'@',p.version);"
 
       - name: Publish platform sub-package (with provenance)
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/agentgc-bindings-napi/npm/linux-x64-gnu
         shell: bash
         env:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
           tag="${INPUT_TAG:-latest}"
-          (cd npm/linux-x64-gnu && npm publish --access public --provenance --tag "$tag")
+          npm publish --access public --provenance --tag "$tag"
 
       - name: Publish umbrella package (with provenance)
         working-directory: rust-now/agentgc-bindings-napi
