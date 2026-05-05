@@ -1,23 +1,25 @@
 name: publish-npm
 
-# Publishes agentgc + agentgc-linux-x64-gnu to npm via OIDC trusted
-# publishing. Triggered manually (workflow_dispatch) or on a v* tag.
+# Publishes agentgc to npm via OIDC trusted publishing. Triggered
+# manually (workflow_dispatch) or on a v* tag.
 #
-# Linux-x64-gnu is the only platform shipped in v0.0.2 — see Q10 ADR
-# + ROADMAP_PROGRESS.md M9.1 deferral note. macOS arm64+x64 and
-# Windows x64 are tracked for a future release once additional
-# self-hosted runners are available or GitHub Actions billing is
-# restored.
+# v0.0.2 ships as a single all-in-one umbrella package: the linux-x64-gnu
+# .node binary is bundled directly inside `agentgc` (not a separate
+# platform sub-package). Reasons:
+#   - Single trusted-publisher config covers everything
+#   - Smaller surface for the alpha
+#   - When M9.1 adds macOS arm64+x64 + Windows x64, switch to the
+#     conventional optionalDependencies model with platform sub-pkgs
+#     and configure trusted publishers for each then
+#
+# `os: ["linux"], cpu: ["x64"]` in the umbrella package.json gates
+# install at the npm/bun layer — non-Linux-x64 hosts get a clear
+# "Unsupported platform" message instead of MODULE_NOT_FOUND at runtime.
 #
 # Trusted publisher config on npmjs.com (one-time, already done):
 #   Repository:    carrickcheah/agentgc
 #   Workflow file: .github/workflows/publish-npm.yml
 #   Environment:   npm
-#
-# Order: platform sub-package first, umbrella second. The umbrella's
-# optionalDependencies references agentgc-linux-x64-gnu by exact
-# version — if the umbrella publishes first, install would warn
-# until the platform package catches up.
 
 on:
   workflow_dispatch:
@@ -40,41 +42,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: build x86_64-unknown-linux-gnu
-    runs-on: [self-hosted, Linux, X64]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: '1.95.0'
-          targets: x86_64-unknown-linux-gnu
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          registry-url: 'https://registry.npmjs.org'
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-      - name: Install JS deps
-        working-directory: rust-now/agentgc-bindings-napi
-        run: bun install --frozen-lockfile
-      - name: Build .node (release)
-        working-directory: rust-now/agentgc-bindings-napi
-        shell: bash
-        run: |
-          bun run build -- --target x86_64-unknown-linux-gnu
-          ls -la *.node
-      - uses: actions/upload-artifact@v4
-        with:
-          name: agentgc-linux-x64-gnu
-          path: rust-now/agentgc-bindings-napi/agentgc.*.node
-          if-no-files-found: error
-          retention-days: 7
-
   publish:
-    name: publish to npm
-    needs: build
+    name: build + publish to npm
     runs-on: [self-hosted, Linux, X64]
     environment:
       name: npm
@@ -84,43 +53,44 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (1.95.0 + linux-gnu target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.95.0'
+          targets: x86_64-unknown-linux-gnu
+
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
 
-      - name: Download platform artifact
-        uses: actions/download-artifact@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          name: agentgc-linux-x64-gnu
-          path: rust-now/agentgc-bindings-napi/_artifacts
+          bun-version: latest
 
-      - name: Stage .node into npm/linux-x64-gnu/
+      - name: Install JS deps
+        working-directory: rust-now/agentgc-bindings-napi
+        run: bun install --frozen-lockfile
+
+      - name: Build .node (release)
         working-directory: rust-now/agentgc-bindings-napi
         shell: bash
         run: |
-          mv _artifacts/agentgc.*.node npm/linux-x64-gnu/
-          ls -la npm/linux-x64-gnu/
+          bun run build -- --target x86_64-unknown-linux-gnu
+          ls -la *.node index.js index.d.ts
 
-      - name: Sanity-check the layout
+      - name: Sanity-check the umbrella package
         working-directory: rust-now/agentgc-bindings-napi
         shell: bash
         run: |
-          test -f npm/linux-x64-gnu/package.json || { echo "MISSING: npm/linux-x64-gnu/package.json"; exit 1; }
-          test -n "$(ls npm/linux-x64-gnu/*.node 2>/dev/null)" || { echo "MISSING: npm/linux-x64-gnu/*.node"; exit 1; }
-          cat npm/linux-x64-gnu/package.json
+          test -f agentgc.linux-x64-gnu.node || { echo "MISSING: agentgc.linux-x64-gnu.node"; exit 1; }
+          test -f index.js || { echo "MISSING: index.js"; exit 1; }
+          test -f index.d.ts || { echo "MISSING: index.d.ts"; exit 1; }
           node -e "const p=require('./package.json'); if(p.name!=='agentgc'){throw new Error('package name mismatch: '+p.name)}; console.log('umbrella',p.name,'@',p.version);"
+          npm pack --dry-run
 
-      - name: Publish platform sub-package (with provenance)
-        working-directory: rust-now/agentgc-bindings-napi/npm/linux-x64-gnu
-        shell: bash
-        env:
-          INPUT_TAG: ${{ inputs.tag }}
-        run: |
-          tag="${INPUT_TAG:-latest}"
-          npm publish --access public --provenance --tag "$tag"
-
-      - name: Publish umbrella package (with provenance)
+      - name: Publish umbrella (with provenance)
         working-directory: rust-now/agentgc-bindings-napi
         shell: bash
         env:
