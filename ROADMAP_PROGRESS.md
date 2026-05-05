@@ -35,14 +35,14 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 ## M9 — Python wheel via maturin
 
 - [x] **M9-A** — Tooling + cross-compile setup (pyproject.toml, maturin develop locally)
-- [ ] **M9-B** — GitHub Actions cross-compile matrix (manylinux + macos + windows)
-- [ ] **M9-C** — TestPyPI staging
-- [ ] **M9-D** — Production PyPI publish + smoke test
-- [ ] **M9-E** — Live Python quickstart against Azure gpt-5.5
+- [x] **M9-B** — GitHub Actions cross-compile matrix (linux x86_64, macos arm64+x86_64, windows x64; aarch64-linux deferred to M9.1)
+- [BLOCKED] **M9-C** — TestPyPI staging — needs trusted-publisher registration on test.pypi.org (workflow ready in `.github/workflows/publish-python-wheels.yml`)
+- [BLOCKED] **M9-D** — Production PyPI publish — transitive on M9-C + needs publisher on pypi.org
+- [BLOCKED] **M9-E** — Live Python quickstart — transitive on M9-D (needs the wheel on PyPI to run `uv add agentgc`)
 
 ## Local Web UI
 
-- [ ] **UI-A** — `Storage::dry_sweep` + `score_breakdown` + audit ring buffer (in agentgc-core)
+- [x] **UI-A** — `Storage::dry_sweep` + `score_breakdown` + audit ring buffer (in agentgc-core)
 - [ ] **UI-B** — `agentgc-ui` crate scaffold (axum + Bun + React + Vite + Tailwind)
 - [ ] **UI-C** — 5 read-only handlers (scopes, memory, lineage, sweep preview, audit)
 - [ ] **UI-D** — 5 React views (scope explorer, row inspector, lineage timeline, sweep preview, recent activity)
