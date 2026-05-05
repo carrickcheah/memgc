@@ -357,6 +357,8 @@ Side-by-side capability matrix. Detailed analysis at [`docs/validation/competito
 
 ## Quick Start
 
+> 📖 **Full docs:** [docs.goagentgc.com](https://docs.goagentgc.com) — quickstart, API reference, the LongMemEval benchmark, audit & lineage.
+
 ### Installation (current state)
 
 ```bash

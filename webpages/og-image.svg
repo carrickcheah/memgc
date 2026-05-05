@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FAF7F2"/>
+      <stop offset="100%" stop-color="#F2EDE5"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+
+  <!-- Brand mark -->
+  <rect x="90" y="90" width="84" height="84" rx="20" fill="#1B1714"/>
+  <text x="132" y="154" text-anchor="middle"
+        font-family="Georgia, 'Instrument Serif', serif"
+        font-style="italic" font-weight="400" font-size="60"
+        fill="#FAF7F2">C</text>
+
+  <!-- Brand name -->
+  <text x="196" y="146"
+        font-family="Georgia, 'Instrument Serif', serif" font-style="italic"
+        font-weight="400" font-size="60" fill="#1B1714">ClawAgen</text>
+
+  <!-- Eyebrow -->
+  <text x="96" y="320"
+        font-family="'Courier New', monospace" font-size="22"
+        fill="#7A6E63" letter-spacing="3">DOCS · V0.2</text>
+
+  <!-- Headline -->
+  <text x="96" y="400"
+        font-family="Georgia, 'Instrument Serif', serif" font-size="88"
+        fill="#1B1714" font-weight="400">Your personal</text>
+  <text x="96" y="492"
+        font-family="Georgia, 'Instrument Serif', serif" font-size="88"
+        fill="#4A413A" font-style="italic" font-weight="400">AI workspace.</text>
+
+  <!-- Footline -->
+  <text x="96" y="578"
+        font-family="Georgia, serif" font-size="26" fill="#4A413A">
+    Personal AI workspace · memory · skills · channels
+  </text>
+
+  <!-- Accent dot -->
+  <circle cx="1080" cy="540" r="8" fill="oklch(0.62 0.14 45)"/>
+  <text x="1098" y="548"
+        font-family="'Courier New', monospace" font-size="16"
+        fill="#4A413A">docs.clawagen.com</text>
+</svg>

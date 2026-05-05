@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Not Found — AgentGC</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Page not found — head back to the AgentGC docs home." />
+  <link rel="stylesheet" href="styles.css?v=docs-v1" />
+  <script>
+    const saved = localStorage.getItem('agentgc-theme');
+    document.documentElement.setAttribute('data-theme', saved || 'light');
+  </script>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <meta name="theme-color" content="#FAF7F2" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#15110E" media="(prefers-color-scheme: dark)" />
+  <meta name="robots" content="noindex" />
+</head>
+<body>
+  <div id="root"></div>
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+  <script type="text/babel" src="shell.jsx?v=docs-v1"></script>
+  <script type="text/babel" src="pages/notfound.jsx?v=docs-v1"></script>
+</body>
+</html>
