@@ -56,7 +56,7 @@ Plan: [`docs/plans/M9b-npm-typescript-bindings.md`](docs/plans/M9b-npm-typescrip
 - [x] **M9b-B** — `agentgc-bindings-napi` crate scaffold + local round-trip
 - [x] **M9b-C** — Cross-compile CI matrix (linux x64, darwin arm64+x64, win32 x64)
 - [x] **M9b-D** — TypeScript declarations + ESM/CJS dual export
-- [WIP] **M9b-E** — npm publish v0.0.2 (5 packages: 1 umbrella + 4 platform)
+- [BLOCKED] **M9b-E** — npm publish v0.0.2 (5 packages: 1 umbrella + 4 platform) — GitHub Actions billing limit reached: every job since 11:18 UTC fails with "The job was not started because recent account payments have failed or your spending limit needs to be increased". Run 25373268364 (publish-npm workflow_dispatch) and run 25373261530 (build-npm-binaries on push) both blocked at job-start. Resolution requires user action on GitHub billing settings (out of scope for this Ralph loop).
 - [ ] **M9b-F** — `bun add agentgc` round-trip verified; doc at `docs/validation/2026-05-XX-bun-quickstart.md`
 
 ---
