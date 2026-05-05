@@ -62,9 +62,6 @@ jobs:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
 
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
 
       - name: Install JS deps
         working-directory: rust-now/agentgc-bindings-napi
