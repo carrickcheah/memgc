@@ -12,9 +12,9 @@
 //! Exercises extract → retrieve → consolidate against the live model.
 //! Costs a small handful of cents per run.
 
-use agentgc_core::AgentGC;
-use agentgc_core::llm::AzureOpenAIClient;
-use agentgc_core::storage::SqliteStorage;
+use agentgc::AgentGC;
+use agentgc::llm::AzureOpenAIClient;
+use agentgc::storage::SqliteStorage;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

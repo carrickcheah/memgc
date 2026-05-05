@@ -5,7 +5,7 @@
 //! responses must round-trip JSON without panicking and the
 //! status codes must match the documented contract.
 
-use agentgc_core::storage::SqliteStorage;
+use agentgc::storage::SqliteStorage;
 use axum_test::TestServer;
 use std::sync::Arc;
 

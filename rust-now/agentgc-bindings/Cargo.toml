@@ -11,7 +11,7 @@ crate-type = ["cdylib", "rlib"]
 name = "agentgc"
 
 [dependencies]
-agentgc-core = { path = "../agentgc-core" }
+agentgc = { path = "../agentgc-core" }
 uniffi = { version = "0.29", features = ["cli"] }
 tokio = { version = "1", features = ["rt-multi-thread"] }
 thiserror = "1"

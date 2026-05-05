@@ -4,10 +4,10 @@
 //! SQLite or Postgres at runtime without exposing the storage trait
 //! object indirection (which AFIT-using traits don't support cleanly).
 
-use agentgc_core::storage::{
+use agentgc::storage::{
     DrySweepRow, InMemoryStorage, PostgresStorage, SqliteStorage, Storage, SweepConfig, SweepStats,
 };
-use agentgc_core::{Memory, MemoryStatus};
+use agentgc::{Memory, MemoryStatus};
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
@@ -44,7 +44,7 @@ impl BackendStorage {
 
     pub async fn query(
         &self,
-        query: &agentgc_core::memory::Query,
+        query: &agentgc::memory::Query,
     ) -> Result<Vec<Memory>, Box<dyn std::error::Error>> {
         match self {
             Self::Sqlite(s) => Ok(s.query(query).await?),

@@ -14,10 +14,10 @@
 //!
 //! Writes a markdown report to `target/validation_<timestamp>.md`.
 
-use agentgc_core::AgentGC;
-use agentgc_core::llm::AzureOpenAIClient;
-use agentgc_core::storage::SqliteStorage;
-use agentgc_core::tokenize::count_tokens;
+use agentgc::AgentGC;
+use agentgc::llm::AzureOpenAIClient;
+use agentgc::storage::SqliteStorage;
+use agentgc::tokenize::count_tokens;
 use chrono::Utc;
 use std::time::Instant;
 

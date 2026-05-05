@@ -9,11 +9,11 @@
 //! Build the Python wheel with `maturin build --release` from this
 //! crate's directory. See README.md for the full toolchain.
 
-use agentgc_core::llm::AzureOpenAIClient;
-use agentgc_core::memory::Memory;
-use agentgc_core::schema::{ActiveTask, AgentState, Artifact, ContextEntry, TaskStatus};
-use agentgc_core::storage::SqliteStorage;
-use agentgc_core::{AgentError as CoreAgentError, AgentGC as CoreAgentGC};
+use agentgc::llm::AzureOpenAIClient;
+use agentgc::memory::Memory;
+use agentgc::schema::{ActiveTask, AgentState, Artifact, ContextEntry, TaskStatus};
+use agentgc::storage::SqliteStorage;
+use agentgc::{AgentError as CoreAgentError, AgentGC as CoreAgentGC};
 
 /// FFI-friendly error envelope. Variants intentionally flat — Python
 /// users get a clean `try/except AgentGCError.GOVERNOR` shape.

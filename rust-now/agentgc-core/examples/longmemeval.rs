@@ -47,11 +47,11 @@
 //! `--lexical-only` to skip the embedder entirely (search_by_text +
 //! BM25 only — the LME-A scaffold path).
 
-use agentgc_core::llm::{AzureOpenAIEmbedder, Embedder, MockEmbedder};
-use agentgc_core::memory::Memory;
-use agentgc_core::retrieve::{RetrieveConfig, retrieve_hybrid};
-use agentgc_core::storage::{InMemoryStorage, Storage};
-use agentgc_core::tokenize::truncate_to_token_budget;
+use agentgc::llm::{AzureOpenAIEmbedder, Embedder, MockEmbedder};
+use agentgc::memory::Memory;
+use agentgc::retrieve::{RetrieveConfig, retrieve_hybrid};
+use agentgc::storage::{InMemoryStorage, Storage};
+use agentgc::tokenize::truncate_to_token_budget;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::env;
@@ -510,7 +510,7 @@ impl Embedder for LocalEmbedder {
     async fn embed(
         &self,
         texts: Vec<String>,
-    ) -> agentgc_core::llm::embedder::Result<Vec<Vec<f32>>> {
+    ) -> agentgc::llm::embedder::Result<Vec<Vec<f32>>> {
         match self {
             LocalEmbedder::Azure(e) => e.embed(texts).await,
             LocalEmbedder::Mock(e) => e.embed(texts).await,

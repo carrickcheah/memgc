@@ -10,8 +10,8 @@
 //! `user:alice`, `user:bob`) with a mix of fresh / aged / archived /
 //! lineage-chained rows so every view in the UI exercises real data.
 
-use agentgc_core::memory::{Memory, MemoryStatus};
-use agentgc_core::storage::{SqliteStorage, Storage};
+use agentgc::memory::{Memory, MemoryStatus};
+use agentgc::storage::{SqliteStorage, Storage};
 use chrono::{Duration, Utc};
 use clap::Parser;
 use std::path::PathBuf;

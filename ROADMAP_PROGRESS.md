@@ -83,7 +83,7 @@ Adds `cargo add agentgc-core` to the install matrix, alongside the existing `uv 
 Provisions a dedicated Windows VM via the Microsoft Azure Sponsorship subscription and ships Windows binaries on npm + PyPI alongside the Linux x64 ones. macOS stays deferred (see M9.2 below).
 
 - [x] **M9.1-W-A** — Provisioned `agentgc-win-vm` via `az` CLI: Standard_B2ms (2 vCPU, 8GB RAM, burstable), Windows Server 2022 Datacenter, 128GB OS disk, southeast-asia, RG-AI-CONTACT-VM (same as ai-contact-vm). Public IP 4.193.225.143; NSG locked down (no inbound — management via `az vm run-command invoke`). Auto-shutdown configured for 23:00 SGT (15:00 UTC). Admin password stored locally outside repo.
-- [ ] **M9.1-W-B** — Install toolchain + register `agentgc-windows-runner` (labels: self-hosted, Windows, X64)
+- [x] **M9.1-W-B** — Toolchain installed via `az vm run-command` (no RDP/WinRM): Visual Studio 2022 Build Tools (VCTools workload), Rust 1.95.0 with x86_64-pc-windows-msvc, Node 24.0.0, Python 3.12.10, Bun 1.3.13. Runner `agentgc-windows-runner` registered with labels {self-hosted, Windows, X64, azure}, running as Windows service (StartType=Automatic).
 - [ ] **M9.1-W-C** — Switch npm distribution to platform sub-packages (umbrella → optionalDependencies + per-triple)
 - [ ] **M9.1-W-D** — Add Windows job to build-python-wheels.yml + publish v0.0.2 to PyPI
 - [ ] **M9.1-W-E** — Fresh-install validation on Windows VM (bun + uv); transcript at `docs/validation/2026-05-XX-windows-quickstart.md`

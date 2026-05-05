@@ -9,9 +9,9 @@
 //! - `GET /api/audit` — empty for now (audit is on AgentGC handle, not Storage)
 
 use crate::state::AppState;
-use agentgc_core::memory::{Memory, Query, ScoreWeights};
-use agentgc_core::storage::{DrySweepRow, SweepAction, SweepConfig, SweepStats};
-use agentgc_core::{MemoryStatus, ScoreBreakdown};
+use agentgc::memory::{Memory, Query, ScoreWeights};
+use agentgc::storage::{DrySweepRow, SweepAction, SweepConfig, SweepStats};
+use agentgc::{MemoryStatus, ScoreBreakdown};
 use axum::Router;
 use axum::extract::{Path, Query as QueryExt, State};
 use axum::http::StatusCode;

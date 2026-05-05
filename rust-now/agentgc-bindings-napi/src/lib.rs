@@ -13,11 +13,11 @@
 
 #![deny(clippy::all)]
 
-use agentgc_core::llm::AzureOpenAIClient;
-use agentgc_core::memory::Memory;
-use agentgc_core::schema::{ActiveTask, AgentState, Artifact, ContextEntry, TaskStatus};
-use agentgc_core::storage::SqliteStorage;
-use agentgc_core::{AgentError as CoreAgentError, AgentGC as CoreAgentGC};
+use agentgc::llm::AzureOpenAIClient;
+use agentgc::memory::Memory;
+use agentgc::schema::{ActiveTask, AgentState, Artifact, ContextEntry, TaskStatus};
+use agentgc::storage::SqliteStorage;
+use agentgc::{AgentError as CoreAgentError, AgentGC as CoreAgentGC};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
