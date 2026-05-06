@@ -4,11 +4,15 @@ name: build-npm-binaries
 # on every push to main that touches the binding crate, and on every PR.
 # M9.1-W expanded coverage from linux-x64-gnu only to linux-gnu + windows.
 # M9.1-E adds linux-x64-musl (built on the same Linux runner via
-# musl-tools — same architecture, just a different libc).
+# messense/rust-musl-cross Docker image).
+# M9.2 adds linux-arm64-gnu (cross-compiled from x64 via apt's
+# gcc-aarch64-linux-gnu + cc-rs target env vars; smoke-tested in
+# arm64 container under QEMU).
 #
 # Self-hosted runners — no GitHub Actions minutes consumed:
 #   linux-x64-gnu        agentgc-azure-runner   ai-contact-vm    Ubuntu 22.04
 #   linux-x64-musl       agentgc-azure-runner   ai-contact-vm    Ubuntu 22.04 + musl-tools
+#   linux-arm64-gnu      agentgc-azure-runner   ai-contact-vm    Ubuntu 22.04 + gcc-aarch64-linux-gnu (+ QEMU)
 #   win32-x64-msvc       agentgc-windows-runner agentgc-win-vm   Windows Server 2022
 
 on:
@@ -47,6 +51,9 @@ jobs:
           - target: x86_64-unknown-linux-gnu
             runner: [self-hosted, Linux, X64]
             npm_pkg: linux-x64-gnu
+          - target: aarch64-unknown-linux-gnu
+            runner: [self-hosted, Linux, X64]
+            npm_pkg: linux-arm64-gnu
           - target: x86_64-unknown-linux-musl
             runner: [self-hosted, Linux, X64]
             npm_pkg: linux-x64-musl
@@ -63,6 +70,15 @@ jobs:
         with:
           toolchain: '1.95.0'
           targets: ${{ matrix.target }}
+
+      - name: Install aarch64 cross-compiler (aarch64 only)
+        if: matrix.target == 'aarch64-unknown-linux-gnu'
+        run: |
+          if ! command -v aarch64-linux-gnu-gcc >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu
+          fi
+          aarch64-linux-gnu-gcc --version | head -1
 
       - uses: actions/setup-node@v4
         if: matrix.target != 'x86_64-unknown-linux-musl'
@@ -82,9 +98,32 @@ jobs:
         shell: bash
         env:
           BUILD_TARGET: ${{ matrix.target }}
+          # aarch64 cross-compile config — only consulted by cargo/cc-rs
+          # when building the matching target, so it's harmless on the
+          # x86_64-gnu and msvc rows. -D__ARM_ARCH=8 is required for
+          # ring's ARM .S assembly (same fix as M9.2 Python aarch64).
+          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+          CFLAGS_aarch64_unknown_linux_gnu: "-march=armv8-a -D__ARM_ARCH=8"
+          CXXFLAGS_aarch64_unknown_linux_gnu: "-march=armv8-a -D__ARM_ARCH=8"
         run: |
           bun run build -- --target "$BUILD_TARGET"
           ls -la *.node
+
+      - name: Smoke test .node in arm64 container (QEMU, aarch64 only)
+        if: matrix.target == 'aarch64-unknown-linux-gnu'
+        working-directory: rust-now/agentgc-bindings-napi
+        run: |
+          sudo docker run --rm --platform linux/arm64 \
+            -v "$PWD:/work:ro" \
+            node:24-slim bash -c '
+              set -e
+              echo "=== arch ==="
+              uname -m
+              echo "=== load .node ==="
+              cp /work/agentgc.linux-arm64-gnu.node /tmp/
+              node -e "const n = require(\"/tmp/agentgc.linux-arm64-gnu.node\"); console.log(\"keys:\", Object.keys(n)); console.log(\"AgentGC:\", typeof n.AgentGC, n.AgentGC && n.AgentGC.name); console.log(\"AgentGC.open:\", typeof n.AgentGC.open); console.log(\"=== arm64 .node loaded OK ===\");"
+            '
 
       # Musl build path — uses messense/rust-musl-cross which ships a
       # proper musl sysroot (so libgcc_s.so.1 resolves) and pre-built
