@@ -68,6 +68,16 @@ jobs:
             echo "run_id=$LATEST" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Pre-clean dist/ on the runner
+        # Self-hosted runners persist state. A previous failed publish
+        # left a 'dist/wheels-linux-x86_64' subdirectory that twine
+        # then tried to upload as a distribution and erred (run
+        # 25419529545: 'InvalidDistribution: Unknown distribution
+        # format: wheels-linux-x86_64'). Nuke before download.
+        run: |
+          rm -rf dist
+          mkdir -p dist
+
       - name: Download wheels artifact
         # Use actions/download-artifact@v4 (with run-id support since
         # v4.1) instead of `gh run download` — the self-hosted Linux
@@ -106,6 +116,8 @@ jobs:
     permissions:
       id-token: write
     steps:
+      - name: Pre-clean dist/ on the runner
+        run: rm -rf dist && mkdir -p dist
       - name: Download wheels
         uses: actions/download-artifact@v4
         with:
@@ -132,6 +144,8 @@ jobs:
     permissions:
       id-token: write
     steps:
+      - name: Pre-clean dist/ on the runner
+        run: rm -rf dist && mkdir -p dist
       - name: Download wheels
         uses: actions/download-artifact@v4
         with:
