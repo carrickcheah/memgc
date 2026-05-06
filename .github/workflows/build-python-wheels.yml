@@ -99,10 +99,24 @@ jobs:
       - name: Reclaim ownership (post-build)
         if: always()
         run: sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
-      - name: Repair wheel via auditwheel (bundle libgcc_s correctly)
+      - name: Repair wheel via auditwheel inside Alpine
+        # auditwheel only exposes the musllinux_* --plat choices when
+        # itself running on a musl-linked Python (run 25418069658
+        # confirmed: on glibc, auditwheel 6.6 lists only manylinux_*
+        # platforms). So we run the repair step inside Alpine 3.19.
         run: |
-          pip install auditwheel
-          auditwheel repair dist-raw/*.whl --plat musllinux_1_2_x86_64 -w dist/
+          mkdir -p dist
+          sudo docker run --rm \
+            -v "$PWD/dist-raw:/raw:ro" \
+            -v "$PWD/dist:/out" \
+            alpine:3.19 sh -c '
+              apk add --no-cache python3 py3-pip patchelf > /dev/null
+              python3 -m venv /tmp/repair
+              /tmp/repair/bin/pip install --quiet auditwheel
+              /tmp/repair/bin/auditwheel repair /raw/*.whl --plat musllinux_1_2_x86_64 -w /out/
+              ls -la /out/
+            '
+          sudo chown -R "$(id -u):$(id -g)" dist
           ls -la dist/
       - name: Smoke test the repaired wheel inside Alpine
         run: |
