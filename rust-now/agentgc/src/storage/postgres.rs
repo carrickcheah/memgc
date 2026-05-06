@@ -33,7 +33,7 @@ use uuid::Uuid;
 const MEMORY_COLUMNS: &str = "id, scope, content, importance, tags, created_at, \
      last_accessed, ttl_seconds, embedding::text AS embedding_text, metadata, \
      recall_count, query_hashes, recall_days, content_hash, \
-     status, version, lineage_id";
+     status, version, lineage_id, session_date";
 
 /// Init SQL template. `__DIMENSIONS__` is replaced at runtime in
 /// [`PostgresStorage::open`] before execution. See the file's header
@@ -108,11 +108,11 @@ impl Storage for PostgresStorage {
                 id, scope, content, importance, tags, created_at,
                 last_accessed, ttl_seconds, embedding, metadata,
                 recall_count, query_hashes, recall_days, content_hash,
-                status, version, lineage_id
+                status, version, lineage_id, session_date
             )
             VALUES (
                 $1, $2, $3, $4, $5, $6, $7, $8, $9::vector, $10,
-                $11, $12, $13, $14, $15, $16, $17
+                $11, $12, $13, $14, $15, $16, $17, $18
             )
             ON CONFLICT (id) DO UPDATE SET
                 scope         = EXCLUDED.scope,
@@ -130,7 +130,8 @@ impl Storage for PostgresStorage {
                 content_hash  = EXCLUDED.content_hash,
                 status        = EXCLUDED.status,
                 version       = EXCLUDED.version,
-                lineage_id    = EXCLUDED.lineage_id
+                lineage_id    = EXCLUDED.lineage_id,
+                session_date  = EXCLUDED.session_date
             "#,
         )
         .bind(memory.id)
@@ -150,6 +151,7 @@ impl Storage for PostgresStorage {
         .bind(memory.status.as_str())
         .bind(i64::from(memory.version))
         .bind(memory.lineage_id)
+        .bind(memory.session_date.map(|t| t.timestamp_millis()))
         .execute(&self.pool)
         .await
         .map_err(sqlx_err)?;
@@ -158,8 +160,9 @@ impl Storage for PostgresStorage {
     }
 
     async fn query(&self, query: &Query) -> Result<Vec<Memory>> {
-        // Same shape as the SQLite adapter: push the scope + status
-        // filter to SQL, hand the rest to `filter_sort_paginate` so
+        // Same shape as the SQLite adapter: push scope + status +
+        // date-range filters to SQL so the session_date partial index
+        // is exercised; hand the rest to `filter_sort_paginate` so
         // both adapters produce byte-identical results for the same
         // inputs (the contract suite's whole point).
         let status_filter = if query.include_archived {
@@ -167,14 +170,34 @@ impl Storage for PostgresStorage {
         } else {
             "status = 'active'"
         };
-        let sql = format!(
+
+        let mut sql = format!(
             "SELECT {MEMORY_COLUMNS} FROM agentgc_memories WHERE scope = $1 AND {status_filter}"
         );
-        let rows = sqlx::query(&sql)
-            .bind(&query.scope)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(sqlx_err)?;
+        // Postgres-style positional bindings — start at $2 because $1
+        // is the scope. The index passed to `format!` doubles as the
+        // visual cursor for the next placeholder.
+        let mut next_param: usize = 2;
+        if query.session_date_after.is_some() {
+            sql.push_str(&format!(
+                " AND session_date IS NOT NULL AND session_date >= ${next_param}"
+            ));
+            next_param += 1;
+        }
+        if query.session_date_before.is_some() {
+            sql.push_str(&format!(
+                " AND session_date IS NOT NULL AND session_date < ${next_param}"
+            ));
+        }
+
+        let mut q = sqlx::query(&sql).bind(&query.scope);
+        if let Some(after) = query.session_date_after {
+            q = q.bind(after.timestamp_millis());
+        }
+        if let Some(before) = query.session_date_before {
+            q = q.bind(before.timestamp_millis());
+        }
+        let rows = q.fetch_all(&self.pool).await.map_err(sqlx_err)?;
 
         let memories: Vec<Memory> = rows.iter().map(row_to_memory).collect::<Result<Vec<_>>>()?;
 
@@ -539,6 +562,9 @@ fn row_to_memory(row: &PgRow) -> Result<Memory> {
 
     let lineage_id: Uuid = row.try_get("lineage_id").map_err(sqlx_err)?;
 
+    let session_date_ms: Option<i64> = row.try_get("session_date").map_err(sqlx_err)?;
+    let session_date = session_date_ms.and_then(DateTime::from_timestamp_millis);
+
     Ok(Memory {
         id,
         scope: row.try_get("scope").map_err(sqlx_err)?,
@@ -557,6 +583,7 @@ fn row_to_memory(row: &PgRow) -> Result<Memory> {
         status,
         version,
         lineage_id,
+        session_date,
     })
 }
 
@@ -836,6 +863,36 @@ mod tests {
     async fn dry_sweep_matches_sweep_classification() {
         let s = fresh().await;
         contract::dry_sweep_matches_sweep_classification(s.storage).await;
+    }
+    #[tokio::test]
+    async fn session_date_round_trips() {
+        let s = fresh().await;
+        contract::session_date_round_trips(s.storage).await;
+    }
+    #[tokio::test]
+    async fn session_date_defaults_to_none_for_new_rows() {
+        let s = fresh().await;
+        contract::session_date_defaults_to_none_for_new_rows(s.storage).await;
+    }
+    #[tokio::test]
+    async fn session_date_range_filter_brackets_rows() {
+        let s = fresh().await;
+        contract::session_date_range_filter_brackets_rows(s.storage).await;
+    }
+    #[tokio::test]
+    async fn session_date_range_filter_excludes_unstamped_rows() {
+        let s = fresh().await;
+        contract::session_date_range_filter_excludes_unstamped_rows(s.storage).await;
+    }
+    #[tokio::test]
+    async fn session_date_range_filter_inclusive_lower_exclusive_upper() {
+        let s = fresh().await;
+        contract::session_date_range_filter_inclusive_lower_exclusive_upper(s.storage).await;
+    }
+    #[tokio::test]
+    async fn session_date_filter_unbounded_returns_all() {
+        let s = fresh().await;
+        contract::session_date_filter_unbounded_returns_all(s.storage).await;
     }
 
     /// Postgres-specific: native pgvector cosine returns the closest

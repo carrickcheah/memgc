@@ -236,6 +236,8 @@ pub trait Storage: Send + Sync {
                 text: None,
                 vector: None,
                 include_archived: false,
+                session_date_after: None,
+                session_date_before: None,
             };
             let rows = self.query(&q).await?;
             Ok(rows.into_iter().find(|m| m.content_hash == hash))
@@ -381,6 +383,8 @@ pub trait Storage: Send + Sync {
                     text: None,
                     vector: None,
                     include_archived: false,
+                    session_date_after: None,
+                    session_date_before: None,
                 })
                 .await?;
 
@@ -467,12 +471,41 @@ pub(crate) fn filter_sort_paginate(memories: Vec<Memory>, query: &Query) -> Vec<
     });
 
     let token_match_count = |content_lower: &str, tokens: &[String]| -> usize {
-        tokens.iter().filter(|tok| content_lower.contains(tok.as_str())).count()
+        tokens
+            .iter()
+            .filter(|tok| content_lower.contains(tok.as_str()))
+            .count()
     };
+
+    // Phase 3 — structured date-range filter. When either bound is
+    // `Some`, rows with `session_date = None` are excluded: a query
+    // for "events in January 2023" can't be satisfied by an unstamped
+    // row. Both bounds use half-open semantics (inclusive lower,
+    // exclusive upper) to compose cleanly into month/year buckets.
+    let bounds_active = query.session_date_after.is_some() || query.session_date_before.is_some();
 
     let mut scored: Vec<(usize, Memory)> = memories
         .into_iter()
         .filter(|m| query.tags.is_empty() || query.tags.iter().any(|t| m.tags.contains(t)))
+        .filter(|m| {
+            if !bounds_active {
+                return true;
+            }
+            let Some(at) = m.session_date else {
+                return false;
+            };
+            if let Some(after) = query.session_date_after
+                && at < after
+            {
+                return false;
+            }
+            if let Some(before) = query.session_date_before
+                && at >= before
+            {
+                return false;
+            }
+            true
+        })
         .filter_map(|m| match &needle_tokens {
             None => Some((0, m)),
             Some(tokens) if tokens.is_empty() => Some((0, m)),

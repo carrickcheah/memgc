@@ -174,6 +174,23 @@ pub struct Memory {
     /// row inherits the original lineage_id; the prior row keeps its
     /// own id but flips `status` to `Archived`.
     pub lineage_id: Uuid,
+    /// Optional structured timestamp of the *event* the memory describes
+    /// (Phase 3 of the LoCoMo lift). Distinct from `created_at` (which
+    /// is when the row was written): `session_date` is the in-world
+    /// time the agent observed the fact. Powers SQL-side date-range
+    /// filters via [`Query::session_date_after`] /
+    /// [`Query::session_date_before`] so temporal questions like
+    /// "what happened in January 2023?" can use indexed range scans
+    /// instead of substring search across content.
+    ///
+    /// Backwards-compat: defaults to `None` for legacy rows. The
+    /// migration adds a nullable column; older callers that don't pass
+    /// a timestamp simply leave the field unset, and the date-range
+    /// filter excludes `None`-valued rows from a bounded query.
+    ///
+    /// [`Query::session_date_after`]: Query::session_date_after
+    /// [`Query::session_date_before`]: Query::session_date_before
+    pub session_date: Option<DateTime<Utc>>,
 }
 
 impl Memory {
@@ -206,7 +223,16 @@ impl Memory {
             status: MemoryStatus::Active,
             version: 1,
             lineage_id: id, // own row is the start of its lineage
+            session_date: None,
         }
+    }
+
+    /// Set [`Memory::session_date`] to the timestamp of the in-world
+    /// event this memory describes. Builder-style helper so callers can
+    /// chain `Memory::new(...).with_session_date(ts)` cleanly.
+    pub fn with_session_date(mut self, at: DateTime<Utc>) -> Self {
+        self.session_date = Some(at);
+        self
     }
 
     /// Canonical SHA-1 of a content string, lower-case hex (40 chars).
@@ -478,6 +504,17 @@ pub struct Query {
     /// audit / rollback flows that want the full lineage. Deleted rows
     /// are still excluded (use `Storage::history` for those).
     pub include_archived: bool,
+    /// Half-open lower bound for [`Memory::session_date`] (inclusive).
+    /// When `Some(t)`, only rows whose `session_date` is `>= t` are
+    /// returned. Rows with `session_date = None` are excluded as soon
+    /// as either bound is set — the caller asked for a temporal slice,
+    /// and unstamped rows can't satisfy it.
+    pub session_date_after: Option<DateTime<Utc>>,
+    /// Half-open upper bound for [`Memory::session_date`] (exclusive).
+    /// When `Some(t)`, only rows whose `session_date` is `< t` are
+    /// returned. The exclusive upper bound mirrors common range-query
+    /// conventions (e.g. "January 2023" = `[2023-01-01, 2023-02-01)`).
+    pub session_date_before: Option<DateTime<Utc>>,
 }
 
 impl Query {
@@ -491,6 +528,8 @@ impl Query {
             text: None,
             vector: None,
             include_archived: false,
+            session_date_after: None,
+            session_date_before: None,
         }
     }
 }

@@ -292,9 +292,33 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
     /// when the LLM judged the message non-durable. Gated by the governor
     /// when one is attached.
     pub async fn extract(&self, scope: &str, message: &str) -> Result<Option<Memory>, AgentError> {
+        self.extract_with_session_date(scope, message, None).await
+    }
+
+    /// Same as [`AgentGC::extract`], plus a structured timestamp for
+    /// the *event* this message describes. The timestamp is stored on
+    /// the new row's [`Memory::session_date`] field, enabling
+    /// date-range filters on subsequent queries (Phase 3 — see
+    /// [`crate::memory::Query::session_date_after`]).
+    ///
+    /// Pass `None` to get behavior identical to [`AgentGC::extract`].
+    pub async fn extract_with_session_date(
+        &self,
+        scope: &str,
+        message: &str,
+        session_timestamp: Option<DateTime<Utc>>,
+    ) -> Result<Option<Memory>, AgentError> {
         self.gate(message)?;
         let started = Instant::now();
-        let result = extract::extract(&self.storage, &self.llm, &self.model, scope, message).await;
+        let result = extract::extract_with_session_date(
+            &self.storage,
+            &self.llm,
+            &self.model,
+            scope,
+            message,
+            session_timestamp,
+        )
+        .await;
         let err = result.as_ref().err().map(|e| e.to_string());
         self.record_audit("extract", scope, started, result.is_ok(), err)
             .await;

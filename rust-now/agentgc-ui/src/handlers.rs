@@ -122,6 +122,10 @@ async fn list_scope_memories(
         text: q.text,
         vector: None,
         include_archived,
+        // Phase 3 — UI does not yet expose date-range filter knobs.
+        // Defaults preserve the prior pre-filter behavior.
+        session_date_after: None,
+        session_date_before: None,
     };
     match s.storage.query(&query).await {
         Ok(rows) => {

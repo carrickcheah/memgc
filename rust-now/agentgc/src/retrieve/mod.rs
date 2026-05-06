@@ -143,6 +143,8 @@ pub async fn retrieve<S: Storage>(
         text: (!sanitized.is_empty()).then(|| sanitized.into_owned()),
         vector: None,
         include_archived: false,
+        session_date_after: None,
+        session_date_before: None,
     };
 
     let memories = storage.query(&query).await?;
