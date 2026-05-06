@@ -181,18 +181,21 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
 
     let mut cfg = RetrieveConfig::default();
-    if let Some(v) = cli.vector_weight {
-        cfg.vector_weight = v;
+    if let Some(k) = cli.rrf_k {
+        cfg.rrf_k = k;
     }
-    if let Some(b) = cli.bm25_weight {
-        cfg.bm25_weight = b;
+    if let Some(r) = cli.rrf_weight {
+        cfg.rrf_weight = r;
+    }
+    if let Some(c) = cli.cosine_weight {
+        cfg.cosine_weight = c;
     }
     if let Some(c) = cli.candidate_multiplier {
         cfg.candidate_multiplier = c;
     }
     eprintln!(
-        "  RetrieveConfig: vector_weight={:.2} bm25_weight={:.2} candidate_multiplier={}",
-        cfg.vector_weight, cfg.bm25_weight, cfg.candidate_multiplier
+        "  RetrieveConfig: rrf_k={:.1} rrf_weight={:.2} cosine_weight={:.2} candidate_multiplier={}",
+        cfg.rrf_k, cfg.rrf_weight, cfg.cosine_weight, cfg.candidate_multiplier
     );
 
     let ks: Vec<usize> = vec![1, 3, 5, 10, 30, 50];
@@ -396,8 +399,9 @@ struct Cli {
     limit: Option<usize>,
     lexical_only: bool,
     /// LME-B tuning knobs. Overrides `RetrieveConfig::default()`.
-    vector_weight: Option<f64>,
-    bm25_weight: Option<f64>,
+    rrf_k: Option<f64>,
+    rrf_weight: Option<f64>,
+    cosine_weight: Option<f64>,
     candidate_multiplier: Option<usize>,
 }
 
@@ -408,8 +412,9 @@ impl Cli {
         let mut subset = SubsetChoice::Dev;
         let mut limit: Option<usize> = None;
         let mut lexical_only = false;
-        let mut vector_weight: Option<f64> = None;
-        let mut bm25_weight: Option<f64> = None;
+        let mut rrf_k: Option<f64> = None;
+        let mut rrf_weight: Option<f64> = None;
+        let mut cosine_weight: Option<f64> = None;
         let mut candidate_multiplier: Option<usize> = None;
 
         let mut iter = args.into_iter();
@@ -435,17 +440,20 @@ impl Cli {
                 "--lexical-only" => {
                     lexical_only = true;
                 }
-                "--vector-weight" => {
-                    vector_weight = Some(
+                "--rrf-k" => {
+                    rrf_k = Some(iter.next().ok_or("--rrf-k requires a number")?.parse()?);
+                }
+                "--rrf-weight" => {
+                    rrf_weight = Some(
                         iter.next()
-                            .ok_or("--vector-weight requires a number")?
+                            .ok_or("--rrf-weight requires a number")?
                             .parse()?,
                     );
                 }
-                "--bm25-weight" => {
-                    bm25_weight = Some(
+                "--cosine-weight" => {
+                    cosine_weight = Some(
                         iter.next()
-                            .ok_or("--bm25-weight requires a number")?
+                            .ok_or("--cosine-weight requires a number")?
                             .parse()?,
                     );
                 }
@@ -470,8 +478,9 @@ impl Cli {
             subset,
             limit,
             lexical_only,
-            vector_weight,
-            bm25_weight,
+            rrf_k,
+            rrf_weight,
+            cosine_weight,
             candidate_multiplier,
         })
     }
@@ -487,8 +496,9 @@ Options:
   --subset <CHOICE>    dev | held-out | all [default: dev]
   --limit <N>          Cap to first N entries (after subset filter)
   --lexical-only       Skip embedder, run BM25-only (LME-A scaffold path)
-  --vector-weight <F>      Override RetrieveConfig.vector_weight [default: 0.6]
-  --bm25-weight <F>        Override RetrieveConfig.bm25_weight [default: 0.4]
+  --rrf-k <F>              Override RetrieveConfig.rrf_k [default: 60]
+  --rrf-weight <F>         Override RetrieveConfig.rrf_weight [default: 0.7]
+  --cosine-weight <F>      Override RetrieveConfig.cosine_weight [default: 0.3]
   --candidate-multiplier <N>  Override RetrieveConfig.candidate_multiplier [default: 3]
   -h, --help           Show this help and exit
 ";

@@ -158,22 +158,31 @@ pub async fn retrieve<S: Storage>(
 }
 
 /// Tuning knobs for [`retrieve_hybrid`]. Defaults: `limit = 10`,
-/// `vector_weight = 0.6`, `bm25_weight = 0.4`, `candidate_multiplier = 3`.
+/// `rrf_k = 60`, `rrf_weight = 0.7`, `cosine_weight = 0.3`,
+/// `candidate_multiplier = 3`.
 ///
-/// Weights do **not** need to sum to 1 — the merge function adds
-/// each channel's contribution independently. The defaults match
-/// MemOS's reported sweet-spot for hybrid retrieval (semantic edge
-/// dominates, but the lexical channel rescues exact-keyword matches
-/// the embedder happens to score low).
+/// The merge runs Reciprocal Rank Fusion (RRF) across the vector and
+/// lexical channels, then blends the normalized RRF score with raw
+/// cosine for a final re-rank. RRF operates on rank position rather
+/// than raw scores, so it handles the very different score scales
+/// produced by cosine vs BM25 gracefully. Borrowed from gbrain's
+/// `hybrid.ts` retrieval pipeline; the K=60 constant is the canonical
+/// value (Cormack, Clarke & Buettcher 2009) and the 0.7/0.3 blend
+/// matches gbrain's tuned weights.
 #[derive(Debug, Clone)]
 pub struct RetrieveConfig {
     /// Final number of memories returned. Default 10.
     pub limit: usize,
-    /// Weight on the cosine-similarity contribution. Default 0.6.
-    pub vector_weight: f64,
-    /// Weight on the `bm25_sigmoid`-normalized lexical contribution.
-    /// Default 0.4.
-    pub bm25_weight: f64,
+    /// RRF dampening constant — the larger, the less sensitive the
+    /// fusion is to small rank differences. Default 60.
+    pub rrf_k: f64,
+    /// Weight on the normalized RRF score in the post-fusion blend.
+    /// Default 0.7.
+    pub rrf_weight: f64,
+    /// Weight on the raw cosine similarity in the post-fusion blend.
+    /// Memories that surface only from BM25 contribute 0 here — they
+    /// still rank via their RRF component. Default 0.3.
+    pub cosine_weight: f64,
     /// Per-channel candidate pool: each underlying search fetches
     /// `limit * candidate_multiplier` rows so the ID-merge has
     /// enough overlap to find rows scoring on both signals. Default 3
@@ -185,29 +194,35 @@ impl Default for RetrieveConfig {
     fn default() -> Self {
         Self {
             limit: 10,
-            vector_weight: 0.6,
-            bm25_weight: 0.4,
+            rrf_k: 60.0,
+            rrf_weight: 0.7,
+            cosine_weight: 0.3,
             candidate_multiplier: 3,
         }
     }
 }
 
-/// Hybrid recall: vector cosine + BM25 lexical, ID-merged.
+/// Hybrid recall: vector cosine + BM25 lexical, fused via Reciprocal
+/// Rank Fusion + cosine re-score.
 ///
 /// Runs the two channels concurrently via `tokio::join!` so the
-/// embedder request and the lexical scan overlap. Every memory
-/// returned by either channel contributes to a combined score:
+/// embedder request and the lexical scan overlap. Each channel
+/// contributes its rank position (1, 2, 3, …) to a fused RRF score,
+/// which is then normalized to [0, 1] and blended with raw cosine
+/// for a final re-rank:
 ///
 /// ```text
-/// combined(memory) = vector_weight · cosine_similarity
-///                  + bm25_weight   · bm25_sigmoid(bm25_score, q_token_count)
+/// rrf(memory)         = Σ over channels: 1 / (rrf_k + rank)
+/// normalized_rrf      = rrf(memory) / max(rrf)
+/// final(memory)       = rrf_weight · normalized_rrf
+///                     + cosine_weight · cosine_similarity
 /// ```
 ///
-/// A memory hit by only one channel still ranks if its score on that
-/// channel is high — it just doesn't get the other channel's
-/// contribution. This is what makes the hybrid robust to phrasing:
-/// an exact keyword match BM25 picks up rescues a semantic miss the
-/// embedder made, and vice versa.
+/// Memories that surface only from BM25 contribute 0 to the cosine
+/// term — they still rank via their RRF component. This makes the
+/// hybrid robust to phrasing: an exact-keyword match BM25 picks up
+/// rescues a semantic miss the embedder made, and a high-cosine
+/// rerank polishes the final order among rank-tied candidates.
 ///
 /// `last_accessed` is updated for every returned memory (recall-
 /// frequency signal). Storage failures from `touch()` are swallowed
@@ -224,7 +239,6 @@ where
     E: Embedder,
 {
     let sanitized = sanitize_query(query_text);
-    let q_tokens = bm25::tokenize(&sanitized);
 
     // Compute the query embedding before scheduling the join — the
     // embedder is the only step that genuinely *requires* await
@@ -245,7 +259,7 @@ where
     let vec_results = vec_results?;
     let bm25_results = bm25_results?;
 
-    let merged = merge_by_id(vec_results, bm25_results, q_tokens.len(), config);
+    let merged = merge_by_id(vec_results, bm25_results, config);
     let limited: Vec<Memory> = merged.into_iter().take(config.limit).collect();
 
     // Touch every returned row — same recall-frequency contract as
@@ -258,32 +272,55 @@ where
     Ok(limited)
 }
 
-/// ID-merge two scored result lists into one combined ranking.
+/// Fuse two ranked result lists via RRF + cosine re-score.
 /// Public for unit testing; not re-exported at lib root because the
 /// shape is internal to `retrieve_hybrid`.
+///
+/// Each memory accumulates `1 / (rrf_k + rank)` from each channel it
+/// appears in. The summed RRF is then normalized by the global max
+/// so it sits on [0, 1]; final order = `rrf_weight · norm_rrf +
+/// cosine_weight · cosine`. Cosine for BM25-only hits is 0.
 fn merge_by_id(
     vec_results: Vec<(Memory, f64)>,
     bm25_results: Vec<(Memory, f64)>,
-    q_token_count: usize,
     config: &RetrieveConfig,
 ) -> Vec<Memory> {
-    // Map id → (memory, combined_score). The first time we see a
-    // memory we stash its full row; later contributions only add to
-    // its score.
-    let mut by_id: HashMap<Uuid, (Memory, f64)> = HashMap::new();
+    // Map id → (memory, summed_rrf, cosine). Cosine is captured from
+    // vec_results only; BM25-only hits leave it at 0. Rank is 0-based
+    // in the input lists; the RRF formula uses 1-based rank, so we add
+    // 1 inside the denominator.
+    let mut by_id: HashMap<Uuid, (Memory, f64, f64)> = HashMap::new();
 
-    for (m, sim) in vec_results {
-        let entry = by_id.entry(m.id).or_insert_with(|| (m.clone(), 0.0));
-        entry.1 += config.vector_weight * sim;
+    for (rank, (m, cosine)) in vec_results.into_iter().enumerate() {
+        let rrf = 1.0 / (config.rrf_k + (rank + 1) as f64);
+        let entry = by_id.entry(m.id).or_insert_with(|| (m.clone(), 0.0, 0.0));
+        entry.1 += rrf;
+        entry.2 = cosine;
     }
 
-    for (m, raw_bm25) in bm25_results {
-        let normalized = bm25::bm25_sigmoid(raw_bm25, q_token_count);
-        let entry = by_id.entry(m.id).or_insert_with(|| (m.clone(), 0.0));
-        entry.1 += config.bm25_weight * normalized;
+    for (rank, (m, _bm25)) in bm25_results.into_iter().enumerate() {
+        let rrf = 1.0 / (config.rrf_k + (rank + 1) as f64);
+        let entry = by_id.entry(m.id).or_insert_with(|| (m.clone(), 0.0, 0.0));
+        entry.1 += rrf;
     }
 
-    let mut combined: Vec<(Memory, f64)> = by_id.into_values().collect();
+    // Normalize summed RRF to [0, 1] so the post-fusion blend with raw
+    // cosine has comparable scales. With K=60 and ~30 candidates per
+    // channel, the largest possible sum ≈ 0.033 — without
+    // normalization the cosine term would dominate.
+    let max_rrf = by_id
+        .values()
+        .map(|(_, r, _)| *r)
+        .fold(0.0_f64, f64::max);
+
+    let mut combined: Vec<(Memory, f64)> = by_id
+        .into_values()
+        .map(|(m, rrf, cosine)| {
+            let norm_rrf = if max_rrf > 0.0 { rrf / max_rrf } else { 0.0 };
+            let score = config.rrf_weight * norm_rrf + config.cosine_weight * cosine;
+            (m, score)
+        })
+        .collect();
     combined.sort_by(|a, b| b.1.total_cmp(&a.1));
     combined.into_iter().map(|(m, _)| m).collect()
 }
@@ -540,43 +577,56 @@ mod tests {
     #[test]
     fn merge_by_id_combines_vec_and_bm25_contributions() {
         // Two separate result lists with one row in common.
-        // Verify the combined score correctly mixes contributions
-        // from both channels and the leader is the row that scores
-        // highly on BOTH.
+        // Verify the RRF + cosine re-score correctly mixes
+        // contributions from both channels and the leader is the
+        // row that scores highly on BOTH.
         let on_both = Memory::new("u", "blue car");
         let vec_only = Memory::new("u", "azure vehicle");
         let bm25_only = Memory::new("u", "the blue thing is here");
 
         let vec_results = vec![
-            (on_both.clone(), 0.9),  // strong cosine
-            (vec_only.clone(), 0.7), // medium cosine
+            (on_both.clone(), 0.9),  // strong cosine, rank 0
+            (vec_only.clone(), 0.7), // medium cosine, rank 1
         ];
         let bm25_results = vec![
-            (on_both.clone(), 5.0),   // strong BM25
-            (bm25_only.clone(), 3.0), // medium BM25
+            (on_both.clone(), 5.0),   // strong BM25, rank 0
+            (bm25_only.clone(), 3.0), // medium BM25, rank 1
         ];
 
-        let cfg = RetrieveConfig {
-            limit: 10,
-            vector_weight: 0.6,
-            bm25_weight: 0.4,
-            candidate_multiplier: 3,
-        };
-        let merged = merge_by_id(vec_results, bm25_results, 2, &cfg);
+        let cfg = RetrieveConfig::default();
+        let merged = merge_by_id(vec_results, bm25_results, &cfg);
         assert_eq!(merged.len(), 3);
         // The row hit by both channels should rank first.
         assert_eq!(merged[0].id, on_both.id);
     }
 
     #[test]
+    fn merge_by_id_rrf_only_when_cosine_zero() {
+        // A row hit only via BM25 still ranks via its RRF component
+        // even with cosine_weight set high, because cosine is 0 for
+        // BM25-only hits.
+        let bm25_only = Memory::new("u", "exact keyword phrase");
+
+        let merged = merge_by_id(
+            vec![],
+            vec![(bm25_only.clone(), 4.2)],
+            &RetrieveConfig::default(),
+        );
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].id, bm25_only.id);
+    }
+
+    #[test]
     fn retrieve_config_defaults_match_documented_values() {
-        // Locks the documented contract: 0.6 vector / 0.4 bm25, limit
-        // 10, candidate multiplier 3. Changing these is a deliberate
-        // breaking change that requires updating the public docs.
+        // Locks the documented contract: RRF k=60, 0.7 RRF / 0.3 cosine,
+        // limit 10, candidate multiplier 3. Changing these is a
+        // deliberate breaking change that requires updating the public
+        // docs.
         let cfg = RetrieveConfig::default();
         assert_eq!(cfg.limit, 10);
-        assert!((cfg.vector_weight - 0.6).abs() < 1e-9);
-        assert!((cfg.bm25_weight - 0.4).abs() < 1e-9);
+        assert!((cfg.rrf_k - 60.0).abs() < 1e-9);
+        assert!((cfg.rrf_weight - 0.7).abs() < 1e-9);
+        assert!((cfg.cosine_weight - 0.3).abs() < 1e-9);
         assert_eq!(cfg.candidate_multiplier, 3);
     }
 }
