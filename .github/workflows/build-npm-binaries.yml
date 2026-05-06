@@ -75,21 +75,21 @@ jobs:
         if: matrix.target == 'aarch64-unknown-linux-gnu'
         # libc6-dev-arm64-cross provides the aarch64 glibc headers
         # (including bits/libc-header-start.h) that ring's C sources
-        # need via stdint.h. Without it, the cross GCC falls back to
-        # the host's /usr/include and fails to find the aarch64
-        # variant of bits/* (run 25423357412 confirmed:
-        #   ring/crypto/curve25519/curve25519.c
-        #   fatal error: bits/libc-header-start.h: No such file
-        # ).
+        # need via stdint.h. Run 25423613610 confirmed dpkg -l <pkg>
+        # returns 0 even for uninstalled-but-known packages (status
+        # 'un'), so the previous `! dpkg -l ...` check skipped the
+        # install. Use `dpkg -l | grep -q ^ii` for actual install
+        # status. Always run apt-get install — apt is idempotent.
         run: |
-          if ! command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 || \
-             ! dpkg -l libc6-dev-arm64-cross >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends \
-              gcc-aarch64-linux-gnu \
-              libc6-dev-arm64-cross
-          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu \
+            libc6-dev-arm64-cross
           aarch64-linux-gnu-gcc --version | head -1
+          test -f /usr/aarch64-linux-gnu/include/bits/libc-header-start.h || {
+            echo "FATAL: aarch64 glibc headers missing after install"
+            exit 1
+          }
 
       - uses: actions/setup-node@v4
         if: matrix.target != 'x86_64-unknown-linux-musl'
@@ -111,12 +111,17 @@ jobs:
           BUILD_TARGET: ${{ matrix.target }}
           # aarch64 cross-compile config — only consulted by cargo/cc-rs
           # when building the matching target, so it's harmless on the
-          # x86_64-gnu and msvc rows. -D__ARM_ARCH=8 is required for
-          # ring's ARM .S assembly (same fix as M9.2 Python aarch64).
+          # x86_64-gnu and msvc rows.
+          # - -D__ARM_ARCH=8 is required for ring's ARM .S assembly
+          #   (same fix as M9.2 Python aarch64).
+          # - --sysroot=/usr/aarch64-linux-gnu forces GCC to look at
+          #   the cross-sysroot's headers/libs instead of falling back
+          #   to host /usr/include (run 25423613610 showed the cross
+          #   GCC's default search list omits the sysroot).
           CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
-          CFLAGS_aarch64_unknown_linux_gnu: "-march=armv8-a -D__ARM_ARCH=8"
-          CXXFLAGS_aarch64_unknown_linux_gnu: "-march=armv8-a -D__ARM_ARCH=8"
+          CFLAGS_aarch64_unknown_linux_gnu: "-march=armv8-a -D__ARM_ARCH=8 --sysroot=/usr/aarch64-linux-gnu"
+          CXXFLAGS_aarch64_unknown_linux_gnu: "-march=armv8-a -D__ARM_ARCH=8 --sysroot=/usr/aarch64-linux-gnu"
         run: |
           bun run build -- --target "$BUILD_TARGET"
           ls -la *.node
