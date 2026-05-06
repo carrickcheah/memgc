@@ -105,12 +105,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build raw wheel (musllinux_1_2)
+      - name: Build raw wheel (musllinux_1_2, --auditwheel=skip)
         uses: PyO3/maturin-action@v1
         with:
           target: x86_64
           manylinux: 'musllinux_1_2'
-          args: --release --out dist-raw --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
+          # --auditwheel=skip stops maturin from running its own
+          # repair pass which would rename libgcc_s with a hash suffix
+          # in libagentgc.so's NEEDED list without actually placing
+          # the renamed file in the wheel (run 25418371224 confirmed
+          # the same broken state survives even after our manual
+          # repair step). We do the repair ourselves below.
+          args: --release --out dist-raw --auditwheel=skip --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
           rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
       - name: Reclaim ownership (post-build)
         if: always()
@@ -120,13 +126,20 @@ jobs:
         # itself running on a musl-linked Python (run 25418069658
         # confirmed: on glibc, auditwheel 6.6 lists only manylinux_*
         # platforms). So we run the repair step inside Alpine 3.19.
+        # musl-dev provides /usr/lib/libc.so symlink — without it
+        # auditwheel exits with 'Cannot repair wheel, because required
+        # library "libc.so" could not be located' (run 25418371224).
+        # `set -e` ensures the docker run actually fails the step if
+        # auditwheel exits non-zero (otherwise the trailing `ls`
+        # masks the failure).
         run: |
           mkdir -p dist
           sudo docker run --rm \
             -v "$PWD/dist-raw:/raw:ro" \
             -v "$PWD/dist:/out" \
             alpine:3.19 sh -c '
-              apk add --no-cache python3 py3-pip patchelf > /dev/null
+              set -e
+              apk add --no-cache python3 py3-pip patchelf musl-dev > /dev/null
               python3 -m venv /tmp/repair
               /tmp/repair/bin/pip install --quiet auditwheel
               /tmp/repair/bin/auditwheel repair /raw/*.whl --plat musllinux_1_2_x86_64 -w /out/
@@ -134,6 +147,7 @@ jobs:
             '
           sudo chown -R "$(id -u):$(id -g)" dist
           ls -la dist/
+          test -n "$(ls -A dist/)" || { echo "FATAL: dist/ is empty after auditwheel"; exit 1; }
       - name: Smoke test the repaired wheel inside Alpine
         run: |
           sudo docker run --rm -v "$PWD/dist:/dist:ro" alpine:3.19 sh -c '
