@@ -7,6 +7,7 @@ name = "agentgc"
 version = "0.0.2"
 dependencies = [
  "chrono",
+ "futures",
  "hex",
  "jsonwebtoken",
  "regex",
