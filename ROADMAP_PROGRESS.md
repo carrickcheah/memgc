@@ -92,7 +92,8 @@ Provisions a dedicated Windows VM via the Microsoft Azure Sponsorship subscripti
 
 - [ ] macOS arm64 + x64 — needs self-hosted Mac (Azure Mac Pro is expensive; cross-compile from Linux is fragile)
 - [ ] Linux aarch64 — cross-compile via QEMU or `cross-rs` from the existing Linux Azure VM
-- [ ] Linux x64 musl — Alpine compatibility, can build in a musl-cross docker image on the existing Linux runner
+- [x-npm] Linux x64 musl (npm) — `agentgc@0.1.1` LIVE on npm with `agentgc.linux-x64-musl.node` bundled (run [25408987541](https://github.com/carrickcheah/agentgc/actions/runs/25408987541), 2026-05-06T00:14Z). Built via `messense/rust-musl-cross:x86_64-musl` Docker image (bare apt `musl-tools` failed on `libgcc_s.so.1` — see run [25407698585](https://github.com/carrickcheah/agentgc/actions/runs/25407698585)). End-to-end validated: `npm install agentgc@0.1.1` on Alpine 3.19 unpacks all 3 `.node` files; the umbrella loader's `isMusl()` correctly picks the musl binary; full surface (`AgentGC.open`, `consolidate`, `extract`, `retrieve`) intact. Transcript: [`docs/validation/2026-05-06-alpine-musl-quickstart.md`](docs/validation/2026-05-06-alpine-musl-quickstart.md).
+- [ ] Linux x64 musl (PyPI) — pending: same approach via maturin's `manylinux: 'musllinux_1_2'` option in build-python-wheels.yml.
 
 ### Self-hosted runner requirement (M9b-E)
 

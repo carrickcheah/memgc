@@ -368,7 +368,7 @@ Side-by-side capability matrix. Detailed analysis at [`docs/validation/competito
 uv add agentgc       # macOS / Linux / Windows
 ```
 
-**TypeScript / Bun (Linux x64 + Windows x64 in v0.1.0; macOS in M9.2):**
+**TypeScript / Bun (Linux x64 glibc + Linux x64 musl + Windows x64 in v0.1.1; macOS in M9.2):**
 
 ```bash
 bun add agentgc      # or: npm install agentgc
