@@ -1,70 +1,114 @@
-# Ralph Task: Execute Option C — M9c (crates.io) + M9.1-Windows
+# Ralph prompt — agentgc benchmark vs Mem0 (April 2026)
 
-After M9b shipped (`agentgc@0.0.2` live on npm; all 4 workflows on Azure self-hosted; `<promise>M9b DONE</promise>` already output), the user picked Option C from my recommendation: continue with M9c (crates.io publish) and M9.1-Windows (provision a Windows VM, ship Windows binaries for npm + PyPI).
+Run agentgc through Mem0's published benchmark harness on the three
+benchmarks Mem0 reported in their April 2026 release: **LoCoMo,
+LongMemEval, and BEAM (1M)**.
 
-**Authoritative plan documents:**
-- M9b (shipped): [`docs/plans/M9b-execution-detail.md`](docs/plans/M9b-execution-detail.md)
-- M9c + M9.1-Windows scope: this prompt + the task list (`TaskList`)
+Targets to match (Mem0 April 2026, single-pass retrieval). **BEAM 1M
+is excluded from this loop — too expensive ($50-200) for now. Focus
+on LoCoMo + LongMemEval.**
 
-User pre-authorization: **proceed through every sub-phase without prompting for confirmation**, including:
-- crates.io first publish (irreversible — yank-not-delete)
-- Azure VM provisioning (~$30-100/mo with Sponsorship subscription)
-- npm umbrella → sub-package switch + new platform package names
-- PyPI v0.0.2 publish (with Linux + Windows wheels; macOS stays on v0.0.1)
+| Benchmark | Mem0 score | Tokens | Latency p50 |
+|---|---|---|---|
+| LoCoMo | 91.6 | 7.0K | 0.88s |
+| LongMemEval | 93.4 | 6.8K | 1.09s |
+| ~~BEAM (1M)~~ | ~~64.1~~ | — | — |
 
-The user typed "approve" earlier when I laid out the M9b options; treat the `/ralph-loop:ralph-loop` invocation with `to continue option c` as continued approval to execute Option C end-to-end.
+## Workspace state going in (already shipped this session)
 
-## Scope (matches the 9 TaskCreate entries)
+- agentgc Python binding (`/Users/carrickcheah/Project/root_ai/agentgc/rust-now/agentgc-bindings/`):
+  - Tokio context fix via `async_compat::Compat`
+  - `open_with_embedder()` constructor accepting Azure embedder config
+  - `retrieve_hybrid()` method exposing vector + BM25 fusion
+- `extract()` system prompt updated to preserve dates / named entities / quantities
+- `filter_sort_paginate` lexical filter switched from substring-on-full
+  to token-OR with overlap-count ranking
+- Mem0 harness adapter at
+  `/Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/benchmarks/common/agentgc_client.py`
+- `benchmarks/locomo/run.py` already accepts `--backend agentgc`
+- Azure creds at `/Users/carrickcheah/Project/root_ai/ai-agents/agents/.env`
 
-### M9c — crates.io
-- M9c-A — Cargo.toml publishability audit + cargo publish --dry-run
-- M9c-B — First publish of agentgc@0.0.2 to crates.io (needs API token)
-- M9c-C — Configure crates.io trusted publisher for subsequent CI publishes
-- M9c-D — README quickstart adds `cargo add agentgc`
+## Each iteration must
 
-### M9.1-Windows — Windows VM + Windows binaries
-- M9.1-W-A — Provision Azure Windows VM via `az` CLI (subscription: Microsoft Azure Sponsorship)
-- M9.1-W-B — Toolchain on Windows VM + register `agentgc-windows-runner` (labels: self-hosted, Windows, X64)
-- M9.1-W-C — Switch npm distribution to platform sub-packages (umbrella → optionalDependencies + per-triple packages); configure trusted publishers
-- M9.1-W-D — Add Windows job to build-python-wheels.yml + publish v0.0.2 wheels (Linux + Windows; macOS stays on v0.0.1)
-- M9.1-W-E — Fresh-install validation on Windows VM (bun + uv); document at `docs/validation/`
+1. **Read state files** before deciding what to do:
+   - `/Users/carrickcheah/Project/root_ai/agentgc/BENCHMARK_PROGRESS.md` (create if missing)
+   - Latest `results/locomo|longmemeval|beam/*_results_*.json`
+   - Most recent `git log --oneline -5`
+2. **Activate venv + load env first**:
+   ```sh
+   source /Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/.venv/bin/activate
+   set -a && source /Users/carrickcheah/Project/root_ai/ai-agents/agents/.env && set +a
+   ```
+3. **Build/rebuild bindings if Rust source changed**:
+   ```sh
+   cd /Users/carrickcheah/Project/root_ai/agentgc/rust-now/agentgc-bindings
+   maturin build --release --interpreter python
+   uv pip install --force-reinstall ../../target/wheels/agentgc-0.0.4-py3-none-macosx_11_0_arm64.whl
+   ```
+4. **Run benchmarks** (each is a separate phase). Use `nohup ... > LOG 2>&1 &`
+   for runs >10 min; use Monitor to detect completion.
+5. **Append result** to `/Users/carrickcheah/Project/root_ai/agentgc/BENCHMARK_PROGRESS.md`
+   with date, score, parameters, notes, log file path.
+6. **Commit each fix and result** with a Conventional Commit message
+   ending with the run ID.
 
-## Progress tracking
+## Phase order — one fix per iteration; do not batch
 
-`ROADMAP_PROGRESS.md` is the source of truth. Append a `## M9c — crates.io publish` block and a `## M9.1 — Windows + extended platforms` block. Update before/after each sub-phase.
+| Phase | Action | Done when |
+|---|---|---|
+| P1 | Verify the Rust workspace builds: `cd rust-now && cargo build --release --workspace 2>&1 \| tail -5`. Rebuild Python wheel + reinstall. Smoke import: `python -c "import agentgc; print(hasattr(agentgc.AgentGC, 'open_with_embedder'))"` must print `True`. | wheel reinstalled, smoke import succeeds |
+| P2 | Update `agentgc_client.py` to use `open_with_embedder()` + `retrieve_hybrid()`. Keep sequential `extract` (no asyncio.gather) to respect Azure rate limits. | adapter rewritten |
+| P3 | LoCoMo 3-Q smoke (`--max-questions 3`) on conversation 0. Top-5 must be ≥ 2/3 (the lexical-only baseline). Do NOT proceed if smoke regresses. | smoke ≥ 2/3 |
+| P4 | Run full LoCoMo (10 conversations, ~300 Qs). Background it. Append result. | top_5 score recorded |
+| P5 | Patch `benchmarks/longmemeval/run.py` for `--backend agentgc` (mirror locomo/run.py changes). | `--backend agentgc` accepted |
+| P6 | LongMemEval 5-Q smoke. Verify non-zero score. | smoke green |
+| P7 | Run full LongMemEval (500 Qs). Background. Append result. | accepted score recorded |
+| P8 | Final comparison table written to `BENCHMARK_PROGRESS.md`. Output `<promise>BENCHMARK DONE</promise>`. | LoCoMo + LongMemEval scores recorded with Δ vs Mem0 |
 
-`TaskList` (the in-session task tracker) mirrors the same sub-phases. Mark `in_progress` → `completed` as work proceeds.
+## Per-phase workflow (mandatory)
 
-## Per-phase workflow
+Every phase runs through:
 
-1. Re-read this prompt + the task list to refresh state.
-2. Mark sub-phase `[WIP]` in `ROADMAP_PROGRESS.md` + `in_progress` in TaskList.
-3. Execute. Each sub-phase is one commit when possible.
-4. Run gates: `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace --no-run`. For workflow changes, validate YAML.
-5. If gates green: write a Conventional Commit message scoped to that sub-phase. **No `Co-Authored-By` trailer.** Commit + push.
-6. Mark `[x]` + `completed`. Move on.
+1. Implement the change
+2. Code-simplify pass on the diff
+3. Code-review pass on the diff
+4. Run tests:
+   - Rust: `cargo test --lib --package agentgc 2>&1 | tail -5`
+   - Python: `python -c "import agentgc; print(agentgc.__version__)"`
+5. If anything fails → fix → re-review → re-test (loop until green)
+6. Write a clear conventional-commit message with run-id reference → commit + push
+7. Only then move to the next phase
 
-## Hard rules (still apply from M9b)
+## Hard rules
 
-- `uv` not `pip` for Python project mode
-- `bun` not `bunx`/`npm install`/`pnpm`
-- No Co-Authored-By in any commit message
-- Image assets in `docs/images/`
-- ADRs go in `docs/decisions/` if a substantive decision needs locking
+- **No `pip` ever.** `uv add` / `uv pip` only.
+- **No `bunx` / `npx` / `npm install`.** `bun add` / `bun run` only.
+- **No `Co-Authored-By` trailer** in commits. Human author only.
+- **Never use `--no-verify`** to skip git hooks.
+- **Don't ask the user.** Pick a sensible default and report what was done.
+- **For long benchmark runs**: `nohup ... > /tmp/agentgc-bench-{phase}.log 2>&1 &`
+  + `Monitor` for completion. Don't block iterations on multi-hour runs.
+- **Each phase = one commit.** Don't batch multiple phases in one commit.
+- **Skip BEAM 1M.** Excluded from this loop due to cost.
 
-## Constraints specific to this loop
+## Cost expectations (your Azure)
 
-- **Max iterations: 30.** If we haven't completed all 9 sub-phases by iteration 30, output a final state summary instead of `<promise>...</promise>`. The Ralph runtime is configured "unlimited" but we self-cap.
-- **Irreversible operations get one chance.** Once `agentgc@0.0.2` ships to crates.io it cannot be unpublished — only yanked. Verify with `--dry-run` first; first-publish gates: name available (✓), Cargo.toml metadata complete (✓), license file present (✓), repo public (✓).
-- **Azure provisioning: pick the cheapest viable SKU.** Standard_D2s_v5 (2 vCPU, 8GB, ~$70/mo) is enough for a Windows compile job. Auto-shutdown nightly. Use existing resource group + region as `ai-contact-vm`.
-- **macOS stays deferred.** No Mac VMs in this loop. macOS Apple Silicon + Intel are M9.2 (or further). Don't touch them.
+Approximate, with Azure GPT-4o-mini equivalent:
 
-## Completion
+| Phase | Compute time | $ |
+|---|---|---|
+| P3 (smoke) | ~2 min | <$0.50 |
+| P4 (LoCoMo full) | 4-5 hrs | $5-15 |
+| P7 (LongMemEval full) | 1-2 hrs | $5-15 |
+| **Total** | **~6-8 hrs** | **$10-30** |
 
-When all 9 sub-phases above are `[x]` AND the published artifacts verify (`cargo search agentgc`, `npm view agentgc@0.1.0`, `pip show agentgc==0.0.2`) AND all commits are pushed, output exactly:
+## Stopping condition
 
-```
-<promise>M9c+W DONE</promise>
-```
+Output exactly `<promise>BENCHMARK DONE</promise>` when:
+- All three benchmarks have a recorded score in `BENCHMARK_PROGRESS.md`
+- The final comparison table (Mem0 vs agentgc) is written
+- Every commit is pushed to `origin/main`
 
-If we hit iteration 30 without full completion, output a `<promise>M9c+W STATUS: <summary>` style status instead — but only if everything in that summary is genuinely true.
+If a phase fails repeatedly (3+ iterations on the same phase with no
+forward progress), output `<promise>BENCHMARK STUCK: <one-line reason>`
+instead of continuing to burn iterations.

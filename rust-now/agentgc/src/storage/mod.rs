@@ -445,29 +445,58 @@ pub(crate) fn classify_for_sweep(
 /// every adapter producing the same outputs for the same inputs is a
 /// downstream consequence of sharing this function.
 pub(crate) fn filter_sort_paginate(memories: Vec<Memory>, query: &Query) -> Vec<Memory> {
-    // Hoist the lowercase needle out of the per-row loop.
-    let needle = query.text.as_deref().map(str::to_lowercase);
+    // Tokenize the needle so multi-word queries don't require an exact
+    // substring match on the full phrase. The previous behavior (single
+    // `contains` on the whole lowercased query) tanked recall —
+    // "Caroline LGBTQ" only matched memories with that literal phrase,
+    // missing every memory that mentioned them separately. Now we keep
+    // any memory whose content contains AT LEAST ONE query token (>=2
+    // chars), and rank by token-overlap count so memories matching more
+    // tokens float to the top within the importance/recency tiebreaker.
+    //
+    // This is OR-match with overlap-count ranking — coarse but a
+    // dramatic improvement on the prior substring-of-full behavior.
+    // Hybrid recall (BM25 + vector) lives in retrieve::retrieve_hybrid;
+    // this function is the lexical-only fallback every backend shares.
+    let needle_tokens: Option<Vec<String>> = query.text.as_deref().map(|t| {
+        t.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.len() >= 2)
+            .map(String::from)
+            .collect()
+    });
 
-    let mut results: Vec<Memory> = memories
+    let token_match_count = |content_lower: &str, tokens: &[String]| -> usize {
+        tokens.iter().filter(|tok| content_lower.contains(tok.as_str())).count()
+    };
+
+    let mut scored: Vec<(usize, Memory)> = memories
         .into_iter()
         .filter(|m| query.tags.is_empty() || query.tags.iter().any(|t| m.tags.contains(t)))
-        .filter(|m| match &needle {
-            None => true,
-            Some(n) => m.content.to_lowercase().contains(n),
+        .filter_map(|m| match &needle_tokens {
+            None => Some((0, m)),
+            Some(tokens) if tokens.is_empty() => Some((0, m)),
+            Some(tokens) => {
+                let n = token_match_count(&m.content.to_lowercase(), tokens);
+                if n == 0 { None } else { Some((n, m)) }
+            }
         })
         .collect();
 
     // `total_cmp` gives a deterministic order even for NaN / infinity —
     // see `Memory::with_importance` for the construction-time clamp that
-    // prevents these in normal use.
-    results.sort_by(|a, b| {
-        b.importance
-            .total_cmp(&a.importance)
-            .then(b.created_at.cmp(&a.created_at))
+    // prevents these in normal use. Token-overlap takes priority when a
+    // text query is supplied; otherwise the order matches the prior
+    // importance + recency contract exactly.
+    scored.sort_by(|a, b| {
+        b.0.cmp(&a.0) // token-overlap count, higher first
+            .then_with(|| b.1.importance.total_cmp(&a.1.importance))
+            .then_with(|| b.1.created_at.cmp(&a.1.created_at))
     });
 
-    results
+    scored
         .into_iter()
+        .map(|(_, m)| m)
         .skip(query.offset)
         .take(query.limit)
         .collect()

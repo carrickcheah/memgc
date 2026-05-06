@@ -10,7 +10,9 @@
 //! crate's directory. See README.md for the full toolchain.
 
 use agentgc::llm::AzureOpenAIClient;
+use agentgc::llm::embedder::AzureOpenAIEmbedder;
 use agentgc::memory::Memory;
+use agentgc::retrieve::{retrieve_hybrid as core_retrieve_hybrid, RetrieveConfig};
 use agentgc::schema::{ActiveTask, AgentState, Artifact, ContextEntry, TaskStatus};
 use agentgc::storage::SqliteStorage;
 use agentgc::{AgentError as CoreAgentError, AgentGC as CoreAgentGC};
@@ -158,16 +160,27 @@ impl From<AgentState> for AgentStateRow {
 
 /// Public Python-facing AgentGC handle.
 ///
-/// Constructed via the async `open()` factory rather than `new()` because
+/// Constructed via the async `open()` or `open_with_embedder()` factory.
 /// Python's `__init__` cannot be async — uniffi maps async alternate
 /// constructors to `await AgentGC.open(...)` on the Python side.
+///
+/// The `embedder` field stays None when the handle is opened via the
+/// embedder-less `open()`. `retrieve_hybrid` falls back to plain lexical
+/// retrieve in that case so callers don't have to branch.
 pub struct AgentGC {
     inner: CoreAgentGC<SqliteStorage, AzureOpenAIClient>,
+    embedder: Option<AzureOpenAIEmbedder>,
 }
 
+// Every async method body is wrapped in `async_compat::Compat::new(...)`
+// so the inner sqlx/reqwest calls have a Tokio reactor available — uniffi
+// 0.29's UDL async dispatch doesn't establish one. Without this wrap,
+// the first sqlx call panics with "this functionality requires a Tokio
+// context" (discovered via dogfood, run 2026-05-06; fixed in v0.0.5).
 impl AgentGC {
     /// Open the SQLite database (running migrations on first use), build
-    /// the Azure OpenAI client, and return a ready handle.
+    /// the Azure OpenAI client, and return a ready handle. No embedder —
+    /// hybrid retrieve falls back to lexical-only ranking.
     pub async fn open(
         sqlite_url: String,
         azure_endpoint: String,
@@ -176,18 +189,64 @@ impl AgentGC {
         azure_api_version: String,
         model: String,
     ) -> Result<Self, AgentError> {
-        let storage = SqliteStorage::open(&sqlite_url)
-            .await
-            .map_err(|e| AgentError::Init(format!("sqlite open: {e}")))?;
-        let llm = AzureOpenAIClient::new(
-            azure_api_key,
-            azure_endpoint,
-            azure_deployment,
-            azure_api_version,
-        );
-        Ok(Self {
-            inner: CoreAgentGC::new(storage, llm, model),
+        async_compat::Compat::new(async move {
+            let storage = SqliteStorage::open(&sqlite_url)
+                .await
+                .map_err(|e| AgentError::Init(format!("sqlite open: {e}")))?;
+            let llm = AzureOpenAIClient::new(
+                azure_api_key,
+                azure_endpoint,
+                azure_deployment,
+                azure_api_version,
+            );
+            Ok(Self {
+                inner: CoreAgentGC::new(storage, llm, model),
+                embedder: None,
+            })
         })
+        .await
+    }
+
+    /// Open with both Azure OpenAI chat (for extract/consolidate) AND
+    /// Azure OpenAI embeddings (for `retrieve_hybrid`'s vector channel).
+    /// Embedder dimensions must match the deployment's output (3072 for
+    /// `text-embedding-3-large`, 1536 for `text-embedding-3-small`).
+    pub async fn open_with_embedder(
+        sqlite_url: String,
+        azure_endpoint: String,
+        azure_api_key: String,
+        azure_deployment: String,
+        azure_api_version: String,
+        model: String,
+        embedder_endpoint: String,
+        embedder_api_key: String,
+        embedder_deployment: String,
+        embedder_api_version: String,
+        embedder_dimensions: u32,
+    ) -> Result<Self, AgentError> {
+        async_compat::Compat::new(async move {
+            let storage = SqliteStorage::open(&sqlite_url)
+                .await
+                .map_err(|e| AgentError::Init(format!("sqlite open: {e}")))?;
+            let llm = AzureOpenAIClient::new(
+                azure_api_key,
+                azure_endpoint,
+                azure_deployment,
+                azure_api_version,
+            );
+            let embedder = AzureOpenAIEmbedder::new(
+                embedder_api_key,
+                embedder_endpoint,
+                embedder_deployment,
+                embedder_api_version,
+                embedder_dimensions as usize,
+            );
+            Ok(Self {
+                inner: CoreAgentGC::new(storage, llm, model),
+                embedder: Some(embedder),
+            })
+        })
+        .await
     }
 
     pub async fn extract(
@@ -195,11 +254,14 @@ impl AgentGC {
         scope: String,
         message: String,
     ) -> Result<Option<MemoryRow>, AgentError> {
-        Ok(self
-            .inner
-            .extract(&scope, &message)
-            .await?
-            .map(MemoryRow::from))
+        async_compat::Compat::new(async move {
+            Ok(self
+                .inner
+                .extract(&scope, &message)
+                .await?
+                .map(MemoryRow::from))
+        })
+        .await
     }
 
     pub async fn retrieve(
@@ -208,11 +270,52 @@ impl AgentGC {
         query_text: String,
         limit: u32,
     ) -> Result<Vec<MemoryRow>, AgentError> {
-        let rows = self
-            .inner
-            .retrieve(&scope, &query_text, limit as usize)
-            .await?;
-        Ok(rows.into_iter().map(MemoryRow::from).collect())
+        async_compat::Compat::new(async move {
+            let rows = self
+                .inner
+                .retrieve(&scope, &query_text, limit as usize)
+                .await?;
+            Ok(rows.into_iter().map(MemoryRow::from).collect())
+        })
+        .await
+    }
+
+    /// Hybrid retrieve: vector cosine + BM25, ID-merged. Requires the
+    /// handle to have been opened via `open_with_embedder`. Without an
+    /// embedder, falls back to plain lexical `retrieve` so callers
+    /// don't have to branch.
+    pub async fn retrieve_hybrid(
+        &self,
+        scope: String,
+        query_text: String,
+        limit: u32,
+    ) -> Result<Vec<MemoryRow>, AgentError> {
+        async_compat::Compat::new(async move {
+            let Some(embedder) = self.embedder.as_ref() else {
+                // No embedder — fall back to lexical-only retrieve so
+                // benchmark code can call retrieve_hybrid uniformly.
+                let rows = self
+                    .inner
+                    .retrieve(&scope, &query_text, limit as usize)
+                    .await?;
+                return Ok(rows.into_iter().map(MemoryRow::from).collect());
+            };
+            let config = RetrieveConfig {
+                limit: limit as usize,
+                ..RetrieveConfig::default()
+            };
+            let rows = core_retrieve_hybrid(
+                self.inner.storage(),
+                embedder,
+                &scope,
+                &query_text,
+                &config,
+            )
+            .await
+            .map_err(|e| AgentError::Retrieve(format!("hybrid: {e}")))?;
+            Ok(rows.into_iter().map(MemoryRow::from).collect())
+        })
+        .await
     }
 
     pub async fn consolidate(
@@ -220,8 +323,11 @@ impl AgentGC {
         agent_id: String,
         payload: String,
     ) -> Result<AgentStateRow, AgentError> {
-        let state = self.inner.consolidate(&agent_id, &payload).await?;
-        Ok(state.into())
+        async_compat::Compat::new(async move {
+            let state = self.inner.consolidate(&agent_id, &payload).await?;
+            Ok(state.into())
+        })
+        .await
     }
 }
 

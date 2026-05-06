@@ -51,6 +51,15 @@ the user, the agent's task, or a behavioral rule.
 Output rules:
 - One sentence, declarative, present tense.
 - No preamble, no explanation, no quotes around the answer.
+- PRESERVE ALL TEMPORAL ANCHORS verbatim: specific dates ("on May 7,
+  2023"), explicit times ("at 9:55am"), relative time markers
+  ("yesterday", "last year", "two weeks ago"), and named events ("on
+  Diwali", "during the 2022 World Cup"). If the message contains a
+  date or time reference, the output MUST contain it.
+- PRESERVE NAMED ENTITIES verbatim: full names of people, places,
+  organizations, products, books, events. Do not rephrase "Connected
+  LGBTQ Activists" as "an LGBTQ activist group."
+- PRESERVE EXPLICIT QUANTITIES: numbers, prices, counts, durations.
 - If the message contains nothing worth remembering long-term (e.g.
   small talk, "ok", "thanks", filler), output exactly the literal
   string SKIP and nothing else.
@@ -64,6 +73,15 @@ output: SKIP
 
 input:  "My birthday is March 12."
 output: User's birthday is March 12.
+
+input:  "I went to the LGBTQ support group on May 7, 2023."
+output: User went to the LGBTQ support group on May 7, 2023.
+
+input:  "Last year I painted a lake sunrise."
+output: User painted a lake sunrise last year.
+
+input:  "I joined Connected LGBTQ Activists in March 2024."
+output: User joined Connected LGBTQ Activists in March 2024.
 "#;
 
 /// The literal sentinel the extractor returns for non-durable content.

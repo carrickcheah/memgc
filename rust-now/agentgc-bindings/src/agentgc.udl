@@ -51,20 +51,48 @@ dictionary AgentStateRow {
 };
 
 interface AgentGC {
-    // Open the SQLite database, build the Azure OpenAI client, and return
-    // a ready handle. Async constructors map to alternate constructors
-    // in uniffi — Python users call `await AgentGC.open(...)` rather
-    // than `await AgentGC(...)`, since Python's __init__ cannot be async.
+    // Open the SQLite database, build the Azure OpenAI chat client, and
+    // return a ready handle. No embedder configured — `retrieve_hybrid`
+    // falls back to lexical-only ranking. Async constructors map to
+    // alternate constructors in uniffi.
     [Throws=AgentError, Async, Name=open]
     constructor(string sqlite_url, string azure_endpoint, string azure_api_key, string azure_deployment, string azure_api_version, string model);
+
+    // Open with both Azure OpenAI chat and Azure OpenAI embedder
+    // configured. `retrieve_hybrid` will use vec+BM25 fusion. The
+    // embedder uses the SAME Azure resource as the chat client by
+    // default — pass distinct deployment names if your embedder lives
+    // on a different deployment.
+    [Throws=AgentError, Async, Name=open_with_embedder]
+    constructor(
+        string sqlite_url,
+        string azure_endpoint,
+        string azure_api_key,
+        string azure_deployment,
+        string azure_api_version,
+        string model,
+        string embedder_endpoint,
+        string embedder_api_key,
+        string embedder_deployment,
+        string embedder_api_version,
+        u32 embedder_dimensions
+    );
 
     // Distill one message → optional Memory row. Returns null on SKIP.
     [Throws=AgentError, Async]
     MemoryRow? extract(string scope, string message);
 
-    // Find up to `limit` memories matching `query_text` in `scope`.
+    // Lexical-only recall (substring/token-overlap on content). Use
+    // `retrieve_hybrid` when an embedder is configured for benchmark-
+    // grade retrieval.
     [Throws=AgentError, Async]
     sequence<MemoryRow> retrieve(string scope, string query_text, u32 limit);
+
+    // Hybrid recall: vector cosine + BM25, ID-merged. Requires the
+    // handle to have been opened via `open_with_embedder`. When no
+    // embedder is configured, falls back to plain lexical retrieve.
+    [Throws=AgentError, Async]
+    sequence<MemoryRow> retrieve_hybrid(string scope, string query_text, u32 limit);
 
     // Compress noisy log → AgentState snapshot.
     [Throws=AgentError, Async]
