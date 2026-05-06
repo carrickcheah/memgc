@@ -73,13 +73,15 @@ jobs:
   linux-musl:
     name: linux-x86_64-musl
     runs-on: [self-hosted, Linux, X64]
-    # M9.1-E (Python side): builds a musllinux_1_2_x86_64 wheel via
-    # maturin-action with --zig. Without --zig, maturin's repair pass
-    # patches libagentgc.so to need a hash-suffixed libgcc_s but the
-    # actual file isn't placed where the rpath expects (run
-    # 25409555349 confirmed this). --zig makes maturin use ziglang as
-    # the linker, statically linking libgcc internals and eliminating
-    # the bundling step entirely.
+    # M9.1-E (Python). Two-stage build:
+    #   1. maturin-action produces a wheel with the uniffi-generated
+    #      Python wrapper and libagentgc.so. Maturin's own repair pass
+    #      misplaces libgcc_s (run 25409555349 confirmed), and --zig
+    #      sidesteps repair but skips uniffi-bindgen (run 25410205797
+    #      confirmed). So we let maturin emit a raw wheel and...
+    #   2. ... run auditwheel repair manually with the proper sysroot
+    #      to bundle libgcc_s correctly. The smoke test loads inside
+    #      Alpine 3.19 to verify the resulting wheel actually imports.
     steps:
       - name: Reclaim workspace ownership (pre-checkout)
         run: sudo chown -R "$(id -u):$(id -g)" "$RUNNER_WORKSPACE" 2>/dev/null || true
@@ -87,52 +89,35 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build wheel (musllinux_1_2 + zig)
+      - name: Build raw wheel (musllinux_1_2)
         uses: PyO3/maturin-action@v1
         with:
           target: x86_64
           manylinux: 'musllinux_1_2'
-          args: --release --out dist --zig --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
+          args: --release --out dist-raw --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
           rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
-      - name: Reclaim ownership (always)
+      - name: Reclaim ownership (post-build)
         if: always()
         run: sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
-      - name: Inspect wheel contents (debug)
+      - name: Repair wheel via auditwheel (bundle libgcc_s correctly)
         run: |
+          pip install auditwheel
+          auditwheel repair dist-raw/*.whl --plat musllinux_1_2_x86_64 -w dist/
           ls -la dist/
-          WHEEL=$(ls dist/*.whl | head -1)
-          echo "=== wheel file ==="
-          file "$WHEEL"
-          echo "=== contents ==="
-          unzip -l "$WHEEL"
-          echo "=== libagentgc.so NEEDED libs ==="
-          TMP=$(mktemp -d)
-          unzip -q "$WHEEL" -d "$TMP"
-          SO=$(find "$TMP" -name 'libagentgc.so' | head -1)
-          if [ -n "$SO" ]; then
-            readelf -d "$SO" | grep -E '(NEEDED|RPATH|RUNPATH)' || true
-            echo "=== files in lib bundle dir ==="
-            find "$TMP" -name 'lib*.so*' -exec ls -la {} \;
-          fi
-          rm -rf "$TMP"
-      - name: Upload wheel artifact (always — for debug)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: wheels-linux-x86_64-musl
-          path: dist/*.whl
-          if-no-files-found: warn
-      - name: Smoke test the wheel inside Alpine
+      - name: Smoke test the repaired wheel inside Alpine
         run: |
-          # Install libgcc explicitly — musllinux_1_2 spec doesn't
-          # promise libgcc_s.so.1, so wheels that depend on it need
-          # either bundled libgcc or libgcc package on the host.
           sudo docker run --rm -v "$PWD/dist:/dist:ro" alpine:3.19 sh -c '
-            apk add --no-cache python3 py3-pip libgcc > /dev/null
+            apk add --no-cache python3 py3-pip > /dev/null
             python3 -m venv /tmp/agentgc-musl-smoke
             /tmp/agentgc-musl-smoke/bin/pip install --force-reinstall /dist/*.whl
             /tmp/agentgc-musl-smoke/bin/python -c "import agentgc; assert hasattr(agentgc, \"AgentGC\"); print(\"agentgc musl wheel ok, version:\", agentgc.__version__)"
           '
+      - name: Upload repaired wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-linux-x86_64-musl
+          path: dist/*.whl
+          if-no-files-found: error
 
   windows:
     name: windows-x64
