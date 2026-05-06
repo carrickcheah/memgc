@@ -84,6 +84,9 @@ jobs:
       - name: Reclaim workspace ownership (pre-checkout)
         run: sudo chown -R "$(id -u):$(id -g)" "$RUNNER_WORKSPACE" 2>/dev/null || true
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Build wheel (musllinux_1_2 + zig)
         uses: PyO3/maturin-action@v1
         with:
