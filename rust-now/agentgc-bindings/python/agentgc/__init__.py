@@ -16,4 +16,4 @@ from .agentgc import AgentGc as AgentGC
 from .agentgc import AgentError, AgentStateRow, MemoryRow
 
 __all__ = ["AgentError", "AgentGC", "AgentStateRow", "MemoryRow"]
-__version__ = "0.0.3"
+__version__ = "0.0.4"

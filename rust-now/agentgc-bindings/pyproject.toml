@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "agentgc"
-version = "0.0.3"
+version = "0.0.4"
 description = "Stateless memory-compression layer for autonomous AI agents"
 readme = "README.md"
 requires-python = ">=3.10"
