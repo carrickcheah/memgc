@@ -12,7 +12,9 @@
 //!   score on a comparable [0, 1] scale.
 
 pub mod bm25;
+pub mod intent;
 pub use bm25::{Bm25Scorer, CorpusStats, bm25_sigmoid, tokenize};
+pub use intent::{QueryIntent, classify};
 
 use crate::llm::{EmbedError, Embedder};
 use crate::memory::{Memory, Query};
@@ -202,6 +204,27 @@ impl Default for RetrieveConfig {
     }
 }
 
+/// Adjust `base` for the detected query intent. Pure function.
+///
+/// Temporal queries get:
+/// - smaller `cosine_weight` (semantic neighbours of "yesterday" are
+///   noise; exact date strings are what BM25 picks up),
+/// - larger `candidate_multiplier` (so more date-prefixed memories
+///   surface in the candidate pool).
+///
+/// Entity / Event / General keep the base config — `Entity` gravitates
+/// naturally toward cosine via the embedder, and `Event` doesn't have a
+/// distinct lexical signature worth biasing for.
+fn tune_for_intent(base: &RetrieveConfig, intent: QueryIntent) -> RetrieveConfig {
+    let mut cfg = base.clone();
+    if intent == QueryIntent::Temporal {
+        cfg.rrf_weight = 0.9;
+        cfg.cosine_weight = 0.1;
+        cfg.candidate_multiplier = base.candidate_multiplier.max(5);
+    }
+    cfg
+}
+
 /// Hybrid recall: vector cosine + BM25 lexical, fused via Reciprocal
 /// Rank Fusion + cosine re-score.
 ///
@@ -240,6 +263,11 @@ where
 {
     let sanitized = sanitize_query(query_text);
 
+    // Detect intent before retrieval so the candidate pool size and
+    // post-fusion weights can adapt. Pure regex — no LLM round-trip.
+    let intent = classify(&sanitized);
+    let tuned = tune_for_intent(config, intent);
+
     // Compute the query embedding before scheduling the join — the
     // embedder is the only step that genuinely *requires* await
     // before we can dispatch the storage calls. Once we have the
@@ -247,9 +275,9 @@ where
     let mut q_embeds = embedder.embed(vec![sanitized.clone().into_owned()]).await?;
     let q_embed = q_embeds.pop().ok_or(RetrieveError::EmptyEmbedding)?;
 
-    let candidate_n = config
+    let candidate_n = tuned
         .limit
-        .saturating_mul(config.candidate_multiplier)
+        .saturating_mul(tuned.candidate_multiplier)
         .max(1);
     let scope_owned = scope;
 
@@ -259,8 +287,8 @@ where
     let vec_results = vec_results?;
     let bm25_results = bm25_results?;
 
-    let merged = merge_by_id(vec_results, bm25_results, config);
-    let limited: Vec<Memory> = merged.into_iter().take(config.limit).collect();
+    let merged = merge_by_id(vec_results, bm25_results, &tuned);
+    let limited: Vec<Memory> = merged.into_iter().take(tuned.limit).collect();
 
     // Touch every returned row — same recall-frequency contract as
     // `retrieve()`. Failures here are best-effort, not correctness.
@@ -628,5 +656,39 @@ mod tests {
         assert!((cfg.rrf_weight - 0.7).abs() < 1e-9);
         assert!((cfg.cosine_weight - 0.3).abs() < 1e-9);
         assert_eq!(cfg.candidate_multiplier, 3);
+    }
+
+    #[test]
+    fn tune_for_intent_temporal_biases_toward_lexical() {
+        // Temporal queries: smaller cosine weight, larger candidate pool.
+        // Other knobs (limit, rrf_k) untouched.
+        let base = RetrieveConfig::default();
+        let tuned = tune_for_intent(&base, QueryIntent::Temporal);
+        assert!(tuned.cosine_weight < base.cosine_weight);
+        assert!(tuned.rrf_weight > base.rrf_weight);
+        assert!(tuned.candidate_multiplier >= 5);
+        assert_eq!(tuned.limit, base.limit);
+        assert!((tuned.rrf_k - base.rrf_k).abs() < 1e-9);
+    }
+
+    #[test]
+    fn tune_for_intent_non_temporal_passes_through() {
+        let base = RetrieveConfig::default();
+        for intent in [QueryIntent::Entity, QueryIntent::Event, QueryIntent::General] {
+            let tuned = tune_for_intent(&base, intent);
+            assert!((tuned.rrf_weight - base.rrf_weight).abs() < 1e-9);
+            assert!((tuned.cosine_weight - base.cosine_weight).abs() < 1e-9);
+            assert_eq!(tuned.candidate_multiplier, base.candidate_multiplier);
+        }
+    }
+
+    #[test]
+    fn tune_for_intent_preserves_user_candidate_multiplier_floor() {
+        // If the user already configured a high candidate_multiplier,
+        // the temporal tune doesn't shrink it.
+        let mut base = RetrieveConfig::default();
+        base.candidate_multiplier = 10;
+        let tuned = tune_for_intent(&base, QueryIntent::Temporal);
+        assert_eq!(tuned.candidate_multiplier, 10);
     }
 }
