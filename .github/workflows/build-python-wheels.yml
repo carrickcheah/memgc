@@ -103,16 +103,18 @@ jobs:
           manylinux: '2014'
           args: --release --out dist --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
           rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
-          # ring's ARM assembly needs __ARM_ARCH defined. The cross
+          # ring's ARM assembly checks for __ARM_ARCH. The cross
           # image's aarch64-unknown-linux-gnu-gcc doesn't define it
-          # by default — passing -march=armv8-a makes GCC define it
-          # to 8 (run 25420647174 confirmed:
+          # for assembly compilation (.S files) even with -march. Run
+          # 25421005996 confirmed -march=armv8-a alone wasn't enough:
           #   ring/include/ring-core/asm_base.h:73
           #   #error "ARM assembler must define __ARM_ARCH"
-          # ). Set both CFLAGS and CXXFLAGS so cc-rs picks them up.
+          # Workaround: define __ARM_ARCH=8 explicitly. Set both
+          # CFLAGS and CXXFLAGS so cc-rs picks them up for the C
+          # and asm-via-cpp build paths.
           before-script-linux: |
-            export CFLAGS_aarch64_unknown_linux_gnu="-march=armv8-a"
-            export CXXFLAGS_aarch64_unknown_linux_gnu="-march=armv8-a"
+            export CFLAGS_aarch64_unknown_linux_gnu="-march=armv8-a -D__ARM_ARCH=8"
+            export CXXFLAGS_aarch64_unknown_linux_gnu="-march=armv8-a -D__ARM_ARCH=8"
       - name: Reclaim ownership (post-build)
         if: always()
         run: sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
