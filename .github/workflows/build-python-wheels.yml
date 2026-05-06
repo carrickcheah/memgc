@@ -78,6 +78,55 @@ jobs:
           name: wheels-linux-x86_64
           path: dist/*.whl
 
+  linux-aarch64:
+    name: linux-aarch64
+    runs-on: [self-hosted, Linux, X64]
+    # M9.2 — Linux aarch64 manylinux2014 wheel. Cross-compiled from
+    # the x64 self-hosted runner via maturin-action (which uses
+    # cross-rs Docker images under the hood for the aarch64 target).
+    # Smoke test runs the wheel under qemu-aarch64 binfmt emulation
+    # in an arm64 container.
+    steps:
+      - name: Force-clean workspace (pre-checkout)
+        run: |
+          if [ -d "$GITHUB_WORKSPACE" ]; then
+            sudo rm -rf "$GITHUB_WORKSPACE"/* "$GITHUB_WORKSPACE"/.[!.]* 2>/dev/null || true
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build wheel (manylinux2014, aarch64)
+        uses: PyO3/maturin-action@v1
+        with:
+          target: aarch64
+          manylinux: '2014'
+          args: --release --out dist --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - name: Reclaim ownership (post-build)
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
+      - name: Smoke test the wheel inside arm64 container (QEMU)
+        run: |
+          ls -la dist/
+          sudo docker run --rm --platform linux/arm64 \
+            -v "$PWD/dist:/dist:ro" \
+            python:3.12-slim sh -c '
+              set -e
+              echo "=== arch ==="
+              uname -m
+              echo "=== install + import ==="
+              python3 -m venv /tmp/v
+              /tmp/v/bin/pip install --quiet --force-reinstall /dist/*.whl
+              /tmp/v/bin/python -c "import agentgc; assert hasattr(agentgc, \"AgentGC\"); print(\"agentgc aarch64 wheel ok, version:\", agentgc.__version__)"
+            '
+      - name: Upload wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-linux-aarch64
+          path: dist/*.whl
+          if-no-files-found: error
+
   linux-musl:
     name: linux-x86_64-musl
     runs-on: [self-hosted, Linux, X64]
@@ -200,7 +249,7 @@ jobs:
 
   collect:
     name: collect
-    needs: [linux, linux-musl, windows]
+    needs: [linux, linux-aarch64, linux-musl, windows]
     runs-on: [self-hosted, Linux, X64]
     steps:
       - name: Download every wheel
