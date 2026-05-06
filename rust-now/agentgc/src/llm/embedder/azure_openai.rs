@@ -42,7 +42,7 @@ impl AzureOpenAIEmbedder {
             deployment: deployment.into(),
             api_version: api_version.into(),
             dimensions,
-            http: reqwest::Client::new(),
+            http: super::super::http_client_with_timeout(),
         }
     }
 }

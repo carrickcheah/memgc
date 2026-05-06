@@ -20,6 +20,28 @@ pub use embedder::{
 pub use mock::MockLlmClient;
 pub use openai::OpenAIClient;
 
+/// Default request timeout for every built-in LLM/embedder client.
+///
+/// Without an explicit timeout, `reqwest::Client::new()` waits forever
+/// when a peer drops the TCP connection silently — observed in
+/// production overnight runs (PID 23888, 2026-05-07: ingest stalled
+/// at 34% on a hung Azure connection that never returned). 60 s is
+/// long enough for normal chat completions and embeddings (P95 ~10 s)
+/// while short enough that a stuck call surfaces quickly.
+pub const HTTP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Build a `reqwest::Client` with [`HTTP_TIMEOUT`] applied. Used by
+/// every built-in LLM/embedder client. The `expect` is a documented
+/// invariant: `reqwest`'s default builder cannot fail to construct
+/// when only setting a timeout — failure here would mean the runtime
+/// is fundamentally broken.
+pub(crate) fn http_client_with_timeout() -> reqwest::Client {
+    reqwest::Client::builder()
+        .timeout(HTTP_TIMEOUT)
+        .build()
+        .expect("reqwest client must build with default TLS + timeout")
+}
+
 /// Errors produced by LLM clients.
 #[derive(Debug, thiserror::Error)]
 pub enum LlmError {

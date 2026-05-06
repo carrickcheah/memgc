@@ -43,7 +43,7 @@ impl AzureOpenAIClient {
             endpoint: endpoint.trim_end_matches('/').to_string(),
             deployment: deployment.into(),
             api_version: api_version.into(),
-            http: reqwest::Client::new(),
+            http: super::http_client_with_timeout(),
         }
     }
 

@@ -29,7 +29,7 @@ impl AnthropicClient {
         Self {
             api_key: api_key.into(),
             base_url: DEFAULT_BASE_URL.to_string(),
-            http: reqwest::Client::new(),
+            http: super::http_client_with_timeout(),
         }
     }
 

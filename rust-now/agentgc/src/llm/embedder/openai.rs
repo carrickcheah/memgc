@@ -37,7 +37,7 @@ impl OpenAIEmbedder {
             base_url: DEFAULT_BASE_URL.to_string(),
             model: model.into(),
             dimensions,
-            http: reqwest::Client::new(),
+            http: super::super::http_client_with_timeout(),
         }
     }
 
