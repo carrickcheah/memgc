@@ -45,8 +45,16 @@ jobs:
     name: linux-x86_64
     runs-on: [self-hosted, Linux, X64]
     steps:
-      - name: Reclaim workspace ownership (pre-checkout)
-        run: sudo chown -R "$(id -u):$(id -g)" "$RUNNER_WORKSPACE" 2>/dev/null || true
+      - name: Force-clean workspace (pre-checkout)
+        # Maturin's musllinux Docker image runs as root and leaves
+        # root-owned target/.../*.rmeta files. A regular `chown -R`
+        # before checkout misses some of them (run 25418285590) or
+        # races. Easier to nuke the workspace entirely and let
+        # actions/checkout fetch fresh.
+        run: |
+          if [ -d "$GITHUB_WORKSPACE" ]; then
+            sudo rm -rf "$GITHUB_WORKSPACE"/* "$GITHUB_WORKSPACE"/.[!.]* 2>/dev/null || true
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -83,8 +91,16 @@ jobs:
     #      to bundle libgcc_s correctly. The smoke test loads inside
     #      Alpine 3.19 to verify the resulting wheel actually imports.
     steps:
-      - name: Reclaim workspace ownership (pre-checkout)
-        run: sudo chown -R "$(id -u):$(id -g)" "$RUNNER_WORKSPACE" 2>/dev/null || true
+      - name: Force-clean workspace (pre-checkout)
+        # Maturin's musllinux Docker image runs as root and leaves
+        # root-owned target/.../*.rmeta files. A regular `chown -R`
+        # before checkout misses some of them (run 25418285590) or
+        # races. Easier to nuke the workspace entirely and let
+        # actions/checkout fetch fresh.
+        run: |
+          if [ -d "$GITHUB_WORKSPACE" ]; then
+            sudo rm -rf "$GITHUB_WORKSPACE"/* "$GITHUB_WORKSPACE"/.[!.]* 2>/dev/null || true
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
