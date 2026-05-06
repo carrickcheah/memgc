@@ -71,12 +71,23 @@ jobs:
           toolchain: '1.95.0'
           targets: ${{ matrix.target }}
 
-      - name: Install aarch64 cross-compiler (aarch64 only)
+      - name: Install aarch64 cross-toolchain + glibc headers (aarch64 only)
         if: matrix.target == 'aarch64-unknown-linux-gnu'
+        # libc6-dev-arm64-cross provides the aarch64 glibc headers
+        # (including bits/libc-header-start.h) that ring's C sources
+        # need via stdint.h. Without it, the cross GCC falls back to
+        # the host's /usr/include and fails to find the aarch64
+        # variant of bits/* (run 25423357412 confirmed:
+        #   ring/crypto/curve25519/curve25519.c
+        #   fatal error: bits/libc-header-start.h: No such file
+        # ).
         run: |
-          if ! command -v aarch64-linux-gnu-gcc >/dev/null 2>&1; then
+          if ! command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 || \
+             ! dpkg -l libc6-dev-arm64-cross >/dev/null 2>&1; then
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu
+            sudo apt-get install -y --no-install-recommends \
+              gcc-aarch64-linux-gnu \
+              libc6-dev-arm64-cross
           fi
           aarch64-linux-gnu-gcc --version | head -1
 
