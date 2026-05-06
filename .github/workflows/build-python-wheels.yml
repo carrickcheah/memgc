@@ -72,17 +72,20 @@ jobs:
     name: linux-x86_64-musl
     runs-on: [self-hosted, Linux, X64]
     # M9.1-E (Python side): builds a musllinux_1_2_x86_64 wheel via
-    # maturin-action (which uses the official musllinux Docker image
-    # under the hood). Validated by loading inside an Alpine 3.19
-    # container before upload.
+    # maturin-action with --zig. Without --zig, maturin's repair pass
+    # patches libagentgc.so to need a hash-suffixed libgcc_s but the
+    # actual file isn't placed where the rpath expects (run
+    # 25409555349 confirmed this). --zig makes maturin use ziglang as
+    # the linker, statically linking libgcc internals and eliminating
+    # the bundling step entirely.
     steps:
       - uses: actions/checkout@v4
-      - name: Build wheel (musllinux_1_2)
+      - name: Build wheel (musllinux_1_2 + zig)
         uses: PyO3/maturin-action@v1
         with:
           target: x86_64
           manylinux: 'musllinux_1_2'
-          args: --release --out dist --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
+          args: --release --out dist --zig --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
           rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
       - name: Reclaim ownership (always)
         if: always()
