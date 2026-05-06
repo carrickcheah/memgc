@@ -1,10 +1,10 @@
 name: publish-npm
 
-# Publishes agentgc to npm via OIDC trusted publishing. Linux x64 (gnu),
-# Linux x64 (musl), and Windows x64 (msvc) .node binaries are bundled
-# into the single umbrella package (same approach as M9b-E, just with
-# more platforms). v0.1.0 shipped Linux-gnu + Windows; v0.1.1 adds
-# Linux-musl (M9.1-E). macOS deferred to M9.2.
+# Publishes agentgc to npm via OIDC trusted publishing. Four .node
+# binaries are bundled into the single umbrella package: Linux x64
+# gnu, Linux x64 musl, Linux arm64 gnu, Windows x64. v0.1.0 shipped
+# Linux-gnu + Windows; v0.1.1 added Linux-musl (M9.1-E); v0.1.2 adds
+# Linux-arm64-gnu (M9.2). macOS still deferred (no Mac runner).
 
 on:
   workflow_dispatch:
@@ -56,6 +56,53 @@ jobs:
             rust-now/agentgc-bindings-napi/agentgc.linux-x64-gnu.node
             rust-now/agentgc-bindings-napi/index.js
             rust-now/agentgc-bindings-napi/index.d.ts
+          if-no-files-found: error
+          retention-days: 7
+
+  build-linux-arm64:
+    name: build linux-arm64-gnu
+    runs-on: [self-hosted, Linux, X64]
+    # M9.2 — cross-compile aarch64-gnu .node from x64 runner.
+    # Mirrors the matrix entry in build-npm-binaries.yml.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.95.0'
+          targets: aarch64-unknown-linux-gnu
+      - name: Install aarch64 cross-toolchain + glibc headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu \
+            libc6-dev-arm64-cross
+          aarch64-linux-gnu-gcc --version | head -1
+          test -f /usr/aarch64-linux-gnu/include/bits/libc-header-start.h || {
+            echo "FATAL: aarch64 glibc headers missing after install"
+            exit 1
+          }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Install JS deps
+        working-directory: rust-now/agentgc-bindings-napi
+        run: bun install --frozen-lockfile
+      - name: Build .node (release, aarch64)
+        working-directory: rust-now/agentgc-bindings-napi
+        shell: bash
+        env:
+          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+          CFLAGS_aarch64_unknown_linux_gnu: "-march=armv8-a -D__ARM_ARCH=8 --sysroot=/usr/aarch64-linux-gnu"
+          CXXFLAGS_aarch64_unknown_linux_gnu: "-march=armv8-a -D__ARM_ARCH=8 --sysroot=/usr/aarch64-linux-gnu"
+        run: |
+          bun run build -- --target aarch64-unknown-linux-gnu
+          ls -la *.node
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agentgc-linux-arm64-gnu
+          path: rust-now/agentgc-bindings-napi/agentgc.linux-arm64-gnu.node
           if-no-files-found: error
           retention-days: 7
 
@@ -130,7 +177,7 @@ jobs:
 
   publish:
     name: publish to npm
-    needs: [build-linux, build-linux-musl, build-windows]
+    needs: [build-linux, build-linux-arm64, build-linux-musl, build-windows]
     runs-on: [self-hosted, Linux, X64]
     environment:
       name: npm
@@ -157,6 +204,12 @@ jobs:
           name: agentgc-linux-x64-musl
           path: rust-now/agentgc-bindings-napi/_artifacts/linux-musl
 
+      - name: Download Linux aarch64 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: agentgc-linux-arm64-gnu
+          path: rust-now/agentgc-bindings-napi/_artifacts/linux-arm64
+
       - name: Download Windows artifact
         uses: actions/download-artifact@v4
         with:
@@ -171,6 +224,7 @@ jobs:
           mv _artifacts/linux/index.js .
           mv _artifacts/linux/index.d.ts .
           mv _artifacts/linux-musl/agentgc.linux-x64-musl.node .
+          mv _artifacts/linux-arm64/agentgc.linux-arm64-gnu.node .
           mv _artifacts/windows/agentgc.win32-x64-msvc.node .
           ls -la *.node index.js index.d.ts
 
@@ -180,6 +234,7 @@ jobs:
         run: |
           test -f agentgc.linux-x64-gnu.node || { echo "MISSING: agentgc.linux-x64-gnu.node"; exit 1; }
           test -f agentgc.linux-x64-musl.node || { echo "MISSING: agentgc.linux-x64-musl.node"; exit 1; }
+          test -f agentgc.linux-arm64-gnu.node || { echo "MISSING: agentgc.linux-arm64-gnu.node"; exit 1; }
           test -f agentgc.win32-x64-msvc.node || { echo "MISSING: agentgc.win32-x64-msvc.node"; exit 1; }
           test -f index.js || { echo "MISSING: index.js"; exit 1; }
           test -f index.d.ts || { echo "MISSING: index.d.ts"; exit 1; }

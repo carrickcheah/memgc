@@ -1,6 +1,6 @@
 {
   "name": "agentgc",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Self-hostable AI memory for production agents — calibrated decay, audit-trail-by-default, injection-safe.",
   "keywords": [
     "agent",
@@ -40,10 +40,11 @@
     "README.md",
     "agentgc.linux-x64-gnu.node",
     "agentgc.linux-x64-musl.node",
+    "agentgc.linux-arm64-gnu.node",
     "agentgc.win32-x64-msvc.node"
   ],
   "os": ["linux", "win32"],
-  "cpu": ["x64"],
+  "cpu": ["x64", "arm64"],
   "engines": {
     "node": ">=18"
   },
@@ -63,6 +64,7 @@
       "defaults": false,
       "additional": [
         "x86_64-unknown-linux-gnu",
+        "aarch64-unknown-linux-gnu",
         "x86_64-unknown-linux-musl",
         "x86_64-pc-windows-msvc"
       ]
