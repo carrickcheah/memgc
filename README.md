@@ -362,10 +362,10 @@ Side-by-side capability matrix. Detailed analysis at [`docs/validation/competito
 
 ### Installation (current state)
 
-**Python (any platform, including Alpine):**
+**Python (any platform, including Alpine and ARM64):**
 
 ```bash
-uv add agentgc       # macOS / Linux glibc / Linux musl / Windows
+uv add agentgc       # macOS / Linux glibc x86_64+aarch64 / Linux musl / Windows x64
 ```
 
 **TypeScript / Bun (Linux x64 glibc + Linux x64 musl + Windows x64 in v0.1.1; macOS in M9.2):**
