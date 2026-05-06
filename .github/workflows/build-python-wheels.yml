@@ -68,6 +68,40 @@ jobs:
           name: wheels-linux-x86_64
           path: dist/*.whl
 
+  linux-musl:
+    name: linux-x86_64-musl
+    runs-on: [self-hosted, Linux, X64]
+    # M9.1-E (Python side): builds a musllinux_1_2_x86_64 wheel via
+    # maturin-action (which uses the official musllinux Docker image
+    # under the hood). Validated by loading inside an Alpine 3.19
+    # container before upload.
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build wheel (musllinux_1_2)
+        uses: PyO3/maturin-action@v1
+        with:
+          target: x86_64
+          manylinux: 'musllinux_1_2'
+          args: --release --out dist --manifest-path ${{ env.BINDINGS_DIR }}/Cargo.toml
+          rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - name: Reclaim ownership (always)
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
+      - name: Smoke test the wheel inside Alpine
+        run: |
+          ls -la dist/
+          sudo docker run --rm -v "$PWD/dist:/dist:ro" alpine:3.19 sh -c '
+            apk add --no-cache python3 py3-pip > /dev/null
+            python3 -m venv /tmp/agentgc-musl-smoke
+            /tmp/agentgc-musl-smoke/bin/pip install --force-reinstall /dist/*.whl
+            /tmp/agentgc-musl-smoke/bin/python -c "import agentgc; assert hasattr(agentgc, \"AgentGC\"); print(\"agentgc musl wheel ok, version:\", agentgc.__version__)"
+          '
+      - name: Upload wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-linux-x86_64-musl
+          path: dist/*.whl
+
   windows:
     name: windows-x64
     runs-on: [self-hosted, Windows, X64]
@@ -105,7 +139,7 @@ jobs:
 
   collect:
     name: collect
-    needs: [linux, windows]
+    needs: [linux, linux-musl, windows]
     runs-on: [self-hosted, Linux, X64]
     steps:
       - name: Download every wheel
