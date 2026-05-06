@@ -69,19 +69,23 @@ jobs:
           fi
 
       - name: Download wheels artifact
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_ID: ${{ steps.pick.outputs.run_id }}
-          REPO: ${{ github.repository }}
+        # Use actions/download-artifact@v4 (with run-id support since
+        # v4.1) instead of `gh run download` — the self-hosted Linux
+        # runner does not have the gh CLI installed (run 25419459496
+        # confirmed: 'gh: command not found').
+        uses: actions/download-artifact@v4
+        with:
+          pattern: 'wheels-*'
+          merge-multiple: true
+          path: dist
+          run-id: ${{ steps.pick.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+
+      - name: List downloaded wheels
         run: |
-          mkdir -p dist
-          gh run download "$RUN_ID" \
-            --repo "$REPO" \
-            --pattern 'wheels-*' \
-            --dir dist
-          find dist -name '*.whl' -exec mv -t dist {} + 2>/dev/null || true
-          find dist -mindepth 1 -type d -empty -delete
           ls -la dist/
+          test -n "$(ls -A dist/*.whl 2>/dev/null)" || { echo "FATAL: no wheels in dist/"; exit 1; }
 
       - name: Upload combined dist
         uses: actions/upload-artifact@v4
