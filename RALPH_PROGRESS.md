@@ -46,4 +46,22 @@ add this loop plan to RALPH_PROMPT.md.
   comment retained so the next attempt knows the dilution failure mode.
 - Code change: ±33-line block in `recall()` (deleted on revert).
 - Log: /tmp/locomo-rust-recall.log (~18 min elapsed)
+- Commit: f72b3cd
+- Baseline still: **88.9%**
+
+### Phase P3 — LLM reranker (Mem0 pattern)  (2026-05-08)
+
+- Result: **35/42 partial = 83.3%** (killed at Q42/81 after 2h15m)
+- By category (partial): not aggregated — killed before completion
+- Decision: **DELETED on TWO counts**:
+  1. Score trend below threshold (89.9% needed; trending 83-90% range)
+  2. **Latency unshippable**: ~50s per query vs ~10s baseline (5-6× cost
+     per recall). The extra LLM round-trip per question makes recall
+     impractical for any production agent budget. Even if score were
+     >+1pt, the cost trade-off violates memgc's positioning as a
+     fast/cheap memory library.
+- Code change: deleted `rust-now/memgc/src/retrieve/rerank.rs` (~92
+  lines), removed `pub mod rerank;` from `retrieve/mod.rs`, restored
+  recall to direct `take(config.limit)`.
+- Log: /tmp/locomo-rust-recall.log (~135 min elapsed when killed)
 - Baseline still: **88.9%**

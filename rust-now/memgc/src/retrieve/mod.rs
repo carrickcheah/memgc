@@ -425,12 +425,13 @@ where
 
     let merged = merge_by_id_n(per_query, config);
     // NOTE on prior experiments (deleted per "no dead code" rule):
-    // - Question-signal boosts: -8pt temporal (keyword-overlap demotes
-    //   date-bearing memories on "when did X happen?" queries).
-    // - Episode clustering (P2 — fan out top-3 memories' session-
-    //   neighbors): -3.7pt overall on conv-1 (dilution: session-mate
-    //   memories that don't share keywords with the question crowd
-    //   the answerer's context and bury the right one).
+    // - Question-signal boosts: -8pt temporal (keyword-overlap
+    //   demotes date-bearing memories on "when did X" queries).
+    // - Episode clustering: -3.7pt overall (dilution from
+    //   session-mate memories crowding the answer prompt).
+    // - LLM reranker: tracking 83.3% at Q42/81 (below +1pt
+    //   threshold), AND adds 5-6× latency per query (~50s/Q vs
+    //   ~10s/Q) — prohibitive for a "fastest in the world" goal.
     let limited: Vec<Memory> = merged.into_iter().take(config.limit).collect();
 
     // Same recall-frequency contract as `retrieve_hybrid`. Failures
