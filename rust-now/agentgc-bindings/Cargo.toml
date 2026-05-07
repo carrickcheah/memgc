@@ -20,6 +20,11 @@ thiserror = "1"
 # it, sqlx/reqwest panic with "this functionality requires a Tokio
 # context" because they need a reactor to register IO with.
 async-compat = "0.2"
+# chrono powers the Unix-epoch → DateTime<Utc> marshal in
+# extract_with_session_date. We don't need the serde feature here —
+# only the constructor — so skip it to keep the binding's compile
+# surface minimal.
+chrono = "0.4"
 
 [build-dependencies]
 uniffi = { version = "0.29", features = ["build"] }

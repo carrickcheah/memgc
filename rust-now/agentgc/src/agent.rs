@@ -347,6 +347,11 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
     /// like `retrieve`, this is read-only. See [`retrieve_hybrid`] for
     /// the scoring contract.
     ///
+    /// Each result is paired with its final fused score (the same
+    /// scalar that drove the rank order). Bindings layers surface
+    /// this as the row's `score` field; callers that only need the
+    /// ordering can drop it.
+    ///
     /// The embedder is passed per-call rather than stored on the
     /// handle so the same `AgentGC` instance can serve multiple
     /// retrieval embedder configurations (M9's BYO contract).
@@ -358,7 +363,7 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
         scope: &str,
         query_text: &str,
         config: &crate::retrieve::RetrieveConfig,
-    ) -> Result<Vec<Memory>, AgentError> {
+    ) -> Result<Vec<(Memory, f64)>, AgentError> {
         let started = Instant::now();
         let result =
             retrieve::retrieve_hybrid(&self.storage, embedder, scope, query_text, config).await;

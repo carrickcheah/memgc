@@ -249,6 +249,12 @@ fn tune_for_intent(base: &RetrieveConfig, intent: QueryIntent) -> RetrieveConfig
 /// rescues a semantic miss the embedder made, and a high-cosine
 /// rerank polishes the final order among rank-tied candidates.
 ///
+/// Each result is paired with its final fused score (the same scalar
+/// that drove the rank order — `rrf_weight · normalized_rrf +
+/// cosine_weight · cosine`). Callers that only need the ordering can
+/// drop the score; callers (like the Python benchmark adapter) that
+/// surface a numeric "how confident is this hit" use it directly.
+///
 /// `last_accessed` is updated for every returned memory (recall-
 /// frequency signal). Storage failures from `touch()` are swallowed
 /// the same way `retrieve()` swallows them.
@@ -258,7 +264,7 @@ pub async fn retrieve_hybrid<S, E>(
     scope: &str,
     query_text: &str,
     config: &RetrieveConfig,
-) -> Result<Vec<Memory>>
+) -> Result<Vec<(Memory, f64)>>
 where
     S: Storage,
     E: Embedder,
@@ -290,12 +296,12 @@ where
     let bm25_results = bm25_results?;
 
     let merged = merge_by_id(vec_results, bm25_results, &tuned);
-    let limited: Vec<Memory> = merged.into_iter().take(tuned.limit).collect();
+    let limited: Vec<(Memory, f64)> = merged.into_iter().take(tuned.limit).collect();
 
     // Touch every returned row — same recall-frequency contract as
     // `retrieve()`. Failures here are best-effort, not correctness.
     let now = Utc::now();
-    for memory in &limited {
+    for (memory, _) in &limited {
         let _ = storage.touch(memory.id, now).await;
     }
 
@@ -310,11 +316,15 @@ where
 /// appears in. The summed RRF is then normalized by the global max
 /// so it sits on [0, 1]; final order = `rrf_weight · norm_rrf +
 /// cosine_weight · cosine`. Cosine for BM25-only hits is 0.
+///
+/// Returns each surviving memory paired with its final fused score so
+/// callers (e.g. the Python adapter) can surface a real ranking
+/// confidence instead of synthesising one from rank position.
 fn merge_by_id(
     vec_results: Vec<(Memory, f64)>,
     bm25_results: Vec<(Memory, f64)>,
     config: &RetrieveConfig,
-) -> Vec<Memory> {
+) -> Vec<(Memory, f64)> {
     // Map id → (memory, summed_rrf, cosine). Cosine is captured from
     // vec_results only; BM25-only hits leave it at 0. Rank is 0-based
     // in the input lists; the RRF formula uses 1-based rank, so we add
@@ -352,7 +362,7 @@ fn merge_by_id(
         })
         .collect();
     combined.sort_by(|a, b| b.1.total_cmp(&a.1));
-    combined.into_iter().map(|(m, _)| m).collect()
+    combined
 }
 
 #[cfg(test)]
@@ -574,10 +584,18 @@ mod tests {
         assert!(
             results
                 .iter()
-                .any(|m| m.content == "Owner drives a blue car"),
+                .any(|(m, _)| m.content == "Owner drives a blue car"),
             "exact-keyword match must appear in top-k; got: {:?}",
-            results.iter().map(|m| &m.content).collect::<Vec<_>>()
+            results.iter().map(|(m, _)| &m.content).collect::<Vec<_>>()
         );
+        // Every surviving row carries a finite score.
+        for (_, score) in &results {
+            assert!(score.is_finite(), "score must be finite, got {score}");
+        }
+        // Top result must score ≥ everything else (sorted by score desc).
+        for window in results.windows(2) {
+            assert!(window[0].1 >= window[1].1);
+        }
     }
 
     #[tokio::test]
@@ -627,7 +645,15 @@ mod tests {
         let merged = merge_by_id(vec_results, bm25_results, &cfg);
         assert_eq!(merged.len(), 3);
         // The row hit by both channels should rank first.
-        assert_eq!(merged[0].id, on_both.id);
+        assert_eq!(merged[0].0.id, on_both.id);
+        // Scores monotonically descend.
+        for window in merged.windows(2) {
+            assert!(window[0].1 >= window[1].1);
+        }
+        // The dual-hit row must score strictly higher than either
+        // single-channel survivor — otherwise the RRF + cosine blend
+        // collapsed and the test no longer pins what it claims to.
+        assert!(merged[0].1 > merged[1].1);
     }
 
     #[test]
@@ -643,7 +669,10 @@ mod tests {
             &RetrieveConfig::default(),
         );
         assert_eq!(merged.len(), 1);
-        assert_eq!(merged[0].id, bm25_only.id);
+        assert_eq!(merged[0].0.id, bm25_only.id);
+        // The score equals rrf_weight (1.0 norm RRF * 0.7 weight) since
+        // there's only one row in the channel and cosine is 0.
+        assert!((merged[0].1 - 0.7).abs() < 1e-9);
     }
 
     #[test]
