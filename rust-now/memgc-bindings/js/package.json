@@ -1,0 +1,38 @@
+{
+  "name": "memgc",
+  "version": "0.0.1",
+  "description": "Self-hostable AI memory for production agents — calibrated decay, audit-trail-by-default, injection-safe. TypeScript bindings placeholder; use the Python package for now: pip install memgc.",
+  "keywords": [
+    "agent",
+    "memory",
+    "llm",
+    "ai",
+    "rag",
+    "consolidate",
+    "compress",
+    "garbage-collection",
+    "memgc"
+  ],
+  "homepage": "https://goagentgc.com",
+  "bugs": {
+    "url": "https://github.com/carrickcheah/agentgc/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/carrickcheah/agentgc.git",
+    "directory": "rust-now/memgc-bindings/js"
+  },
+  "license": "Apache-2.0",
+  "author": "Carrick Cheah <carrick.cheah@green-methods.com>",
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

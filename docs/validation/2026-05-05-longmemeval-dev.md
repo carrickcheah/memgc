@@ -1,4 +1,4 @@
-# AgentGC × LongMemEval — dev-50 tuning
+# MemGC × LongMemEval — dev-50 tuning
 
 Generated: 2026-05-05
 Embedder: Azure OpenAI `text-embedding-3-large` (3072-dim)

@@ -7,7 +7,7 @@
 
 ## The question, in plain English
 
-When AgentGC saves things to your database, what does it actually save?
+When MemGC saves things to your database, what does it actually save?
 
 - **One big snapshot** containing everything the agent currently knows — and rewrite it whenever something changes?
 - **Many small fact-rows** — and *generate* a clean snapshot on demand from those rows?
@@ -38,13 +38,13 @@ Not everything the agent observes becomes durable memory. OpenClaw runs a "dream
 
 ---
 
-## Applying this to AgentGC
+## Applying this to MemGC
 
 ### Two types now, room for three later
 
 For our prototype + first production cut, two types is the right scope:
 
-| AgentGC type | OpenClaw equivalent | What it does |
+| MemGC type | OpenClaw equivalent | What it does |
 | --- | --- | --- |
 | **`Memory`** (one row per fact) | Daily notes | Stored permanently. Written by `extract()`. Queried by `retrieve()`. |
 | **`AgentState`** (YAML snapshot) | Generated session view | Built fresh by `consolidate()`. Never stored. Handed to the LLM. |
@@ -97,4 +97,4 @@ Reserve the option to add a `PromotedMemory` tier later if real usage shows that
 
 - OpenClaw memory overview: https://docs.openclaw.ai (the doc you pasted)
 - OpenClaw repo (local): `/Users/carrickcheah/Project/root_ai/openclaw/extensions/memory-core/`
-- AgentGC build plan: [`PLAN.md`](../../PLAN.md) → "Open questions" → Q2
+- MemGC build plan: [`PLAN.md`](../../PLAN.md) → "Open questions" → Q2

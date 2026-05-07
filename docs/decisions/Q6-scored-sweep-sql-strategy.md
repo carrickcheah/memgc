@@ -21,7 +21,7 @@ decision is: do we keep score evaluation in SQL, or move it to Rust?
 
 This decision is load-bearing for two reasons:
 
-1. **Portability.** AgentGC plans a Postgres adapter (M2 followup). Whatever
+1. **Portability.** MemGC plans a Postgres adapter (M2 followup). Whatever
    strategy we pick must work in both adapters or we end up with two divergent
    sweep implementations.
 2. **Consistency.** The current sweep wraps three statements in `BEGIN
@@ -127,7 +127,7 @@ Bullet-by-bullet:
 - **Rust scoring is observable.** When we eventually add a `gc.dry_run()`
   or `gc.explain(memory_id)` API, the score-in-Rust design exposes the
   components by construction.
-- **The memory bound is OK for the design's target.** AgentGC's pitch is
+- **The memory bound is OK for the design's target.** MemGC's pitch is
   for autonomous agents with bounded scope sizes (one user, one task).
   100k+ rows in a single scope is an edge case, and even there 25 MB is
   not a hard ceiling.

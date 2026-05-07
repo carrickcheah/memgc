@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MemGC UI — server up</title>
+<style>
+body { font-family: -apple-system, system-ui, sans-serif;
+       max-width: 720px; margin: 4rem auto; padding: 0 1.5rem;
+       color: #1a1a1a; line-height: 1.6; }
+code { background: #f5f5f5; padding: 0.1rem 0.4rem; border-radius: 3px; }
+pre { background: #f5f5f5; padding: 1rem; border-radius: 6px;
+      overflow-x: auto; }
+h1 { margin-bottom: 0.5rem; }
+.note { background: #fff7e6; border-left: 4px solid #f5a623;
+        padding: 0.75rem 1rem; margin: 1.5rem 0; }
+ul { margin-top: 0; }
+</style>
+</head>
+<body>
+<h1>MemGC UI</h1>
+<p>The Rust HTTP server is running, but the React SPA hasn't been
+embedded into this binary yet — you're seeing the build-time stub.</p>
+
+<div class="note">
+<strong>Build the React frontend:</strong>
+<pre>cd rust-now/memgc-ui/ui
+bun install
+bun run build         # outputs to ../static/
+cargo run -p memgc-ui</pre>
+</div>
+
+<h2>API endpoints (live)</h2>
+<ul>
+<li><code>GET /api/health</code> — liveness probe</li>
+<li><code>GET /api/scopes</code> — distinct memory scopes</li>
+<li><code>GET /api/scopes/:scope/memories?limit=50&amp;status=active</code></li>
+<li><code>GET /api/memories/:id</code> — full memory + score breakdown</li>
+<li><code>GET /api/lineage/:lineage_id</code> — version chain</li>
+<li><code>GET /api/sweep/preview</code> — dry-run sweep classification</li>
+<li><code>GET /api/audit</code> — opt-in audit log (empty without an MemGC handle)</li>
+</ul>
+
+<p style="color: #888; font-size: 0.9rem;">
+MemGC v0.0.1 — local read-only inspector. Library docs:
+<a href="https://github.com/carrickcheah/agentgc">github.com/carrickcheah/agentgc</a>.
+</p>
+</body>
+</html>

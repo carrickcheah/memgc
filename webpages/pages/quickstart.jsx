@@ -1,10 +1,10 @@
-// Quickstart — uv add agentgc + first call
+// Quickstart — uv add memgc + first call
 function Quickstart() {
   const shell = useShell();
   const tocItems = [
     { id: 'install', label: 'Install' },
     { id: 'import', label: 'Import & smoke test' },
-    { id: 'first', label: 'Your first AgentGC handle' },
+    { id: 'first', label: 'Your first MemGC handle' },
     { id: 'extract', label: 'Extract a memory' },
     { id: 'retrieve', label: 'Retrieve memories' },
     { id: 'consolidate', label: 'Consolidate a log' },
@@ -15,36 +15,36 @@ function Quickstart() {
   const installCode = {
     code: `<span style="color:#7A6E63"># 1. From scratch with uv (project mode)</span>
 <span style="color:#A89B8E">$</span> uv init my-agent <span style="color:#7A6E63">&amp;&amp;</span> <span style="color:#A89B8E">cd</span> my-agent
-<span style="color:#A89B8E">$</span> uv add agentgc
+<span style="color:#A89B8E">$</span> uv add memgc
 
 <span style="color:#7A6E63"># 2. Or one-off in any venv</span>
 <span style="color:#A89B8E">$</span> uv venv <span style="color:#7A6E63">&amp;&amp;</span> <span style="color:#A89B8E">source</span> .venv/bin/activate
-<span style="color:#A89B8E">$</span> uv pip install agentgc`,
+<span style="color:#A89B8E">$</span> uv pip install memgc`,
     raw: `# 1. From scratch with uv (project mode)
 $ uv init my-agent && cd my-agent
-$ uv add agentgc
+$ uv add memgc
 
 # 2. Or one-off in any venv
 $ uv venv && source .venv/bin/activate
-$ uv pip install agentgc`,
+$ uv pip install memgc`,
   };
 
   const importCode = {
-    code: `<span style="color:#A89B8E">$</span> uv run python -c <span style="color:oklch(0.62 0.14 45)">"import agentgc; print(agentgc.__version__); print(agentgc.AgentGC.open)"</span>
+    code: `<span style="color:#A89B8E">$</span> uv run python -c <span style="color:oklch(0.62 0.14 45)">"import memgc; print(memgc.__version__); print(memgc.MemGC.open)"</span>
 version: 0.0.2
-<span style="color:#7A6E63">&lt;bound method AgentGc.open of &lt;class 'agentgc.agentgc.agentgc.AgentGc'&gt;&gt;</span>`,
-    raw: `$ uv run python -c "import agentgc; print(agentgc.__version__); print(agentgc.AgentGC.open)"
+<span style="color:#7A6E63">&lt;bound method MemGc.open of &lt;class 'memgc.memgc.memgc.MemGc'&gt;&gt;</span>`,
+    raw: `$ uv run python -c "import memgc; print(memgc.__version__); print(memgc.MemGC.open)"
 version: 0.0.2
-<bound method AgentGc.open of <class 'agentgc.agentgc.agentgc.AgentGc'>>`,
+<bound method MemGc.open of <class 'memgc.memgc.memgc.MemGc'>>`,
   };
 
   const handleCode = {
     code: `<span style="color:#7A6E63"># my_agent.py</span>
 <span style="color:oklch(0.62 0.14 45)">import</span> asyncio
-<span style="color:oklch(0.62 0.14 45)">from</span> agentgc <span style="color:oklch(0.62 0.14 45)">import</span> AgentGC
+<span style="color:oklch(0.62 0.14 45)">from</span> memgc <span style="color:oklch(0.62 0.14 45)">import</span> MemGC
 
 <span style="color:oklch(0.62 0.14 45)">async</span> <span style="color:oklch(0.62 0.14 45)">def</span> <span style="color:oklch(0.62 0.14 45)">main</span>():
-    gc = <span style="color:oklch(0.62 0.14 45)">await</span> AgentGC.open(
+    gc = <span style="color:oklch(0.62 0.14 45)">await</span> MemGC.open(
         sqlite_url=<span style="color:#A89B8E">"sqlite:///tmp/my-agent.db?mode=rwc"</span>,
         azure_endpoint=<span style="color:#A89B8E">"https://&lt;your&gt;.cognitiveservices.azure.com"</span>,
         azure_api_key=<span style="color:#A89B8E">"&lt;your-azure-key&gt;"</span>,
@@ -58,10 +58,10 @@ version: 0.0.2
 asyncio.run(main())`,
     raw: `# my_agent.py
 import asyncio
-from agentgc import AgentGC
+from memgc import MemGC
 
 async def main():
-    gc = await AgentGC.open(
+    gc = await MemGC.open(
         sqlite_url="sqlite:///tmp/my-agent.db?mode=rwc",
         azure_endpoint="https://<your>.cognitiveservices.azure.com",
         azure_api_key="<your-azure-key>",
@@ -162,7 +162,7 @@ print(state.context_history) # [{summary, relevance}]`,
           <div className="eyebrow">Getting started · 5 minutes</div>
           <h1 className="h1">Quickstart.</h1>
           <p className="lede">
-            Install AgentGC, open a handle, distill your first memory, retrieve it back, compress
+            Install MemGC, open a handle, distill your first memory, retrieve it back, compress
             an agent log into a YAML state. Five steps, real Python, no CLI to install.
           </p>
 
@@ -173,7 +173,7 @@ print(state.context_history) # [{summary, relevance}]`,
 
           <h2 id="install" className="h2">1. Install</h2>
           <p>
-            <code>agentgc</code> ships as a single 4.8 MB wheel on PyPI. Pre-built for macOS
+            <code>memgc</code> ships as a single 4.8 MB wheel on PyPI. Pre-built for macOS
             (arm64 + x86_64), Linux x86_64 (manylinux2014), and Windows x64.
           </p>
           <CodeBlock filename="bash" code={installCode.code} raw={installCode.raw} />
@@ -185,9 +185,9 @@ print(state.context_history) # [{summary, relevance}]`,
             Move on.
           </p>
 
-          <h2 id="first" className="h2">3. Your first AgentGC handle</h2>
+          <h2 id="first" className="h2">3. Your first MemGC handle</h2>
           <p>
-            <code>AgentGC.open</code> is async — Python's <code>__init__</code> can't be, so we use
+            <code>MemGC.open</code> is async — Python's <code>__init__</code> can't be, so we use
             an async factory. Every method on the handle returns a coroutine.
           </p>
           <CodeBlock filename="my_agent.py" code={handleCode.code} raw={handleCode.raw} />

@@ -10,25 +10,25 @@ name: build-npm-binaries
 # arm64 container under QEMU).
 #
 # Self-hosted runners — no GitHub Actions minutes consumed:
-#   linux-x64-gnu        agentgc-azure-runner   ai-contact-vm    Ubuntu 22.04
-#   linux-x64-musl       agentgc-azure-runner   ai-contact-vm    Ubuntu 22.04 + musl-tools
-#   linux-arm64-gnu      agentgc-azure-runner   ai-contact-vm    Ubuntu 22.04 + gcc-aarch64-linux-gnu (+ QEMU)
-#   win32-x64-msvc       agentgc-windows-runner agentgc-win-vm   Windows Server 2022
+#   linux-x64-gnu        memgc-azure-runner   ai-contact-vm    Ubuntu 22.04
+#   linux-x64-musl       memgc-azure-runner   ai-contact-vm    Ubuntu 22.04 + musl-tools
+#   linux-arm64-gnu      memgc-azure-runner   ai-contact-vm    Ubuntu 22.04 + gcc-aarch64-linux-gnu (+ QEMU)
+#   win32-x64-msvc       memgc-windows-runner memgc-win-vm   Windows Server 2022
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - 'rust-now/agentgc-bindings-napi/**'
-      - 'rust-now/agentgc/**'
+      - 'rust-now/memgc-bindings-napi/**'
+      - 'rust-now/memgc/**'
       - 'rust-now/Cargo.toml'
       - 'rust-now/Cargo.lock'
       - '.github/workflows/build-npm-binaries.yml'
   pull_request:
     paths:
-      - 'rust-now/agentgc-bindings-napi/**'
-      - 'rust-now/agentgc/**'
+      - 'rust-now/memgc-bindings-napi/**'
+      - 'rust-now/memgc/**'
       - 'rust-now/Cargo.toml'
       - 'rust-now/Cargo.lock'
       - '.github/workflows/build-npm-binaries.yml'
@@ -100,12 +100,12 @@ jobs:
 
       - name: Install JS deps
         if: matrix.target != 'x86_64-unknown-linux-musl'
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         run: bun install --frozen-lockfile
 
       - name: Build .node (gnu / msvc)
         if: matrix.target != 'x86_64-unknown-linux-musl'
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         shell: bash
         env:
           BUILD_TARGET: ${{ matrix.target }}
@@ -128,7 +128,7 @@ jobs:
 
       - name: Smoke test .node in arm64 container (QEMU, aarch64 only)
         if: matrix.target == 'aarch64-unknown-linux-gnu'
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         run: |
           sudo docker run --rm --platform linux/arm64 \
             -v "$PWD:/work:ro" \
@@ -137,8 +137,8 @@ jobs:
               echo "=== arch ==="
               uname -m
               echo "=== load .node ==="
-              cp /work/agentgc.linux-arm64-gnu.node /tmp/
-              node -e "const n = require(\"/tmp/agentgc.linux-arm64-gnu.node\"); console.log(\"keys:\", Object.keys(n)); console.log(\"AgentGC:\", typeof n.AgentGC, n.AgentGC && n.AgentGC.name); console.log(\"AgentGC.open:\", typeof n.AgentGC.open); console.log(\"=== arm64 .node loaded OK ===\");"
+              cp /work/memgc.linux-arm64-gnu.node /tmp/
+              node -e "const n = require(\"/tmp/memgc.linux-arm64-gnu.node\"); console.log(\"keys:\", Object.keys(n)); console.log(\"MemGC:\", typeof n.MemGC, n.MemGC && n.MemGC.name); console.log(\"MemGC.open:\", typeof n.MemGC.open); console.log(\"=== arm64 .node loaded OK ===\");"
             '
 
       # Musl build path — uses messense/rust-musl-cross which ships a
@@ -158,7 +158,7 @@ jobs:
           docker pull "$BUILDER_IMAGE"
           docker run --rm \
             -v "$PWD:/build" \
-            -w /build/rust-now/agentgc-bindings-napi \
+            -w /build/rust-now/memgc-bindings-napi \
             -e CARGO_TERM_COLOR=always \
             -e HOST_UID="$HOST_UID" \
             -e HOST_GID="$HOST_GID" \
@@ -180,7 +180,7 @@ jobs:
               echo "=== chown back to host ==="
               chown -R "${HOST_UID}:${HOST_GID}" /build
             '
-          ls -la rust-now/agentgc-bindings-napi/*.node
+          ls -la rust-now/memgc-bindings-napi/*.node
 
       # Defensive cleanup: even if the chown step inside the container
       # fails (eg the build itself errored before reaching it), reclaim
@@ -193,7 +193,7 @@ jobs:
       - name: Upload .node artifact
         uses: actions/upload-artifact@v4
         with:
-          name: agentgc-${{ matrix.npm_pkg }}
-          path: rust-now/agentgc-bindings-napi/agentgc.*.node
+          name: memgc-${{ matrix.npm_pkg }}
+          path: rust-now/memgc-bindings-napi/memgc.*.node
           if-no-files-found: error
           retention-days: 30

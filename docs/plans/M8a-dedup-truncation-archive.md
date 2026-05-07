@@ -26,7 +26,7 @@ Estimated effort: **3-4 focused days** total. Pattern 3 is ~half the work becaus
 - **No vector retrieval.** That's M8b.
 - **No BM25.** Also M8b.
 - **No graph DB.** Forever-no in our roadmap.
-- **No daemon / scheduler / cron.** Reaffirmed: AgentGC is a library, not a service.
+- **No daemon / scheduler / cron.** Reaffirmed: MemGC is a library, not a service.
 - **No automatic archive-on-extract.** Pattern 3 ships the *primitives* (`archive()`, `history()`, default-active filter). The "consolidate decides which row to archive" workflow is M8b.
 
 ---
@@ -41,13 +41,13 @@ Estimated effort: **3-4 focused days** total. Pattern 3 is ~half the work becaus
 
 | File | Edit |
 | --- | --- |
-| `rust-now/agentgc/src/memory.rs` | Add `content_hash: String` field to `Memory`. Hash function helper `Memory::compute_hash(content: &str) -> String`. Default is computed at `Memory::new` time. |
-| `rust-now/agentgc/migrations/sqlite/20260506000001_content_hash.sql` | **New file.** `ALTER TABLE agentgc_memories ADD COLUMN content_hash TEXT NOT NULL DEFAULT ''` + a UNIQUE index on `(scope, content_hash)` to prevent races. |
-| `rust-now/agentgc/src/storage/mod.rs` | New trait method `find_by_hash(scope: &str, hash: &str) -> Option<Memory>`. Default impl uses `query` + filter. Adapters override. |
-| `rust-now/agentgc/src/storage/in_memory.rs` | Override `find_by_hash` for O(n) scan. |
-| `rust-now/agentgc/src/storage/sqlite.rs` | Override `find_by_hash` with indexed lookup. Update INSERT/upsert/`row_to_memory` for the new column. |
-| `rust-now/agentgc/src/extract.rs` | After LLM extraction, hash the content and call `storage.find_by_hash(scope, hash)` first. If hit: bump recall signals on the existing row, return it. If miss: save new row. |
-| `rust-now/agentgc/src/storage/contract.rs` | Three new tests: `find_by_hash_returns_none_when_missing`, `find_by_hash_returns_existing_row`, `extract_dedupes_identical_content_in_same_scope`. |
+| `rust-now/memgc/src/memory.rs` | Add `content_hash: String` field to `Memory`. Hash function helper `Memory::compute_hash(content: &str) -> String`. Default is computed at `Memory::new` time. |
+| `rust-now/memgc/migrations/sqlite/20260506000001_content_hash.sql` | **New file.** `ALTER TABLE memgc_memories ADD COLUMN content_hash TEXT NOT NULL DEFAULT ''` + a UNIQUE index on `(scope, content_hash)` to prevent races. |
+| `rust-now/memgc/src/storage/mod.rs` | New trait method `find_by_hash(scope: &str, hash: &str) -> Option<Memory>`. Default impl uses `query` + filter. Adapters override. |
+| `rust-now/memgc/src/storage/in_memory.rs` | Override `find_by_hash` for O(n) scan. |
+| `rust-now/memgc/src/storage/sqlite.rs` | Override `find_by_hash` with indexed lookup. Update INSERT/upsert/`row_to_memory` for the new column. |
+| `rust-now/memgc/src/extract.rs` | After LLM extraction, hash the content and call `storage.find_by_hash(scope, hash)` first. If hit: bump recall signals on the existing row, return it. If miss: save new row. |
+| `rust-now/memgc/src/storage/contract.rs` | Three new tests: `find_by_hash_returns_none_when_missing`, `find_by_hash_returns_existing_row`, `extract_dedupes_identical_content_in_same_scope`. |
 
 ## Hash design
 
@@ -73,7 +73,7 @@ Already have `sha1` in scope from M7a phase 2 (or add it). MD5 was Mem0's choice
 
 ## Risks
 
-- **Existing rows have empty hashes after migration.** Mitigation: backfill in the same migration via `UPDATE agentgc_memories SET content_hash = ... WHERE content_hash = ''` — but SQLite has no SHA-1 builtin. Alternative: leave existing rows with empty hash and document that dedup applies only to *new* writes (existing rows are honored as legacy). Simpler. Locked.
+- **Existing rows have empty hashes after migration.** Mitigation: backfill in the same migration via `UPDATE memgc_memories SET content_hash = ... WHERE content_hash = ''` — but SQLite has no SHA-1 builtin. Alternative: leave existing rows with empty hash and document that dedup applies only to *new* writes (existing rows are honored as legacy). Simpler. Locked.
 - **Race between `find_by_hash` and `save`.** Two concurrent `extract()` calls with the same content could both miss the lookup and both insert. Mitigation: the UNIQUE index on `(scope, content_hash)` makes the second INSERT fail; we catch the conflict and re-fetch. Add this to `extract()`.
 
 ---
@@ -88,8 +88,8 @@ Already have `sha1` in scope from M7a phase 2 (or add it). MD5 was Mem0's choice
 
 | File | Edit |
 | --- | --- |
-| `rust-now/agentgc/src/consolidate.rs` | New private fn `truncate_if_oversized(payload: &str) -> Cow<str>`. Apply before the wrap + format step (currently before `<relevant-memories>` tagging). |
-| `rust-now/agentgc/src/consolidate.rs` (tests) | Three new tests: `consolidate_passes_undersized_payload_unchanged`, `consolidate_truncates_oversized_payload`, `truncation_keeps_head_and_tail_with_marker`. |
+| `rust-now/memgc/src/consolidate.rs` | New private fn `truncate_if_oversized(payload: &str) -> Cow<str>`. Apply before the wrap + format step (currently before `<relevant-memories>` tagging). |
+| `rust-now/memgc/src/consolidate.rs` (tests) | Three new tests: `consolidate_passes_undersized_payload_unchanged`, `consolidate_truncates_oversized_payload`, `truncation_keeps_head_and_tail_with_marker`. |
 
 ## Algorithm
 
@@ -98,7 +98,7 @@ const MAX_PAYLOAD_TOKENS: usize = 50_000; // matches governor cap
 const HEAD_RATIO: f64 = 0.30;
 const TAIL_RATIO: f64 = 0.30;
 const TRUNCATION_MARKER: &str =
-    "\n\n[... middle-truncated by AgentGC: {dropped} tokens dropped ...]\n\n";
+    "\n\n[... middle-truncated by MemGC: {dropped} tokens dropped ...]\n\n";
 
 fn truncate_if_oversized(payload: &str) -> Cow<str> {
     let tokens = count_tokens(payload);
@@ -116,7 +116,7 @@ fn truncate_if_oversized(payload: &str) -> Cow<str> {
 }
 ```
 
-The 30% / 30% split (60% kept total, 40% middle dropped) matches Letta's `middle_truncate_text`. The remaining 40% of the budget gives headroom for AgentGC's system prompt + the YAML output budget.
+The 30% / 30% split (60% kept total, 40% middle dropped) matches Letta's `middle_truncate_text`. The remaining 40% of the budget gives headroom for MemGC's system prompt + the YAML output budget.
 
 ## Done when
 
@@ -143,13 +143,13 @@ Memory rows become first-class versioned objects. Updates produce a new row with
 
 | File | Edit |
 | --- | --- |
-| `rust-now/agentgc/src/memory.rs` | Add `status: MemoryStatus`, `version: u32`, `lineage_id: Uuid` fields. New enum `MemoryStatus { Active, Archived, Deleted }`. Defaults: status=Active, version=1, lineage_id=id. |
-| `rust-now/agentgc/migrations/sqlite/20260506000002_status_version_lineage.sql` | **New file.** `ALTER TABLE agentgc_memories ADD COLUMN status TEXT NOT NULL DEFAULT 'active'; ADD COLUMN version INTEGER NOT NULL DEFAULT 1; ADD COLUMN lineage_id TEXT NOT NULL DEFAULT '';` Then `UPDATE agentgc_memories SET lineage_id = id WHERE lineage_id = ''` to backfill. New index on `lineage_id`. |
-| `rust-now/agentgc/src/storage/mod.rs` | Two new trait methods: `archive(id: Uuid) -> Result<()>` and `history(lineage_id: Uuid) -> Result<Vec<Memory>>`. Update `Query` to add `include_archived: bool` (default false). |
-| `rust-now/agentgc/src/storage/in_memory.rs` | Override `archive` (flip status, bump version on the lineage's max-version row). Override `history` (filter map by lineage_id). Update `query` to apply `include_archived` filter. |
-| `rust-now/agentgc/src/storage/sqlite.rs` | Override `archive` and `history`. Update INSERT/upsert + `row_to_memory` for three new columns. Update SELECT to filter `WHERE status = 'active'` by default. |
-| `rust-now/agentgc/src/storage/contract.rs` | Six new tests covering archive, history, and default-active filtering across both adapters. |
-| `rust-now/agentgc/src/lib.rs` | Re-export `MemoryStatus`. |
+| `rust-now/memgc/src/memory.rs` | Add `status: MemoryStatus`, `version: u32`, `lineage_id: Uuid` fields. New enum `MemoryStatus { Active, Archived, Deleted }`. Defaults: status=Active, version=1, lineage_id=id. |
+| `rust-now/memgc/migrations/sqlite/20260506000002_status_version_lineage.sql` | **New file.** `ALTER TABLE memgc_memories ADD COLUMN status TEXT NOT NULL DEFAULT 'active'; ADD COLUMN version INTEGER NOT NULL DEFAULT 1; ADD COLUMN lineage_id TEXT NOT NULL DEFAULT '';` Then `UPDATE memgc_memories SET lineage_id = id WHERE lineage_id = ''` to backfill. New index on `lineage_id`. |
+| `rust-now/memgc/src/storage/mod.rs` | Two new trait methods: `archive(id: Uuid) -> Result<()>` and `history(lineage_id: Uuid) -> Result<Vec<Memory>>`. Update `Query` to add `include_archived: bool` (default false). |
+| `rust-now/memgc/src/storage/in_memory.rs` | Override `archive` (flip status, bump version on the lineage's max-version row). Override `history` (filter map by lineage_id). Update `query` to apply `include_archived` filter. |
+| `rust-now/memgc/src/storage/sqlite.rs` | Override `archive` and `history`. Update INSERT/upsert + `row_to_memory` for three new columns. Update SELECT to filter `WHERE status = 'active'` by default. |
+| `rust-now/memgc/src/storage/contract.rs` | Six new tests covering archive, history, and default-active filtering across both adapters. |
+| `rust-now/memgc/src/lib.rs` | Re-export `MemoryStatus`. |
 
 ## Lineage semantics
 
@@ -165,8 +165,8 @@ update(uuid_2) with content Z  →  row { id: uuid_3, lineage_id: uuid_1, versio
 Invariant: at most one `Active` row per `lineage_id`. Enforced by a partial unique index in SQLite:
 
 ```sql
-CREATE UNIQUE INDEX idx_agentgc_memories_one_active_per_lineage
-  ON agentgc_memories(lineage_id) WHERE status = 'active';
+CREATE UNIQUE INDEX idx_memgc_memories_one_active_per_lineage
+  ON memgc_memories(lineage_id) WHERE status = 'active';
 ```
 
 `history(lineage_id)` returns rows ordered by `version` ascending, all statuses included.
@@ -174,7 +174,7 @@ CREATE UNIQUE INDEX idx_agentgc_memories_one_active_per_lineage
 ## API additions
 
 ```rust
-impl<S: Storage, L: LlmClient> AgentGC<S, L> {
+impl<S: Storage, L: LlmClient> MemGC<S, L> {
     /// Archive a memory by id. The row stays in storage but is filtered
     /// out of `retrieve()` and the score-based sweep. Use `history()` to
     /// see archived rows.
@@ -246,7 +246,7 @@ Three new bullets in the feature list:
 
 Add three new rows to the capability matrix:
 
-| Capability | OMEGA | Mem0 | Mastra | Zep | OpenAI | Letta | MemOS | mempalace | AgentGC |
+| Capability | OMEGA | Mem0 | Mastra | Zep | OpenAI | Letta | MemOS | mempalace | MemGC |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Dedup-correct writes (verbatim hash check) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Oversized-payload graceful degradation | ❌ | ❌ | ❌ | ❌ | ❌ | partial (server) | ❌ | ❌ | ✅ |
@@ -283,7 +283,7 @@ Phases are independent at the file level — phase 1 touches `extract.rs`, phase
 | Migration adds column with empty default; existing rows stay legacy | 1 | Certain | Low | Document: dedup applies to *new* writes only. Existing rows are honored as legacy. |
 | UNIQUE `(scope, content_hash)` index conflict on race | 1 | Low | Low | `extract()` catches the conflict and re-fetches the existing row. |
 | Tiktoken encode/decode round-trip introduces drift | 2 | Low | Medium | Round-trip assertion in a unit test. |
-| Truncation marker counted as agent log content by the LLM | 2 | Low | Low | Marker is bracketed and clearly meta. System prompt could note "the truncation marker is from AgentGC, not the agent" if reviewers flag this. |
+| Truncation marker counted as agent log content by the LLM | 2 | Low | Low | Marker is bracketed and clearly meta. System prompt could note "the truncation marker is from MemGC, not the agent" if reviewers flag this. |
 | Archive vs sweep interaction | 3 | Medium | Medium | Sweep excludes archived rows (filter on SELECT). Archived rows are immortal (until explicit delete). Documented and tested. |
 | Backfilling `lineage_id = id` produces single-row chains | 3 | Certain | Low | Correct interpretation. Documented in migration comment. |
 | Update workflow (consolidate decides what to archive) is deferred | 3 | Certain | Low | M8a ships primitives; M8b ships the policy. Document this clearly so users don't expect automatic archive-on-update. |
@@ -323,7 +323,7 @@ Per the M7 retrospective: real elapsed time tends to land at the upper end of es
 
 # What this unlocks for the README pitch
 
-After M8a, AgentGC's pitch upgrades from:
+After M8a, MemGC's pitch upgrades from:
 
 > *"We compress agent logs and prune memory by score."*
 

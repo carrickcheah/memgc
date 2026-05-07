@@ -1,4 +1,4 @@
-# AgentGC × LongMemEval — held-out 450 (LME-C)
+# MemGC × LongMemEval — held-out 450 (LME-C)
 
 Generated: 2026-05-05
 Embedder: Azure OpenAI `text-embedding-3-large` (3072-dim)
@@ -133,22 +133,22 @@ the same `lme_split_50_450.json` we use here):
 
 - mempalace `raw` (raw text + ChromaDB default embedding): ~0.50
 - mempalace `hybrid_v4` (their best published configuration): ~0.79
-- AgentGC M8b hybrid (this doc): **0.984**
+- MemGC M8b hybrid (this doc): **0.984**
 
 Two important caveats:
 
 1. mempalace uses ChromaDB's default 384-dim embedding; we use
    text-embedding-3-large (3072-dim). The embedding upgrade is the
-   bulk of the gap, not the AgentGC implementation alone.
-2. AgentGC's hybrid recall + spread-attenuated entity boost
+   bulk of the gap, not the MemGC implementation alone.
+2. MemGC's hybrid recall + spread-attenuated entity boost
    contribute on top of the embedder swap, demonstrated by the dev
    sweep: lexical-only (0.92) → 0.7/0.3 hybrid (1.000) on dev.
 
 A fair head-to-head against mempalace would re-run mempalace with
 text-embedding-3-large; that's a future bench item.
 
-The locked R@5 = `0.984` is the publishable number for AgentGC's
-"AgentGC LongMemEval R@5" row in
+The locked R@5 = `0.984` is the publishable number for MemGC's
+"MemGC LongMemEval R@5" row in
 `docs/validation/competitor-comparison.md`.
 
 ---
@@ -208,7 +208,7 @@ cargo run --release --example longmemeval -- \
   https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned
   on 2026-05-05.
 - `lme_split_50_450.json` copied verbatim from
-  `mempalace/benchmarks/lme_split_50_450.json` so AgentGC's
+  `mempalace/benchmarks/lme_split_50_450.json` so MemGC's
   held-out 450 are bit-for-bit the same questions mempalace
   reports against.
 

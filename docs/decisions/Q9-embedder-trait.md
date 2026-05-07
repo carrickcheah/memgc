@@ -7,7 +7,7 @@
 
 ## The question, in plain English
 
-M8b adds vector retrieval. Embeddings come from an HTTP API (OpenAI, Voyage, Azure OpenAI, Cohere, custom self-hosted). AgentGC needs an `Embedder` trait so callers can BYO embedder the same way they BYO LLM.
+M8b adds vector retrieval. Embeddings come from an HTTP API (OpenAI, Voyage, Azure OpenAI, Cohere, custom self-hosted). MemGC needs an `Embedder` trait so callers can BYO embedder the same way they BYO LLM.
 
 Two trait-shape questions:
 
@@ -40,7 +40,7 @@ OpenAI / Voyage / Cohere / Azure all accept batch requests. A single HTTP roundt
 - Server-side batching is more efficient than serial single-text inference.
 - Per-request fixed cost (auth, rate-limit token, log entry) paid once.
 
-For AgentGC's use case — embedding a query + maybe re-embedding a batch of memories — single-call would be sufficient *for retrieval*. But:
+For MemGC's use case — embedding a query + maybe re-embedding a batch of memories — single-call would be sufficient *for retrieval*. But:
 
 1. **M8b's M8b-C migration** needs to embed every existing `Memory` row when a fresh `PostgresStorage` opens with embedding-empty rows. Batch is mandatory.
 2. **Future M9b workloads** (re-embedding on model change, bulk import) need batch.
@@ -122,7 +122,7 @@ The model identifier is set on the embedder at construction (`OpenAIEmbedder::ne
 ## What this does not decide
 
 - Which embedding model is used in the LongMemEval benchmark — that's tuned in LME-B against the dev 50.
-- Whether AgentGC should ship a self-hosted embedder for offline use — out of scope. Users wanting offline embeddings can implement the trait themselves over a local model.
+- Whether MemGC should ship a self-hosted embedder for offline use — out of scope. Users wanting offline embeddings can implement the trait themselves over a local model.
 - Whether re-embedding on model change is automatic — no. Callers handle migration. M8b ships the trait + adapters; bulk-rebuild tooling is M9-or-later.
 
 ---

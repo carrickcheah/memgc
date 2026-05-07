@@ -1,4 +1,4 @@
-# agentgc benchmark progress vs Mem0 (April 2026)
+# memgc benchmark progress vs Mem0 (April 2026)
 
 ## Targets (Mem0 April 2026)
 
@@ -18,8 +18,8 @@ Ralph's 30-iteration cap. Running directly via nohup instead.
 
 - **Full LoCoMo** (10 conversations, ~300 questions, 4-5 hrs, ~$5-15)
   - PID: 83676
-  - Log: `/tmp/agentgc-locomo-overnight.log`
-  - DBs: `/Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/.agentgc-bench-dbs/locomo_*_*.db`
+  - Log: `/tmp/memgc-locomo-overnight.log`
+  - DBs: `/Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/.memgc-bench-dbs/locomo_*_*.db`
   - Results: `/Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/results/locomo/locomo_results_*.json`
 
 ## How to check tomorrow
@@ -29,15 +29,15 @@ Ralph's 30-iteration cap. Running directly via nohup instead.
 ps -p 83676 -o pid,etime,time,cmd
 
 # 2. Latest progress (chunks ingested across all conversations)
-tail -c 500 /tmp/agentgc-locomo-overnight.log | tr '\r' '\n' | tail -5
+tail -c 500 /tmp/memgc-locomo-overnight.log | tr '\r' '\n' | tail -5
 
 # 3. Total memories so far across all conversations
-for db in /Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/.agentgc-bench-dbs/locomo_*_*.db; do
-    echo "$(basename $db): $(sqlite3 "$db" 'SELECT COUNT(*) FROM agentgc_memories')"
+for db in /Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/.memgc-bench-dbs/locomo_*_*.db; do
+    echo "$(basename $db): $(sqlite3 "$db" 'SELECT COUNT(*) FROM memgc_memories')"
 done
 
 # 4. When done — final score table is at the bottom of the log
-grep -A 8 -- "--- top_5 ---" /tmp/agentgc-locomo-overnight.log | tail -20
+grep -A 8 -- "--- top_5 ---" /tmp/memgc-locomo-overnight.log | tail -20
 
 # 5. Or read the structured results JSON
 ls -lat /Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/results/locomo/locomo_results_*.json | head -1
@@ -63,7 +63,7 @@ ls -lat /Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/results/loc
 | Run | Score | When |
 |---|---|---|
 | Mem0 LoCoMo (April 2026) | 91.6 | published |
-| agentgc — old extract + token-OR retrieve (3-Q smoke) | 2/3 (66.7%) | 2026-05-06 |
-| **agentgc — new extract + retrieve_hybrid (full LoCoMo)** | **TBD** | **running overnight 2026-05-07** |
+| memgc — old extract + token-OR retrieve (3-Q smoke) | 2/3 (66.7%) | 2026-05-06 |
+| **memgc — new extract + retrieve_hybrid (full LoCoMo)** | **TBD** | **running overnight 2026-05-07** |
 | Mem0 LongMemEval (April 2026) | 93.4 | published |
-| agentgc — full LongMemEval | **TBD** | pending P4 result |
+| memgc — full LongMemEval | **TBD** | pending P4 result |

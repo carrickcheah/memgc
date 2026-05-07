@@ -1,15 +1,15 @@
 name: publish-cargo
 
-# Publishes the `agentgc` crate to crates.io. Auth via crates.io's
+# Publishes the `memgc` crate to crates.io. Auth via crates.io's
 # trusted-publisher OIDC flow (configured at
-# https://crates.io/crates/agentgc/settings) — no CARGO_REGISTRY_TOKEN
+# https://crates.io/crates/memgc/settings) — no CARGO_REGISTRY_TOKEN
 # secret needed once that's wired up.
 #
 # Until trusted publisher is active, falls back to the CARGO_REGISTRY_TOKEN
 # secret if set on the repo.
 #
-# Runs on the agentgc-azure-runner (Linux x64 self-hosted) — keeps the
-# zero-GitHub-Actions-minutes property of the rest of the agentgc CI.
+# Runs on the memgc-azure-runner (Linux x64 self-hosted) — keeps the
+# zero-GitHub-Actions-minutes property of the rest of the memgc CI.
 
 on:
   workflow_dispatch:
@@ -31,7 +31,7 @@ jobs:
     runs-on: [self-hosted, Linux, X64]
     environment:
       name: cargo
-      url: https://crates.io/crates/agentgc
+      url: https://crates.io/crates/memgc
     steps:
       - uses: actions/checkout@v4
 
@@ -52,4 +52,4 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.trusted.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
         run: |
-          cargo publish -p agentgc
+          cargo publish -p memgc

@@ -1,8 +1,8 @@
-# AgentGC docs site
+# MemGC docs site
 
-Static React docs for AgentGC — design system + format borrowed from
+Static React docs for MemGC — design system + format borrowed from
 the ClawAgen docs (`ai-agents/webpages`), content rewritten for
-AgentGC.
+MemGC.
 
 ## Layout
 
@@ -71,7 +71,7 @@ grep -rl docs.goagentgc.com . | xargs sed -i '' 's|docs.goagentgc.com|docs.<your
 ## Theming
 
 - Light theme is default
-- `localStorage['agentgc-theme'] = 'dark'` switches to dark
+- `localStorage['memgc-theme'] = 'dark'` switches to dark
 - The toggle in the topbar saves the choice
 - Theme is applied via the `data-theme` attribute on `<html>` —
   every CSS variable in `styles.css` overrides under
@@ -102,4 +102,4 @@ grep -rl docs.goagentgc.com . | xargs sed -i '' 's|docs.goagentgc.com|docs.<your
 Layout, design system (oklch palette, Geist + Instrument Serif +
 JetBrains Mono fonts), `Topbar`/`Sidebar`/`TOC`/`SearchOverlay`/
 `CodeBlock`/`Callout` components, theme toggle, and search overlay
-are adapted from `/ai-agents/webpages/`. Content is AgentGC-specific.
+are adapted from `/ai-agents/webpages/`. Content is MemGC-specific.

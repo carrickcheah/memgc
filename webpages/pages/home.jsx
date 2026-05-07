@@ -2,7 +2,7 @@
 function Home() {
   const shell = useShell();
   const tocItems = [
-    { id: 'what', label: 'What is AgentGC?' },
+    { id: 'what', label: 'What is MemGC?' },
     { id: 'who', label: 'Who is it for?' },
     { id: 'how', label: 'How it works' },
     { id: 'decay', label: 'Calibrated decay', level: 3 },
@@ -31,7 +31,7 @@ function Home() {
           <h1 className="h1">Self-hostable AI memory for <em>production agents.</em></h1>
           <p className="lede">
             Your agents remember things. Over time they remember too much, get confused, and cost a fortune.
-            AgentGC throws away the old stuff intelligently — so your agents stay sharp, fast, and cheap.
+            MemGC throws away the old stuff intelligently — so your agents stay sharp, fast, and cheap.
             Runs on your own server.
           </p>
 
@@ -48,10 +48,10 @@ function Home() {
             </span>
           </div>
 
-          <h2 id="what" className="h2">What is AgentGC?</h2>
+          <h2 id="what" className="h2">What is MemGC?</h2>
           <p>
-            AgentGC is a memory layer for AI agents that takes <em>forgetting</em> seriously. Most memory
-            systems focus on what to remember — AgentGC focuses on what to <strong>throw away</strong>,
+            MemGC is a memory layer for AI agents that takes <em>forgetting</em> seriously. Most memory
+            systems focus on what to remember — MemGC focuses on what to <strong>throw away</strong>,
             mathematically and predictably, so your agent's context never bloats into hallucination
             territory or runaway token bills.
           </p>
@@ -98,12 +98,12 @@ function Home() {
             keeps growing, whose token bill keeps climbing, or whose compliance review asks the
             question "show me what your agent knew on Tuesday at 3pm." If you've ever been told
             <em style={{color:'var(--ink-3)', fontStyle:'italic'}}> "just summarize the history"</em> and
-            felt that's not a real answer — AgentGC is for you.
+            felt that's not a real answer — MemGC is for you.
           </p>
 
           <h2 id="how" className="h2">How it works</h2>
           <p>
-            Five capabilities make AgentGC different from a generic memory store:
+            Five capabilities make MemGC different from a generic memory store:
           </p>
 
           <h3 id="decay" className="h3">Calibrated decay</h3>
@@ -135,7 +135,7 @@ function Home() {
             an opt-in persistent SQL operations log:{' '}
             <code>with_persistent_audit_log()</code> records every <code>extract</code> /{' '}
             <code>retrieve</code> / <code>consolidate</code> / <code>sweep</code> to the{' '}
-            <code>agentgc_audit_log</code> table. SOC 2 / GDPR friendly.{' '}
+            <code>memgc_audit_log</code> table. SOC 2 / GDPR friendly.{' '}
             <a className="inline" href="audit.html">Read more →</a>
           </p>
 
@@ -206,13 +206,13 @@ function Home() {
             <a className="card" href="quickstart.html">
               <div className="card-ico"><Icon name="rocket" size={16}/></div>
               <h3>Quickstart</h3>
-              <p><code>uv add agentgc</code>, open a handle, extract your first memory, run hybrid retrieval. ~5 minutes.</p>
+              <p><code>uv add memgc</code>, open a handle, extract your first memory, run hybrid retrieval. ~5 minutes.</p>
               <span className="arr"><Icon name="arrowR" size={14} stroke={2}/></span>
             </a>
             <a className="card" href="api.html">
               <div className="card-ico"><Icon name="code" size={16}/></div>
               <h3>API reference</h3>
-              <p>The <code>AgentGC</code> handle, the <code>Memory</code> row, the <code>Storage</code> + <code>Embedder</code> traits — every public type.</p>
+              <p>The <code>MemGC</code> handle, the <code>Memory</code> row, the <code>Storage</code> + <code>Embedder</code> traits — every public type.</p>
               <span className="arr"><Icon name="arrowR" size={14} stroke={2}/></span>
             </a>
             <a className="card" href="longmemeval.html">
@@ -233,10 +233,10 @@ function Home() {
               <p>Read the source, file an issue, send a PR. Apache 2.0 across the workspace.</p>
               <span className="arr"><Icon name="arrowR" size={14} stroke={2}/></span>
             </a>
-            <a className="card" href="https://pypi.org/project/agentgc/" target="_blank" rel="noreferrer">
+            <a className="card" href="https://pypi.org/project/memgc/" target="_blank" rel="noreferrer">
               <div className="card-ico"><Icon name="ext" size={16}/></div>
               <h3>PyPI</h3>
-              <p>v0.0.2 live now. <code>uv add agentgc</code> works on macOS / Linux / Windows.</p>
+              <p>v0.0.2 live now. <code>uv add memgc</code> works on macOS / Linux / Windows.</p>
               <span className="arr"><Icon name="arrowR" size={14} stroke={2}/></span>
             </a>
           </div>
@@ -249,7 +249,7 @@ function Home() {
 
           <h3 className="h3">Math, not vibes</h3>
           <p>
-            Forgetting is a math problem, not a judgment problem. AgentGC computes a deterministic
+            Forgetting is a math problem, not a judgment problem. MemGC computes a deterministic
             6-component score for every row and deletes whatever falls below threshold. No LLM
             judge says "is this still relevant" — judges hallucinate, drift, and cost money. A
             documented formula doesn't.
@@ -263,10 +263,10 @@ function Home() {
 
           <h3 className="h3">Stateless by construction</h3>
           <p>
-            AgentGC stores nothing of its own. Your data lives in <em>your</em> SQLite file or{' '}
-            <em>your</em> Postgres database. AgentGC manages a single table inside it
-            (<code>agentgc_memories</code>) and never touches the rest. Drop the database, the
-            entire AgentGC state is gone — there's no separate cache, no daemon, no remote
+            MemGC stores nothing of its own. Your data lives in <em>your</em> SQLite file or{' '}
+            <em>your</em> Postgres database. MemGC manages a single table inside it
+            (<code>memgc_memories</code>) and never touches the rest. Drop the database, the
+            entire MemGC state is gone — there's no separate cache, no daemon, no remote
             endpoint phoning home.
           </p>
 
