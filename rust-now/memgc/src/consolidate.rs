@@ -197,7 +197,7 @@ pub async fn consolidate<L: LlmClient>(
                 role: Role::User,
                 content: user_message.clone(),
             }],
-            max_tokens: 4096,
+            max_tokens: 10_000,
         })
         .await?;
 
@@ -232,7 +232,7 @@ pub async fn consolidate<L: LlmClient>(
                             content: retry_user,
                         },
                     ],
-                    max_tokens: 4096,
+                    max_tokens: 10_000,
                 })
                 .await?;
 

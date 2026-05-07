@@ -47,10 +47,10 @@ pub const MIN_WORDS: usize = 3;
 /// can't use rewrite-spam to exhaust downstream BM25 scans.
 pub const MAX_QUERY_CHARS: usize = 500;
 
-/// Maximum tokens the rewrite LLM call may emit. Keeps cost bounded
-/// even if the model decides to soliloquize. 2-3 single-line rewrites
-/// fit comfortably in 200 tokens.
-pub const REWRITE_MAX_TOKENS: u32 = 200;
+/// Maximum tokens the rewrite LLM call may emit. 10000 — generous cap
+/// so reasoning models have headroom for hidden reasoning + 2-3
+/// single-line rewrites. max_tokens is a cap, not what's billed.
+pub const REWRITE_MAX_TOKENS: u32 = 10_000;
 
 /// System prompt for the rewrite call. Pinned to ASCII so a
 /// downstream provider's tokenizer can't disagree about length.

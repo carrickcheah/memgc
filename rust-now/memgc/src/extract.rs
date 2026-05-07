@@ -189,7 +189,13 @@ pub async fn extract_with_session_date<S: Storage, L: LlmClient>(
                 role: Role::User,
                 content: message.to_string(),
             }],
-            max_tokens: 256,
+            // 10000 — generous cap so reasoning models (gpt-5+, o-series)
+            // never run out of budget mid-JSON after their hidden reasoning
+            // tokens. The original 256 caused ~7% empty-extraction failures
+            // on LoCoMo with gpt-5.5. max_tokens is a cap, not what's
+            // billed (typical extract uses ~50–300 tokens), so generous
+            // is free.
+            max_tokens: 10_000,
         })
         .await?;
 
@@ -341,10 +347,10 @@ const WINDOW_TOKEN_BUDGET: usize = 1024;
 /// means the model is hallucinating duplicates.
 const MAX_FACTS_PER_WINDOW: usize = 10;
 
-/// `max_tokens` for the windowed LLM reply. ~10 facts × ~50 tokens of
-/// JSON per fact + structural overhead — 1024 is comfortable and stays
-/// inside the cheapest tier on every supported provider.
-const WINDOW_REPLY_MAX_TOKENS: u32 = 1024;
+/// `max_tokens` for the windowed LLM reply. 10000 — generous cap so
+/// reasoning models have headroom for hidden reasoning + ~10 facts of
+/// JSON. max_tokens is a cap, not what's billed.
+const WINDOW_REPLY_MAX_TOKENS: u32 = 10_000;
 
 /// System prompt for the windowed extractor. Borrowed in spirit from
 /// MemOS's `SIMPLE_STRUCT_MEM_READER_PROMPT` and Mem0's batched-reader
@@ -553,9 +559,9 @@ pub async fn extract_multi<S: Storage, L: LlmClient>(
                 role: Role::User,
                 content: message.to_string(),
             }],
-            // Up to 5 facts × ~80 tokens each + a little headroom.
-            // Single-extract uses 256; multi-extract allows ~2x.
-            max_tokens: 512,
+            // 10000 — generous cap so reasoning models have headroom for
+            // hidden reasoning + 5+ facts of JSON. Cap, not bill.
+            max_tokens: 10_000,
         })
         .await?;
 
