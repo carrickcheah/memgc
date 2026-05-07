@@ -98,9 +98,6 @@ function Topbar({ onSearch, theme, setTheme, section, onMenuToggle }) {
         <button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Toggle theme">
           <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
         </button>
-        <a className="btn-primary" href="https://pypi.org/project/memgc/" target="_blank" rel="noreferrer">
-          uv add memgc <Icon name="arrowR" size={12} stroke={2} />
-        </a>
       </div>
     </header>
   );
