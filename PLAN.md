@@ -1,5 +1,13 @@
 # AgentGC Build Plan
 
+> **Note (2026-05-07):** The project is being renamed from `agentgc` to
+> `memgc` for v0.1.0. Crate, PyPI package, npm package, and Python module
+> all move to `memgc`. Schema is unchanged; existing data is fully
+> compatible. Install via `uv add memgc` / `cargo add memgc` /
+> `npm install memgc`. The `agentgc` names on PyPI / npm / crates.io are
+> deprecated in favor of `memgc`. Historical references throughout this
+> file remain intact for milestone provenance.
+
 **Status:** locked-in pivot from Python prototype to Rust-first production code.
 **Workspace root:** `rust-now/`
 **Toolchain:** Rust **1.95.0**, edition **2024** (pinned via `rust-toolchain.toml`).

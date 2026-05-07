@@ -1,4 +1,9 @@
-# agentgc benchmark progress vs Mem0 (April 2026)
+# memgc benchmark progress vs Mem0 (April 2026)
+
+> Note (2026-05-07): the project is being renamed `agentgc` → `memgc`
+> for v0.1.0. Existing on-disk artifacts (DB filenames, log paths,
+> SQL table prefixes such as `agentgc_memories`) keep their original
+> names — only narrative references switch to `memgc`.
 
 ## Targets (Mem0 April 2026)
 
@@ -63,7 +68,7 @@ ls -lat /Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/results/loc
 | Run | Score | When |
 |---|---|---|
 | Mem0 LoCoMo (April 2026) | 91.6 | published |
-| agentgc — old extract + token-OR retrieve (3-Q smoke) | 2/3 (66.7%) | 2026-05-06 |
-| **agentgc — new extract + retrieve_hybrid (full LoCoMo)** | **TBD** | **running overnight 2026-05-07** |
+| memgc — old extract + token-OR retrieve (3-Q smoke) | 2/3 (66.7%) | 2026-05-06 |
+| **memgc — new extract + retrieve_hybrid (full LoCoMo)** | **TBD** | **running overnight 2026-05-07** |
 | Mem0 LongMemEval (April 2026) | 93.4 | published |
-| agentgc — full LongMemEval | **TBD** | pending P4 result |
+| memgc — full LongMemEval | **TBD** | pending P4 result |

@@ -1,6 +1,12 @@
-# Ralph prompt — agentgc benchmark vs Mem0 (April 2026)
+# Ralph prompt — memgc benchmark vs Mem0 (April 2026)
 
-Run agentgc through Mem0's published benchmark harness on the three
+> Note (2026-05-07): project being renamed `agentgc` → `memgc` for v0.1.0.
+> Narrative references in this doc say `memgc`; on-disk file paths, log
+> paths, Python module imports, and existing artifact filenames keep
+> their original `agentgc` spelling because that's what the live
+> wheels/bindings still expose. Re-spell those once the rename ships.
+
+Run memgc through Mem0's published benchmark harness on the three
 benchmarks Mem0 reported in their April 2026 release: **LoCoMo,
 LongMemEval, and BEAM (1M)**.
 
@@ -16,7 +22,7 @@ on LoCoMo + LongMemEval.**
 
 ## Workspace state going in (already shipped this session)
 
-- agentgc Python binding (`/Users/carrickcheah/Project/root_ai/agentgc/rust-now/agentgc-bindings/`):
+- memgc Python binding (`/Users/carrickcheah/Project/root_ai/agentgc/rust-now/agentgc-bindings/`):
   - Tokio context fix via `async_compat::Compat`
   - `open_with_embedder()` constructor accepting Azure embedder config
   - `retrieve_hybrid()` method exposing vector + BM25 fusion
@@ -106,7 +112,7 @@ Approximate, with Azure GPT-4o-mini equivalent:
 
 Output exactly `<promise>BENCHMARK DONE</promise>` when:
 - All three benchmarks have a recorded score in `BENCHMARK_PROGRESS.md`
-- The final comparison table (Mem0 vs agentgc) is written
+- The final comparison table (Mem0 vs memgc) is written
 - Every commit is pushed to `origin/main`
 
 If a phase fails repeatedly (3+ iterations on the same phase with no

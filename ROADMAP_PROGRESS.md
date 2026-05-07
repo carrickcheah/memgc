@@ -101,6 +101,20 @@ Provisions a dedicated Windows VM via the Microsoft Azure Sponsorship subscripti
 The build + publish workflows now use `runs-on: [self-hosted, Linux, X64]`. A self-hosted runner with those labels must be registered on `carrickcheah/agentgc`. Mirrors the `azure-vm-runner` pattern used by `carrickcheah/ai-contact-bun`. Registration steps live in [`docs/plans/M9b-execution-detail.md`](docs/plans/M9b-execution-detail.md) §"Self-hosted runner".
 - [x] **M9b-F** — `bun add agentgc@0.0.2` verified on Linux x64 (Azure VM); doc at [`docs/validation/2026-05-05-bun-quickstart.md`](docs/validation/2026-05-05-bun-quickstart.md)
 
+## Rename to memgc (planned, v0.1.0)
+
+Branding pivot: `agentgc` → `memgc` across crate name, PyPI package, npm
+package, and Python module. Schema unchanged. Existing data on disk is
+fully compatible — only the import surface changes. Install becomes
+`uv add memgc` / `cargo add memgc` / `npm install memgc`. The `agentgc`
+names on PyPI / npm / crates.io are deprecated.
+
+- [WIP] **Rename-A** — Core code rename (`agentgc` crate → `memgc` crate, module imports, public API surface)
+- [WIP] **Rename-B** — README + quickstart snippets updated to `memgc`
+- [WIP] **Rename-C** — `Cargo.toml` / `pyproject.toml` / `package.json` package metadata flipped to `memgc`
+- [x] **Rename-D** — `CHANGELOG.md` entry + progress doc note (this section) recording the rename milestone
+- [ ] **Rename-E** — Publish `memgc@0.1.0` to PyPI + npm + crates.io; mark `agentgc` deprecated on each registry
+
 ---
 
 ## Done definition (cumulative)
