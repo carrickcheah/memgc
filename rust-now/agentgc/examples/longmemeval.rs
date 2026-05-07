@@ -289,7 +289,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         // session_ids in rank order so a session that surfaces twice
         // (lexical + vector) doesn't double-count.
         let mut seen_sessions: Vec<String> = Vec::with_capacity(results.len());
-        for m in &results {
+        for (m, _score) in &results {
             if let Some(sid) = m.tags.first()
                 && !seen_sessions.contains(sid)
             {

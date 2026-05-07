@@ -252,6 +252,12 @@ fn tune_for_intent(base: &RetrieveConfig, intent: QueryIntent) -> RetrieveConfig
 /// rescues a semantic miss the embedder made, and a high-cosine
 /// rerank polishes the final order among rank-tied candidates.
 ///
+/// Each result is paired with its final fused score (the same scalar
+/// that drove the rank order — `rrf_weight · normalized_rrf +
+/// cosine_weight · cosine`). Callers that only need the ordering can
+/// drop the score; callers (like the Python benchmark adapter) that
+/// surface a numeric "how confident is this hit" use it directly.
+///
 /// `last_accessed` is updated for every returned memory (recall-
 /// frequency signal). Storage failures from `touch()` are swallowed
 /// the same way `retrieve()` swallows them.
@@ -261,7 +267,7 @@ pub async fn retrieve_hybrid<S, E>(
     scope: &str,
     query_text: &str,
     config: &RetrieveConfig,
-) -> Result<Vec<Memory>>
+) -> Result<Vec<(Memory, f64)>>
 where
     S: Storage,
     E: Embedder,
@@ -293,12 +299,12 @@ where
     let bm25_results = bm25_results?;
 
     let merged = merge_by_id(vec_results, bm25_results, &tuned);
-    let limited: Vec<Memory> = merged.into_iter().take(tuned.limit).collect();
+    let limited: Vec<(Memory, f64)> = merged.into_iter().take(tuned.limit).collect();
 
     // Touch every returned row — same recall-frequency contract as
     // `retrieve()`. Failures here are best-effort, not correctness.
     let now = Utc::now();
-    for memory in &limited {
+    for (memory, _) in &limited {
         let _ = storage.touch(memory.id, now).await;
     }
 
@@ -313,15 +319,49 @@ where
 /// appears in. The summed RRF is then normalized by the global max
 /// so it sits on [0, 1]; final order = `rrf_weight · norm_rrf +
 /// cosine_weight · cosine`. Cosine for BM25-only hits is 0.
+///
+/// Returns each surviving memory paired with its final fused score so
+/// callers (e.g. the Python adapter) can surface a real ranking
+/// confidence instead of synthesising one from rank position.
 fn merge_by_id(
     vec_results: Vec<(Memory, f64)>,
     bm25_results: Vec<(Memory, f64)>,
     config: &RetrieveConfig,
-) -> Vec<Memory> {
-    merge_by_id_with_scores(vec_results, bm25_results, config)
-        .into_iter()
-        .map(|(m, _)| m)
-        .collect()
+) -> Vec<(Memory, f64)> {
+    // Map id → (memory, summed_rrf, cosine). Cosine is captured from
+    // vec_results only; BM25-only hits leave it at 0. Rank is 0-based
+    // in the input lists; the RRF formula uses 1-based rank, so we add
+    // 1 inside the denominator.
+    let mut by_id: HashMap<Uuid, (Memory, f64, f64)> = HashMap::new();
+
+    for (rank, (m, cosine)) in vec_results.into_iter().enumerate() {
+        let rrf = 1.0 / (config.rrf_k + (rank + 1) as f64);
+        let entry = by_id.entry(m.id).or_insert_with(|| (m.clone(), 0.0, 0.0));
+        entry.1 += rrf;
+        entry.2 = cosine;
+    }
+
+    for (rank, (m, _bm25)) in bm25_results.into_iter().enumerate() {
+        let rrf = 1.0 / (config.rrf_k + (rank + 1) as f64);
+        let entry = by_id.entry(m.id).or_insert_with(|| (m.clone(), 0.0, 0.0));
+        entry.1 += rrf;
+    }
+
+    let max_rrf = by_id
+        .values()
+        .map(|(_, r, _)| *r)
+        .fold(0.0_f64, f64::max);
+
+    let mut combined: Vec<(Memory, f64)> = by_id
+        .into_values()
+        .map(|(m, rrf, cosine)| {
+            let norm_rrf = if max_rrf > 0.0 { rrf / max_rrf } else { 0.0 };
+            let score = config.rrf_weight * norm_rrf + config.cosine_weight * cosine;
+            (m, score)
+        })
+        .collect();
+    combined.sort_by(|a, b| b.1.total_cmp(&a.1));
+    combined
 }
 
 /// Multi-query hybrid recall (Phase 4).
@@ -372,7 +412,7 @@ where
     let hybrid_calls = queries
         .iter()
         .map(|q| retrieve_hybrid_ranked(storage, embedder, scope, q, config));
-    let per_query: Vec<Vec<Memory>> = join_all(hybrid_calls)
+    let per_query: Vec<Vec<(Memory, f64)>> = join_all(hybrid_calls)
         .await
         .into_iter()
         .collect::<Result<Vec<_>>>()?;
@@ -405,7 +445,7 @@ async fn retrieve_hybrid_ranked<S, E>(
     scope: &str,
     query_text: &str,
     config: &RetrieveConfig,
-) -> Result<Vec<Memory>>
+) -> Result<Vec<(Memory, f64)>>
 where
     S: Storage,
     E: Embedder,
@@ -429,46 +469,6 @@ where
     Ok(merge_by_id(vec_results?, bm25_results?, &tuned))
 }
 
-/// Inner merge that returns scored memories. Same logic as
-/// [`merge_by_id`] but yields `(Memory, score)` — the public
-/// [`merge_by_id`] simply discards the score after the sort.
-fn merge_by_id_with_scores(
-    vec_results: Vec<(Memory, f64)>,
-    bm25_results: Vec<(Memory, f64)>,
-    config: &RetrieveConfig,
-) -> Vec<(Memory, f64)> {
-    let mut by_id: HashMap<Uuid, (Memory, f64, f64)> = HashMap::new();
-
-    for (rank, (m, cosine)) in vec_results.into_iter().enumerate() {
-        let rrf = 1.0 / (config.rrf_k + (rank + 1) as f64);
-        let entry = by_id.entry(m.id).or_insert_with(|| (m.clone(), 0.0, 0.0));
-        entry.1 += rrf;
-        entry.2 = cosine;
-    }
-
-    for (rank, (m, _bm25)) in bm25_results.into_iter().enumerate() {
-        let rrf = 1.0 / (config.rrf_k + (rank + 1) as f64);
-        let entry = by_id.entry(m.id).or_insert_with(|| (m.clone(), 0.0, 0.0));
-        entry.1 += rrf;
-    }
-
-    let max_rrf = by_id
-        .values()
-        .map(|(_, r, _)| *r)
-        .fold(0.0_f64, f64::max);
-
-    let mut combined: Vec<(Memory, f64)> = by_id
-        .into_values()
-        .map(|(m, rrf, cosine)| {
-            let norm_rrf = if max_rrf > 0.0 { rrf / max_rrf } else { 0.0 };
-            let score = config.rrf_weight * norm_rrf + config.cosine_weight * cosine;
-            (m, score)
-        })
-        .collect();
-    combined.sort_by(|a, b| b.1.total_cmp(&a.1));
-    combined
-}
-
 /// Fuse N ranked result lists via Reciprocal Rank Fusion.
 ///
 /// Each input list is treated as one channel: a memory accumulates
@@ -476,23 +476,26 @@ fn merge_by_id_with_scores(
 /// is its 1-based position within that list. The summed RRF is the
 /// final ordering signal; lists are fused in descending order.
 ///
-/// Per-list scores are deliberately discarded (the input is
-/// `Vec<Memory>`, not `Vec<(Memory, f64)>`). Each list arrives
-/// already-reranked from [`retrieve_hybrid_ranked`] — its rank
-/// ordering already incorporates the cosine signal for that
-/// particular query phrasing. Re-applying cosine across lists would
-/// double-count it, and cosine scores from different rewrites use
-/// different query embeddings so they aren't directly comparable.
+/// Per-list scores arrive on each `(Memory, f64)` tuple but are
+/// deliberately discarded by this fuser. Each list comes from
+/// [`retrieve_hybrid_ranked`] already-reranked — its rank ordering
+/// already incorporates the cosine signal for that particular query
+/// phrasing. Re-applying cosine across lists would double-count it,
+/// and cosine scores from different rewrites use different query
+/// embeddings so they aren't directly comparable.
 ///
 /// Memories that surface in *more* lists rank higher — that's the
 /// whole point of multi-query expansion: a memory that's relevant
 /// to every phrasing of the question is more likely to be the
 /// answer than one that surfaces for only one rewrite.
-pub fn merge_by_id_n(per_query: Vec<Vec<Memory>>, config: &RetrieveConfig) -> Vec<Memory> {
+pub fn merge_by_id_n(
+    per_query: Vec<Vec<(Memory, f64)>>,
+    config: &RetrieveConfig,
+) -> Vec<Memory> {
     let mut by_id: HashMap<Uuid, (Memory, f64)> = HashMap::new();
 
     for list in per_query {
-        for (rank, m) in list.into_iter().enumerate() {
+        for (rank, (m, _score)) in list.into_iter().enumerate() {
             let rrf = 1.0 / (config.rrf_k + (rank + 1) as f64);
             let entry = by_id.entry(m.id).or_insert_with(|| (m.clone(), 0.0));
             entry.1 += rrf;
@@ -723,10 +726,18 @@ mod tests {
         assert!(
             results
                 .iter()
-                .any(|m| m.content == "Owner drives a blue car"),
+                .any(|(m, _)| m.content == "Owner drives a blue car"),
             "exact-keyword match must appear in top-k; got: {:?}",
-            results.iter().map(|m| &m.content).collect::<Vec<_>>()
+            results.iter().map(|(m, _)| &m.content).collect::<Vec<_>>()
         );
+        // Every surviving row carries a finite score.
+        for (_, score) in &results {
+            assert!(score.is_finite(), "score must be finite, got {score}");
+        }
+        // Top result must score ≥ everything else (sorted by score desc).
+        for window in results.windows(2) {
+            assert!(window[0].1 >= window[1].1);
+        }
     }
 
     #[tokio::test]
@@ -776,7 +787,15 @@ mod tests {
         let merged = merge_by_id(vec_results, bm25_results, &cfg);
         assert_eq!(merged.len(), 3);
         // The row hit by both channels should rank first.
-        assert_eq!(merged[0].id, on_both.id);
+        assert_eq!(merged[0].0.id, on_both.id);
+        // Scores monotonically descend.
+        for window in merged.windows(2) {
+            assert!(window[0].1 >= window[1].1);
+        }
+        // The dual-hit row must score strictly higher than either
+        // single-channel survivor — otherwise the RRF + cosine blend
+        // collapsed and the test no longer pins what it claims to.
+        assert!(merged[0].1 > merged[1].1);
     }
 
     #[test]
@@ -792,7 +811,10 @@ mod tests {
             &RetrieveConfig::default(),
         );
         assert_eq!(merged.len(), 1);
-        assert_eq!(merged[0].id, bm25_only.id);
+        assert_eq!(merged[0].0.id, bm25_only.id);
+        // The score equals rrf_weight (1.0 norm RRF * 0.7 weight) since
+        // there's only one row in the channel and cosine is 0.
+        assert!((merged[0].1 - 0.7).abs() < 1e-9);
     }
 
     #[test]
@@ -855,9 +877,9 @@ mod tests {
         let only_in_first = Memory::new("u", "Bob's tenure at Microsoft");
         let only_in_third = Memory::new("u", "Carol promoted at Amazon");
 
-        let list_a = vec![in_all.clone(), only_in_first.clone()];
-        let list_b = vec![in_all.clone()];
-        let list_c = vec![in_all.clone(), only_in_third.clone()];
+        let list_a = vec![(in_all.clone(), 0.0), (only_in_first.clone(), 0.0)];
+        let list_b = vec![(in_all.clone(), 0.0)];
+        let list_c = vec![(in_all.clone(), 0.0), (only_in_third.clone(), 0.0)];
 
         let merged = merge_by_id_n(vec![list_a, list_b, list_c], &RetrieveConfig::default());
         assert_eq!(merged.len(), 3);
@@ -880,7 +902,7 @@ mod tests {
         let a = Memory::new("u", "first");
         let b = Memory::new("u", "second");
         let c = Memory::new("u", "third");
-        let list = vec![a.clone(), b.clone(), c.clone()];
+        let list = vec![(a.clone(), 0.0), (b.clone(), 0.0), (c.clone(), 0.0)];
         let merged = merge_by_id_n(vec![list], &RetrieveConfig::default());
         assert_eq!(merged.len(), 3);
         assert_eq!(merged[0].id, a.id);
@@ -1027,11 +1049,12 @@ mod tests {
 
     #[test]
     fn original_merge_by_id_signature_unchanged() {
-        // Phase 1 callers depend on `merge_by_id(vec, bm25, cfg) ->
-        // Vec<Memory>`. Lock the surface so future refactors can't
-        // silently break it.
+        // Fix #1+#3 widened the contract: `merge_by_id(vec, bm25, cfg)
+        // -> Vec<(Memory, f64)>` so callers can surface real fused
+        // scores instead of synthetic rank-based ones. Lock the surface
+        // so future refactors can't silently break it.
         let m = Memory::new("u", "x");
-        let _: Vec<Memory> = merge_by_id(
+        let _: Vec<(Memory, f64)> = merge_by_id(
             vec![(m.clone(), 0.5)],
             vec![(m.clone(), 1.0)],
             &RetrieveConfig::default(),

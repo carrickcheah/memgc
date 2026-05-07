@@ -32,6 +32,7 @@ version = "0.0.4"
 dependencies = [
  "agentgc",
  "async-compat",
+ "chrono",
  "thiserror 1.0.69",
  "tokio",
  "uniffi",

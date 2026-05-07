@@ -16,6 +16,7 @@ use agentgc::retrieve::{retrieve_hybrid as core_retrieve_hybrid, RetrieveConfig}
 use agentgc::schema::{ActiveTask, AgentState, Artifact, ContextEntry, TaskStatus};
 use agentgc::storage::SqliteStorage;
 use agentgc::{AgentError as CoreAgentError, AgentGC as CoreAgentGC};
+use chrono::DateTime;
 
 /// FFI-friendly error envelope. Variants intentionally flat — Python
 /// users get a clean `try/except AgentGCError.GOVERNOR` shape.
@@ -57,6 +58,17 @@ impl From<CoreAgentError> for AgentError {
 }
 
 /// FFI-friendly memory row (no Uuid/DateTime types — strings instead).
+///
+/// `session_date_iso` is the structured timestamp of the in-world
+/// event the memory describes, populated by
+/// [`AgentGC::extract_with_session_date`]. Distinct from
+/// `created_at_iso` (which records when extract ran). `None` on rows
+/// that pre-date Phase 3 or were stored via the session-date-less
+/// `extract` path.
+///
+/// `score` carries the final fused recall score for rows surfaced via
+/// `retrieve_hybrid` — same scalar that drove the rank order. `None`
+/// for the lexical-only `retrieve` path because RRF is not run there.
 #[derive(Debug, Clone)]
 pub struct MemoryRow {
     pub id: String,
@@ -65,6 +77,8 @@ pub struct MemoryRow {
     pub importance: f64,
     pub tags: Vec<String>,
     pub created_at_iso: String,
+    pub session_date_iso: Option<String>,
+    pub score: Option<f64>,
 }
 
 impl From<Memory> for MemoryRow {
@@ -76,7 +90,20 @@ impl From<Memory> for MemoryRow {
             importance: m.importance,
             tags: m.tags,
             created_at_iso: m.created_at.to_rfc3339(),
+            session_date_iso: m.session_date.map(|d| d.to_rfc3339()),
+            score: None,
         }
+    }
+}
+
+impl MemoryRow {
+    /// Build a row with the score field populated. Used by
+    /// `retrieve_hybrid` to surface real fused scores instead of the
+    /// `None` placeholder the bare `From<Memory>` impl produces.
+    fn with_score(memory: Memory, score: f64) -> Self {
+        let mut row = Self::from(memory);
+        row.score = Some(score);
+        row
     }
 }
 
@@ -264,6 +291,45 @@ impl AgentGC {
         .await
     }
 
+    /// Extract one durable fact and stamp it with the in-world event
+    /// time the message describes (Unix epoch seconds).
+    ///
+    /// `session_timestamp_secs` is interpreted as a UTC Unix timestamp.
+    /// Non-positive values (`<= 0`) and out-of-range values are treated
+    /// as "no timestamp" — the row's `session_date` stays `None` and
+    /// behavior matches the legacy [`AgentGC::extract`] surface. This
+    /// makes a default-constructed `0` from a Python caller mean "I
+    /// didn't actually have a timestamp" rather than "1970-01-01."
+    ///
+    /// Storing the timestamp as **metadata** (rather than baking the
+    /// date into the content text) is the Mem0-pattern fix for
+    /// LoCoMo conv 1: embeddings stay clean, retrieval surfaces the
+    /// real content, and the caller decides at answer-time whether
+    /// to surface the date.
+    pub async fn extract_with_session_date(
+        &self,
+        scope: String,
+        message: String,
+        session_timestamp_secs: i64,
+    ) -> Result<Option<MemoryRow>, AgentError> {
+        async_compat::Compat::new(async move {
+            // Treat 0 / negative as "absent" — Python's None / default-
+            // constructed int both arrive here as 0, and an accidental
+            // 1970 stamp would be worse than no stamp at all.
+            let session_at = if session_timestamp_secs > 0 {
+                DateTime::from_timestamp(session_timestamp_secs, 0)
+            } else {
+                None
+            };
+            Ok(self
+                .inner
+                .extract_with_session_date(&scope, &message, session_at)
+                .await?
+                .map(MemoryRow::from))
+        })
+        .await
+    }
+
     pub async fn retrieve(
         &self,
         scope: String,
@@ -284,6 +350,11 @@ impl AgentGC {
     /// handle to have been opened via `open_with_embedder`. Without an
     /// embedder, falls back to plain lexical `retrieve` so callers
     /// don't have to branch.
+    ///
+    /// Each surfaced row carries its real fused recall score in the
+    /// `score` field. Lexical-only fallback rows have `score = None`
+    /// because the RRF + cosine blend doesn't run there; the order is
+    /// what the lexical channel produced.
     pub async fn retrieve_hybrid(
         &self,
         scope: String,
@@ -313,7 +384,10 @@ impl AgentGC {
             )
             .await
             .map_err(|e| AgentError::Retrieve(format!("hybrid: {e}")))?;
-            Ok(rows.into_iter().map(MemoryRow::from).collect())
+            Ok(rows
+                .into_iter()
+                .map(|(m, score)| MemoryRow::with_score(m, score))
+                .collect())
         })
         .await
     }
