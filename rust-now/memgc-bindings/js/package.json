@@ -23,7 +23,7 @@
     "directory": "rust-now/memgc-bindings/js"
   },
   "license": "Apache-2.0",
-  "author": "Carrick Cheah <carrick.cheah@green-methods.com>",
+  "author": "Carrick Cheah <cheah.carrick@gmail.com>",
   "main": "index.js",
   "files": [
     "index.js",

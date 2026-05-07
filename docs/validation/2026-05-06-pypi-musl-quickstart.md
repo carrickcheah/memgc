@@ -74,7 +74,7 @@ Name: memgc
 Version: 0.0.3
 Summary: Stateless memory-compression layer for autonomous AI agents
 Home-page: https://github.com/carrickcheah/memgc
-Author-email: Carrick Cheah <carrick.cheah@green-methods.com>
+Author-email: Carrick Cheah <cheah.carrick@gmail.com>
 License: Apache-2.0
 
 version: 0.0.3

@@ -23,7 +23,7 @@
     "directory": "rust-now/memgc-bindings-napi"
   },
   "license": "Apache-2.0",
-  "author": "Carrick Cheah <carrick.cheah@green-methods.com>",
+  "author": "Carrick Cheah <cheah.carrick@gmail.com>",
   "main": "index.js",
   "types": "index.d.ts",
   "exports": {
