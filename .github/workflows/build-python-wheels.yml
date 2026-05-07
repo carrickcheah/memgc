@@ -24,14 +24,14 @@ on:
       - 'v*'
   pull_request:
     paths:
-      - 'rust-now/agentgc-bindings/**'
-      - 'rust-now/agentgc/**'
+      - 'rust-now/memgc-bindings/**'
+      - 'rust-now/memgc/**'
       - 'rust-now/Cargo.lock'
       - '.github/workflows/build-python-wheels.yml'
 
 env:
   RUST_TOOLCHAIN: '1.95.0'
-  BINDINGS_DIR: 'rust-now/agentgc-bindings'
+  BINDINGS_DIR: 'rust-now/memgc-bindings'
 
 permissions:
   contents: read
@@ -68,10 +68,10 @@ jobs:
           rust-toolchain: ${{ env.RUST_TOOLCHAIN }}
       - name: Smoke test the wheel
         run: |
-          rm -rf /tmp/agentgc-wheel-smoke
-          python -m venv /tmp/agentgc-wheel-smoke
-          /tmp/agentgc-wheel-smoke/bin/pip install --force-reinstall dist/*.whl
-          /tmp/agentgc-wheel-smoke/bin/python -c "import agentgc; assert hasattr(agentgc, 'AgentGC'), 'AgentGC missing'; print('agentgc wheel ok, version:', agentgc.__version__)"
+          rm -rf /tmp/memgc-wheel-smoke
+          python -m venv /tmp/memgc-wheel-smoke
+          /tmp/memgc-wheel-smoke/bin/pip install --force-reinstall dist/*.whl
+          /tmp/memgc-wheel-smoke/bin/python -c "import memgc; assert hasattr(memgc, 'MemGC'), 'MemGC missing'; print('memgc wheel ok, version:', memgc.__version__)"
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v4
         with:
@@ -130,7 +130,7 @@ jobs:
               echo "=== install + import ==="
               python3 -m venv /tmp/v
               /tmp/v/bin/pip install --quiet --force-reinstall /dist/*.whl
-              /tmp/v/bin/python -c "import agentgc; assert hasattr(agentgc, \"AgentGC\"); print(\"agentgc aarch64 wheel ok, version:\", agentgc.__version__)"
+              /tmp/v/bin/python -c "import memgc; assert hasattr(memgc, \"MemGC\"); print(\"memgc aarch64 wheel ok, version:\", memgc.__version__)"
             '
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v4
@@ -144,7 +144,7 @@ jobs:
     runs-on: [self-hosted, Linux, X64]
     # M9.1-E (Python). Two-stage build:
     #   1. maturin-action produces a wheel with the uniffi-generated
-    #      Python wrapper and libagentgc.so. Maturin's own repair pass
+    #      Python wrapper and libmemgc.so. Maturin's own repair pass
     #      misplaces libgcc_s (run 25409555349 confirmed), and --zig
     #      sidesteps repair but skips uniffi-bindgen (run 25410205797
     #      confirmed). So we let maturin emit a raw wheel and...
@@ -173,7 +173,7 @@ jobs:
           manylinux: 'musllinux_1_2'
           # --auditwheel=skip stops maturin from running its own
           # repair pass which would rename libgcc_s with a hash suffix
-          # in libagentgc.so's NEEDED list without actually placing
+          # in libmemgc.so's NEEDED list without actually placing
           # the renamed file in the wheel (run 25418371224 confirmed
           # the same broken state survives even after our manual
           # repair step). We do the repair ourselves below.
@@ -213,9 +213,9 @@ jobs:
         run: |
           sudo docker run --rm -v "$PWD/dist:/dist:ro" alpine:3.19 sh -c '
             apk add --no-cache python3 py3-pip > /dev/null
-            python3 -m venv /tmp/agentgc-musl-smoke
-            /tmp/agentgc-musl-smoke/bin/pip install --force-reinstall /dist/*.whl
-            /tmp/agentgc-musl-smoke/bin/python -c "import agentgc; assert hasattr(agentgc, \"AgentGC\"); print(\"agentgc musl wheel ok, version:\", agentgc.__version__)"
+            python3 -m venv /tmp/memgc-musl-smoke
+            /tmp/memgc-musl-smoke/bin/pip install --force-reinstall /dist/*.whl
+            /tmp/memgc-musl-smoke/bin/python -c "import memgc; assert hasattr(memgc, \"MemGC\"); print(\"memgc musl wheel ok, version:\", memgc.__version__)"
           '
       - name: Upload repaired wheel artifact
         uses: actions/upload-artifact@v4
@@ -248,11 +248,11 @@ jobs:
       - name: Smoke test the wheel
         shell: powershell
         run: |
-          $venv = "$env:TEMP\agentgc-wheel-smoke"
+          $venv = "$env:TEMP\memgc-wheel-smoke"
           if (Test-Path $venv) { Remove-Item -Recurse -Force $venv }
           python -m venv $venv
           & "$venv\Scripts\pip.exe" install --force-reinstall (Get-ChildItem dist\*.whl).FullName
-          & "$venv\Scripts\python.exe" -c "import agentgc; assert hasattr(agentgc, 'AgentGC'), 'AgentGC missing'; print('agentgc wheel ok, version:', agentgc.__version__)"
+          & "$venv\Scripts\python.exe" -c "import memgc; assert hasattr(memgc, 'MemGC'), 'MemGC missing'; print('memgc wheel ok, version:', memgc.__version__)"
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v4
         with:

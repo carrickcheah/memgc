@@ -5,7 +5,7 @@ A focused plan for the npm shipping milestone. Mirrors the M9 (Python wheel) str
 Status: **Planned, not started**
 Authored: 2026-05-05
 FFI mechanism: **napi-rs** (locked — see [`Q10-typescript-ffi.md`](../decisions/Q10-typescript-ffi.md))
-Supersedes: the placeholder package shipped in `7e386bc` (`agentgc` v0.0.1 on npm — pure-JS module that throws on import to stake the name).
+Supersedes: the placeholder package shipped in `7e386bc` (`memgc` v0.0.1 on npm — pure-JS module that throws on import to stake the name).
 
 ---
 
@@ -13,7 +13,7 @@ Supersedes: the placeholder package shipped in `7e386bc` (`agentgc` v0.0.1 on np
 
 ```
 M9b-A  ─── ADR for napi-rs (decision lock + design notes)
-M9b-B  ─── new crate `agentgc-bindings-napi/` + local `.node` + bun smoke test
+M9b-B  ─── new crate `memgc-bindings-napi/` + local `.node` + bun smoke test
 M9b-C  ─── cross-compile CI matrix (4 platforms, mirrors M9-B)
 M9b-D  ─── TypeScript declarations + ESM/CJS dual export
 M9b-E  ─── replace npm placeholder; v0.0.2 publish via OIDC
@@ -27,8 +27,8 @@ M9b-F  ─── fresh-install validation in a scratch Bun project
 | M9b-A — napi-rs ADR | 30 min | Decision committed; M9b-B unblocked |
 | M9b-B — Crate scaffold + local round-trip | ~1 day | `bun test` exercises Rust→JS round-trip on host |
 | M9b-C — Cross-compile CI matrix | ~1 day | `.node` artifacts for darwin-arm64, darwin-x64, linux-x64, win32-x64 |
-| M9b-D — TS declarations + ESM/CJS | ~half day | `bun add agentgc` resolves to typed surface |
-| M9b-E — Real npm publish | ~half day | placeholder gone; `bun add agentgc` does something |
+| M9b-D — TS declarations + ESM/CJS | ~half day | `bun add memgc` resolves to typed surface |
+| M9b-E — Real npm publish | ~half day | placeholder gone; `bun add memgc` does something |
 | M9b-F — Fresh-install validation | ~half day | doc + transcript in `docs/validation/` |
 
 **Per-phase workflow** (every phase): implement → simplify → review → fmt + clippy + test → fix on red → commit → push.
@@ -52,7 +52,7 @@ Rejected alternatives:
 
 Write [`docs/decisions/Q10-typescript-ffi.md`](../decisions/Q10-typescript-ffi.md). Captures:
 - The four-way decision (napi-rs / wasm / uniffi-RN / neon) and the trade-offs.
-- The architectural choices that fall out: separate workspace member (`agentgc-bindings-napi/`) rather than feature-flagged into the existing uniffi crate, async API mirroring uniffi's, error envelope identical to Python's `AgentGCError.{INIT,GOVERNOR,EXTRACT,RETRIEVE,CONSOLIDATE,STORAGE}`.
+- The architectural choices that fall out: separate workspace member (`memgc-bindings-napi/`) rather than feature-flagged into the existing uniffi crate, async API mirroring uniffi's, error envelope identical to Python's `MemGCError.{INIT,GOVERNOR,EXTRACT,RETRIEVE,CONSOLIDATE,STORAGE}`.
 - What we're explicitly *not* doing in M9b: WASM browser bundle, Deno first-party support, Cloudflare Workers (uses sqlx → Node-only).
 
 Files touched:
@@ -61,26 +61,26 @@ Files touched:
 
 **Done when:** ADR committed; the napi-rs decision is the source of truth.
 
-### M9b-B — `agentgc-bindings-napi` crate + local round-trip (~1 day)
+### M9b-B — `memgc-bindings-napi` crate + local round-trip (~1 day)
 
 Add a fourth workspace member that wraps the same surface uniffi exposes, but for Node/Bun via `#[napi]` annotations.
 
 Crate layout:
 ```
-rust-now/agentgc-bindings-napi/
-├── Cargo.toml                 # cdylib, depends on agentgc + napi + napi-derive
+rust-now/memgc-bindings-napi/
+├── Cargo.toml                 # cdylib, depends on memgc + napi + napi-derive
 ├── build.rs                   # napi-build for bindgen
 ├── package.json               # @napi-rs/cli wired to `napi build`
 ├── src/
-│   └── lib.rs                 # #[napi] wrappers around AgentGC
+│   └── lib.rs                 # #[napi] wrappers around MemGC
 └── __tests__/
     └── round-trip.test.ts     # bun:test exercising open/extract/retrieve/consolidate
 ```
 
-Surface (mirrors `agentgc.udl`):
+Surface (mirrors `memgc.udl`):
 
 ```typescript
-export class AgentGC {
+export class MemGC {
   static open(opts: {
     sqliteUrl: string;
     azureEndpoint: string;
@@ -88,7 +88,7 @@ export class AgentGC {
     azureDeployment: string;
     azureApiVersion: string;
     model: string;
-  }): Promise<AgentGC>;
+  }): Promise<MemGC>;
 
   extract(scope: string, message: string): Promise<MemoryRow | null>;
   retrieve(scope: string, queryText: string, limit: number): Promise<MemoryRow[]>;
@@ -98,16 +98,16 @@ export class AgentGC {
 
 Error envelope:
 ```typescript
-export class AgentGCError extends Error {
+export class MemGCError extends Error {
   code: 'INIT' | 'GOVERNOR' | 'EXTRACT' | 'RETRIEVE' | 'CONSOLIDATE' | 'STORAGE';
 }
 ```
 
 **Done when:**
-- `cd rust-now/agentgc-bindings-napi && bun run build` produces `agentgc.<host-triple>.node`
-- `bun test` round-trips through the YAML schema (mirroring the Rust integration test in `agentgc/tests/`)
+- `cd rust-now/memgc-bindings-napi && bun run build` produces `memgc.<host-triple>.node`
+- `bun test` round-trips through the YAML schema (mirroring the Rust integration test in `memgc/tests/`)
 - The error envelope matches Python's six-variant shape (verified by a unit test that asserts `err.code === 'GOVERNOR'` on an oversized payload)
-- `cargo clippy --all-targets -p agentgc-bindings-napi` clean
+- `cargo clippy --all-targets -p memgc-bindings-napi` clean
 - The Rust workspace still builds — no regression to the uniffi crate
 
 ### M9b-C — Cross-compile CI matrix (~1 day)
@@ -116,10 +116,10 @@ Add `.github/workflows/build-npm-binaries.yml` mirroring the Python wheel matrix
 
 | Triple | Runner | npm sub-package |
 |---|---|---|
-| `x86_64-unknown-linux-gnu` | `ubuntu-latest` | `agentgc-linux-x64-gnu` |
-| `aarch64-apple-darwin` | `macos-latest` | `agentgc-darwin-arm64` |
-| `x86_64-apple-darwin` | `macos-13` | `agentgc-darwin-x64` |
-| `x86_64-pc-windows-msvc` | `windows-latest` | `agentgc-win32-x64-msvc` |
+| `x86_64-unknown-linux-gnu` | `ubuntu-latest` | `memgc-linux-x64-gnu` |
+| `aarch64-apple-darwin` | `macos-latest` | `memgc-darwin-arm64` |
+| `x86_64-apple-darwin` | `macos-13` | `memgc-darwin-x64` |
+| `x86_64-pc-windows-msvc` | `windows-latest` | `memgc-win32-x64-msvc` |
 
 `aarch64-linux-gnu` is **deferred to M9.1**, matching the Python wheel deferral pattern documented in `ROADMAP_PROGRESS.md`.
 
@@ -142,18 +142,18 @@ Tasks:
 - Add a TypeScript smoke test that imports the type and verifies it compiles under `tsc --noEmit`
 
 **Done when:**
-- Fresh `bun init -y && bun add file:../agentgc/rust-now/agentgc-bindings-napi` resolves to a fully-typed surface
+- Fresh `bun init -y && bun add file:../memgc/rust-now/memgc-bindings-napi` resolves to a fully-typed surface
 - VSCode IntelliSense shows the docstrings written in Rust
 - `tsc --noEmit` passes against the smoke test
 
 ### M9b-E — Replace the npm placeholder (~half day)
 
-The placeholder lives at `rust-now/agentgc-bindings/js/`. Replace it with the napi-rs build output, or move the publishable package to `rust-now/agentgc-bindings-napi/npm/`.
+The placeholder lives at `rust-now/memgc-bindings/js/`. Replace it with the napi-rs build output, or move the publishable package to `rust-now/memgc-bindings-napi/npm/`.
 
 The standard napi-rs publishing layout:
 
 ```
-rust-now/agentgc-bindings-napi/
+rust-now/memgc-bindings-napi/
 ├── npm/
 │   ├── darwin-arm64/package.json    # platform sub-package
 │   ├── darwin-x64/package.json
@@ -162,7 +162,7 @@ rust-now/agentgc-bindings-napi/
 └── package.json                      # umbrella with optionalDependencies
 ```
 
-The umbrella `agentgc` package:
+The umbrella `memgc` package:
 - Uses `optionalDependencies` to declare each platform sub-package
 - npm picks the right one at install time based on `os` + `cpu` fields in the sub-package's `package.json`
 - Falls back to a clear error if no platform matches
@@ -173,19 +173,19 @@ Workflow updates:
 - `package.json` validation extended to cover the platform sub-packages
 
 **Done when:**
-- `npm view agentgc@0.0.2` shows the new version live
-- `npm view agentgc-darwin-arm64@0.0.2` (and the other 3 platforms) live
+- `npm view memgc@0.0.2` shows the new version live
+- `npm view memgc-darwin-arm64@0.0.2` (and the other 3 platforms) live
 - The OIDC workflow ran successfully (no manual NPM_TOKEN)
-- The placeholder error from `rust-now/agentgc-bindings/js/index.js:38` is gone
+- The placeholder error from `rust-now/memgc-bindings/js/index.js:38` is gone
 
 ### M9b-F — Fresh-install validation (~half day)
 
 Mirror `docs/validation/2026-05-05-python-quickstart.md`.
 
 Steps:
-1. `mkdir /tmp/agentgc-bun-quickstart && cd $_`
+1. `mkdir /tmp/memgc-bun-quickstart && cd $_`
 2. `bun init -y`
-3. `bun add agentgc`
+3. `bun add memgc`
 4. Write a 5-line script that opens a SQLite DB, calls `extract` on a fixed message, prints the resulting row
 5. `bun run script.ts`
 6. Capture transcript + screenshot
@@ -202,9 +202,9 @@ Then update:
 
 ## Done definition (cumulative)
 
-- [ ] M9b — `bun add agentgc` works on macOS (arm64+x64), Linux (x64), Windows (x64); verified via fresh-project install in `docs/validation/2026-05-XX-bun-quickstart.md`
+- [ ] M9b — `bun add memgc` works on macOS (arm64+x64), Linux (x64), Windows (x64); verified via fresh-project install in `docs/validation/2026-05-XX-bun-quickstart.md`
 - [ ] All four cross-compile jobs green in CI
-- [ ] Placeholder is gone — real `AgentGC` class exported
+- [ ] Placeholder is gone — real `MemGC` class exported
 - [ ] OIDC publish flow works end-to-end (no manual tokens)
 
 When all sub-phases above are `[x]` AND the bundle done-definition is met AND every commit is pushed, output exactly: `M9b DONE`.
@@ -224,4 +224,4 @@ When all sub-phases above are `[x]` AND the bundle done-definition is met AND ev
 
 ## After M9b: M9c (parked)
 
-Per user direction (2026-05-05): once M9b ships, the next milestone is **M9c — crates.io publish**. Sub-phases TBD; will be planned at M9c-A time. Goal: stake the `agentgc` and/or `agentgc` name on crates.io and publish v0.0.2 of the Rust core as a real consumable crate.
+Per user direction (2026-05-05): once M9b ships, the next milestone is **M9c — crates.io publish**. Sub-phases TBD; will be planned at M9c-A time. Goal: stake the `memgc` and/or `memgc` name on crates.io and publish v0.0.2 of the Rust core as a real consumable crate.

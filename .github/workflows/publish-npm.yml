@@ -1,6 +1,6 @@
 name: publish-npm
 
-# Publishes agentgc to npm via OIDC trusted publishing. Four .node
+# Publishes memgc to npm via OIDC trusted publishing. Four .node
 # binaries are bundled into the single umbrella package: Linux x64
 # gnu, Linux x64 musl, Linux arm64 gnu, Windows x64. v0.1.0 shipped
 # Linux-gnu + Windows; v0.1.1 added Linux-musl (M9.1-E); v0.1.2 adds
@@ -41,21 +41,21 @@ jobs:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
       - name: Install JS deps
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         run: bun install --frozen-lockfile
       - name: Build .node (release)
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         shell: bash
         run: |
           bun run build -- --target x86_64-unknown-linux-gnu
           ls -la *.node
       - uses: actions/upload-artifact@v4
         with:
-          name: agentgc-linux-x64-gnu
+          name: memgc-linux-x64-gnu
           path: |
-            rust-now/agentgc-bindings-napi/agentgc.linux-x64-gnu.node
-            rust-now/agentgc-bindings-napi/index.js
-            rust-now/agentgc-bindings-napi/index.d.ts
+            rust-now/memgc-bindings-napi/memgc.linux-x64-gnu.node
+            rust-now/memgc-bindings-napi/index.js
+            rust-now/memgc-bindings-napi/index.d.ts
           if-no-files-found: error
           retention-days: 7
 
@@ -86,10 +86,10 @@ jobs:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
       - name: Install JS deps
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         run: bun install --frozen-lockfile
       - name: Build .node (release, aarch64)
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         shell: bash
         env:
           CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
@@ -101,8 +101,8 @@ jobs:
           ls -la *.node
       - uses: actions/upload-artifact@v4
         with:
-          name: agentgc-linux-arm64-gnu
-          path: rust-now/agentgc-bindings-napi/agentgc.linux-arm64-gnu.node
+          name: memgc-linux-arm64-gnu
+          path: rust-now/memgc-bindings-napi/memgc.linux-arm64-gnu.node
           if-no-files-found: error
           retention-days: 7
 
@@ -120,7 +120,7 @@ jobs:
           docker pull "$BUILDER_IMAGE"
           docker run --rm \
             -v "$PWD:/build" \
-            -w /build/rust-now/agentgc-bindings-napi \
+            -w /build/rust-now/memgc-bindings-napi \
             -e CARGO_TERM_COLOR=always \
             -e HOST_UID="$HOST_UID" \
             -e HOST_GID="$HOST_GID" \
@@ -135,14 +135,14 @@ jobs:
               ls -la *.node
               chown -R "${HOST_UID}:${HOST_GID}" /build
             '
-          ls -la rust-now/agentgc-bindings-napi/agentgc.linux-x64-musl.node
+          ls -la rust-now/memgc-bindings-napi/memgc.linux-x64-musl.node
       - name: Reclaim ownership (always)
         if: always()
         run: sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
       - uses: actions/upload-artifact@v4
         with:
-          name: agentgc-linux-x64-musl
-          path: rust-now/agentgc-bindings-napi/agentgc.linux-x64-musl.node
+          name: memgc-linux-x64-musl
+          path: rust-now/memgc-bindings-napi/memgc.linux-x64-musl.node
           if-no-files-found: error
           retention-days: 7
 
@@ -160,18 +160,18 @@ jobs:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
       - name: Install JS deps
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         run: bun install --frozen-lockfile
       - name: Build .node (release)
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         shell: bash
         run: |
           bun run build -- --target x86_64-pc-windows-msvc
           ls -la *.node
       - uses: actions/upload-artifact@v4
         with:
-          name: agentgc-win32-x64-msvc
-          path: rust-now/agentgc-bindings-napi/agentgc.win32-x64-msvc.node
+          name: memgc-win32-x64-msvc
+          path: rust-now/memgc-bindings-napi/memgc.win32-x64-msvc.node
           if-no-files-found: error
           retention-days: 7
 
@@ -181,7 +181,7 @@ jobs:
     runs-on: [self-hosted, Linux, X64]
     environment:
       name: npm
-      url: https://www.npmjs.com/package/agentgc
+      url: https://www.npmjs.com/package/memgc
     permissions:
       contents: read
       id-token: write
@@ -195,57 +195,57 @@ jobs:
       - name: Download Linux gnu artifact
         uses: actions/download-artifact@v4
         with:
-          name: agentgc-linux-x64-gnu
-          path: rust-now/agentgc-bindings-napi/_artifacts/linux
+          name: memgc-linux-x64-gnu
+          path: rust-now/memgc-bindings-napi/_artifacts/linux
 
       - name: Download Linux musl artifact
         uses: actions/download-artifact@v4
         with:
-          name: agentgc-linux-x64-musl
-          path: rust-now/agentgc-bindings-napi/_artifacts/linux-musl
+          name: memgc-linux-x64-musl
+          path: rust-now/memgc-bindings-napi/_artifacts/linux-musl
 
       - name: Download Linux aarch64 artifact
         uses: actions/download-artifact@v4
         with:
-          name: agentgc-linux-arm64-gnu
-          path: rust-now/agentgc-bindings-napi/_artifacts/linux-arm64
+          name: memgc-linux-arm64-gnu
+          path: rust-now/memgc-bindings-napi/_artifacts/linux-arm64
 
       - name: Download Windows artifact
         uses: actions/download-artifact@v4
         with:
-          name: agentgc-win32-x64-msvc
-          path: rust-now/agentgc-bindings-napi/_artifacts/windows
+          name: memgc-win32-x64-msvc
+          path: rust-now/memgc-bindings-napi/_artifacts/windows
 
       - name: Stage all .node files + JS bindings into umbrella root
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         shell: bash
         run: |
-          mv _artifacts/linux/agentgc.linux-x64-gnu.node .
+          mv _artifacts/linux/memgc.linux-x64-gnu.node .
           mv _artifacts/linux/index.js .
           mv _artifacts/linux/index.d.ts .
-          mv _artifacts/linux-musl/agentgc.linux-x64-musl.node .
-          mv _artifacts/linux-arm64/agentgc.linux-arm64-gnu.node .
-          mv _artifacts/windows/agentgc.win32-x64-msvc.node .
+          mv _artifacts/linux-musl/memgc.linux-x64-musl.node .
+          mv _artifacts/linux-arm64/memgc.linux-arm64-gnu.node .
+          mv _artifacts/windows/memgc.win32-x64-msvc.node .
           ls -la *.node index.js index.d.ts
 
       - name: Sanity-check the umbrella package
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         shell: bash
         run: |
-          test -f agentgc.linux-x64-gnu.node || { echo "MISSING: agentgc.linux-x64-gnu.node"; exit 1; }
-          test -f agentgc.linux-x64-musl.node || { echo "MISSING: agentgc.linux-x64-musl.node"; exit 1; }
-          test -f agentgc.linux-arm64-gnu.node || { echo "MISSING: agentgc.linux-arm64-gnu.node"; exit 1; }
-          test -f agentgc.win32-x64-msvc.node || { echo "MISSING: agentgc.win32-x64-msvc.node"; exit 1; }
+          test -f memgc.linux-x64-gnu.node || { echo "MISSING: memgc.linux-x64-gnu.node"; exit 1; }
+          test -f memgc.linux-x64-musl.node || { echo "MISSING: memgc.linux-x64-musl.node"; exit 1; }
+          test -f memgc.linux-arm64-gnu.node || { echo "MISSING: memgc.linux-arm64-gnu.node"; exit 1; }
+          test -f memgc.win32-x64-msvc.node || { echo "MISSING: memgc.win32-x64-msvc.node"; exit 1; }
           test -f index.js || { echo "MISSING: index.js"; exit 1; }
           test -f index.d.ts || { echo "MISSING: index.d.ts"; exit 1; }
-          node -e "const p=require('./package.json'); if(p.name!=='agentgc'){throw new Error('package name mismatch: '+p.name)}; console.log('umbrella',p.name,'@',p.version);"
+          node -e "const p=require('./package.json'); if(p.name!=='memgc'){throw new Error('package name mismatch: '+p.name)}; console.log('umbrella',p.name,'@',p.version);"
           npm pack --dry-run
 
       - name: Publish umbrella
         # --provenance still off (sigstore requires github-hosted runners
         # for provenance signing, and the publish step runs on our
         # self-hosted Linux runner under the user's Azure subscription).
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         shell: bash
         env:
           INPUT_TAG: ${{ inputs.tag }}

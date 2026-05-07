@@ -28,7 +28,7 @@ function License() {
           <div className="eyebrow">Project</div>
           <h1 className="h1">License — <em>Apache 2.0.</em></h1>
           <p className="lede">
-            AgentGC ships under the Apache License 2.0 — open source, with an explicit patent
+            MemGC ships under the Apache License 2.0 — open source, with an explicit patent
             grant. Free for commercial use. Free for redistribution. No copyleft. The same
             license used by Kubernetes, Kafka, Spark, Postgres-on-Kubernetes, and most modern
             infrastructure software.
@@ -48,7 +48,7 @@ function License() {
 
           <h2 id="tldr" className="h2">TL;DR</h2>
           <p>
-            You can use AgentGC for whatever you want — personal projects, internal company
+            You can use MemGC for whatever you want — personal projects, internal company
             tools, commercial SaaS, sold software. Inside your own products. Inside products you
             sell. Inside closed-source code. The only obligations: keep the copyright notice and
             the license text where you can find them, and don't sue contributors over their own
@@ -79,16 +79,16 @@ function License() {
             <li><strong>Use it</strong> — in any project, personal or commercial</li>
             <li><strong>Modify it</strong> — change anything you want, keep your changes private or share them</li>
             <li><strong>Distribute it</strong> — bundle into your own software, redistribute with or without modifications</li>
-            <li><strong>Sell it</strong> — sell software that includes AgentGC, sell a service that runs AgentGC, sell a fork</li>
-            <li><strong>Patent your modifications</strong> — additions you make are yours; the patent grant only covers AgentGC's original code</li>
+            <li><strong>Sell it</strong> — sell software that includes MemGC, sell a service that runs MemGC, sell a fork</li>
+            <li><strong>Patent your modifications</strong> — additions you make are yours; the patent grant only covers MemGC's original code</li>
             <li><strong>Use it in closed-source software</strong> — Apache 2.0 is non-copyleft. Your code stays your code.</li>
           </ul>
 
           <h2 id="what-cant" className="h2">What you cannot do</h2>
           <ul>
-            <li><strong>Hold us liable</strong> — section 7 disclaims all warranties. AgentGC is provided "as is."</li>
+            <li><strong>Hold us liable</strong> — section 7 disclaims all warranties. MemGC is provided "as is."</li>
             <li><strong>Sue contributors over their contributions' patents</strong> — section 3 includes an automatic patent license termination clause. If you initiate patent litigation against a contributor over the Work, your patent license terminates.</li>
-            <li><strong>Use the AgentGC trademark / name without permission</strong> — section 6 specifically excludes trademark grants. You can fork the code; you can't call your fork "AgentGC."</li>
+            <li><strong>Use the MemGC trademark / name without permission</strong> — section 6 specifically excludes trademark grants. You can fork the code; you can't call your fork "MemGC."</li>
             <li><strong>Remove the copyright notice</strong> — section 4(c) requires you to retain copyright, patent, trademark, and attribution notices in the Source form of any Derivative Works.</li>
           </ul>
 
@@ -124,7 +124,7 @@ function License() {
                   ['Modifications allowed', '✓', '✓', '✓', '✓'],
                   ['Closed-source forks', '✓', '✓', '✗ (must publish source)', '~ (time-limited)'],
                   ['Explicit patent grant', '✗', '✓', '✓', '~ (varies)'],
-                  ['Used by', 'React, Vue, Express', 'K8s, Kafka, Postgres, AgentGC', 'Linux, GCC, MariaDB', 'CockroachDB, MariaDB enterprise'],
+                  ['Used by', 'React, Vue, Express', 'K8s, Kafka, Postgres, MemGC', 'Linux, GCC, MariaDB', 'CockroachDB, MariaDB enterprise'],
                 ].map(([row, mit, apache, gpl, bsl], i) => (
                   <tr key={row} style={{borderBottom:'1px solid var(--line)', background: i === 4 ? 'transparent' : (apache.includes('✓') && mit.includes('✓') ? 'transparent' : 'transparent')}}>
                     <td style={{padding:'10px 14px 10px 0', color:'var(--ink-3)', fontSize:12.5}}>{row}</td>
@@ -143,8 +143,8 @@ function License() {
 
           <h2 id="commercial" className="h2">Commercial use</h2>
           <p>
-            Yes. Without restriction. Build a product on top of AgentGC and sell it. Run a SaaS
-            powered by AgentGC and charge for it. Bundle AgentGC into a closed-source enterprise
+            Yes. Without restriction. Build a product on top of MemGC and sell it. Run a SaaS
+            powered by MemGC and charge for it. Bundle MemGC into a closed-source enterprise
             product. All of these are explicitly allowed.
           </p>
           <p>
@@ -152,8 +152,8 @@ function License() {
           </p>
           <ul>
             <li>Send a PR if you fix something — keeps the upstream healthy</li>
-            <li>If you publicly compare your product to AgentGC, point at the README so readers can verify your claims</li>
-            <li>If you build a hosted version of AgentGC, consider supporting the project (sponsorship link in the GitHub README)</li>
+            <li>If you publicly compare your product to MemGC, point at the README so readers can verify your claims</li>
+            <li>If you build a hosted version of MemGC, consider supporting the project (sponsorship link in the GitHub README)</li>
           </ul>
 
           <Callout type="info" title="Future cloud / enterprise tier">

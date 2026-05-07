@@ -19,7 +19,7 @@ We use **`uv`** for all Python operations in this repository, in docs, in exampl
 This rule applies to:
 - Any code we write
 - Any examples in `README.md`, `PLAN.md`, `docs/`, or any other repo file
-- Any quickstart snippet for end-users (the SDK pitch is `uv add agentgc`, **never** `pip install agentgc`)
+- Any quickstart snippet for end-users (the SDK pitch is `uv add memgc`, **never** `pip install memgc`)
 - Any commit message, comment, or chat suggestion the assistant produces
 
 If you catch yourself about to type `pip`, stop. Use `uv`.
@@ -42,20 +42,20 @@ If asking would feel faster, ask yourself first whether the answer is on disk. I
 ### Other locked rules
 
 - **No Python source code in this repo.** The Python prototype was scrapped on the Rust-first pivot. The Python *bindings* will exist later as auto-generated `uniffi` output, but no hand-written Python lives in `src/` or anywhere else.
-- **No framework integrations** in the README or first-party examples (LangChain, LlamaIndex, etc). AgentGC is intentionally framework-agnostic; integrations belong as third-party PRs.
-- **No Docker, no `agentgc serve` mode** unless explicitly asked. AgentGC is a library that ships as a binary, not a hosted service.
-- **`consolidate()` is the spearhead.** When choosing what to demo, lead with `consolidate`. `extract` and `retrieve` are supporting cast. `sweep()` is the GC pass that makes the "memory decay" claim real — see `Storage::sweep` and `AgentGC::sweep`. Plus (M7a, 2026-05-04): `extract()` rejects prompt-injection patterns, `consolidate()` wraps payloads in `<relevant-memories>` tags with closing-tag escape, `retrieve()` sanitizes over-long queries, and recall is tracked per-row for M7b's scored sweep. Plus (M8a, 2026-05-04): `extract()` dedups verbatim writes via SHA-1 hash, `consolidate()` middle-truncates oversized payloads, every `Memory` row carries `status` + `version` + `lineage_id` so updates archive-not-delete and `AgentGC::history()` returns the full chain.
+- **No framework integrations** in the README or first-party examples (LangChain, LlamaIndex, etc). MemGC is intentionally framework-agnostic; integrations belong as third-party PRs.
+- **No Docker, no `memgc serve` mode** unless explicitly asked. MemGC is a library that ships as a binary, not a hosted service.
+- **`consolidate()` is the spearhead.** When choosing what to demo, lead with `consolidate`. `extract` and `retrieve` are supporting cast. `sweep()` is the GC pass that makes the "memory decay" claim real — see `Storage::sweep` and `MemGC::sweep`. Plus (M7a, 2026-05-04): `extract()` rejects prompt-injection patterns, `consolidate()` wraps payloads in `<relevant-memories>` tags with closing-tag escape, `retrieve()` sanitizes over-long queries, and recall is tracked per-row for M7b's scored sweep. Plus (M8a, 2026-05-04): `extract()` dedups verbatim writes via SHA-1 hash, `consolidate()` middle-truncates oversized payloads, every `Memory` row carries `status` + `version` + `lineage_id` so updates archive-not-delete and `MemGC::history()` returns the full chain.
 - **Repo is private** on `github.com/carrickcheah/agentgc`. README image refs only render to authenticated viewers — this is expected, not a bug. Do not flip visibility without explicit user instruction.
 - **Image assets live in `docs/images/`** with descriptive names. Do not create a parallel `images/` folder at the repo root — that pattern was deliberately consolidated.
-- **Conventional Commits.** No `Co-Authored-By` trailer — commits must show only the human author. AgentGC's commit history must not advertise AI co-authorship.
+- **Conventional Commits.** No `Co-Authored-By` trailer — commits must show only the human author. MemGC's commit history must not advertise AI co-authorship.
 
 ## Project context
 
-AgentGC is **self-hostable AI memory for production agents**. The
+MemGC is **self-hostable AI memory for production agents**. The
 plain-English pitch (do not soften without permission):
 
 > Your agents remember things. Over time they remember too much, get
-> confused, and cost a fortune. AgentGC throws away the old stuff
+> confused, and cost a fortune. MemGC throws away the old stuff
 > intelligently — so your agents stay sharp, fast, and cheap. Runs on
 > your own server.
 
@@ -80,11 +80,11 @@ state, and [`docs/decisions/`](docs/decisions/) for ADRs.
 | --- | --- |
 | Core engine | **Rust** (closed-source binary). Workspace root: `rust-now/`. |
 | Toolchain | Rust **1.95.0**, edition **2024** (pinned via `rust-toolchain.toml`). |
-| Bindings | Generated via `uniffi-rs` later. Python (`uv add agentgc`) and TypeScript (`npm install agentgc`). |
+| Bindings | Generated via `uniffi-rs` later. Python (`uv add memgc`) and TypeScript (`npm install memgc`). |
 | LLM strategy | **BYO** — caller passes their own LLM client. Three pre-built clients ship: `AnthropicClient`, `OpenAIClient`, `AzureOpenAIClient`. |
 | Memory model | Two types: `Memory` (atomic, stored) and `AgentState` (YAML snapshot, generated fresh by `consolidate()`, never persisted). |
 | Tokenization | `tiktoken-rs`. |
-| Storage | SQLite by default; Postgres via auto-migration with `agentgc_` table prefix and pgvector if available. |
+| Storage | SQLite by default; Postgres via auto-migration with `memgc_` table prefix and pgvector if available. |
 | Free-tier governor | 1,000 unlimited-payload uses, then payloads capped at 50,000 tokens. License key removes cap. |
 
 ## Commands
@@ -97,7 +97,7 @@ cd rust-now && cargo build
 cd rust-now && cargo test
 
 # Single test
-cd rust-now && cargo test --package agentgc schema::tests::yaml_round_trip
+cd rust-now && cargo test --package memgc schema::tests::yaml_round_trip
 
 # Lint / format
 cargo clippy --all-targets
@@ -107,7 +107,7 @@ cargo fmt
 ## Workspace layout
 
 ```
-agentgc/
+memgc/
 ├── PLAN.md                          # source of truth for milestones + decisions
 ├── README.md                        # public positioning + cache-trap section
 ├── docs/
@@ -116,7 +116,7 @@ agentgc/
 ├── rust-now/                        # Cargo workspace root
 │   ├── Cargo.toml
 │   ├── rust-toolchain.toml
-│   └── agentgc/                # the brain — closed-source target
+│   └── memgc/                # the brain — closed-source target
 │       ├── Cargo.toml
 │       ├── src/
 │       │   ├── lib.rs
@@ -133,4 +133,4 @@ agentgc/
 └── crates/                          # currently empty — reserved for future workspace expansion
 ```
 
-`agentgc-bindings` (uniffi) is **not** scaffolded yet. Comes in M6, when the core has a stable surface to bind.
+`memgc-bindings` (uniffi) is **not** scaffolded yet. Comes in M6, when the core has a stable surface to bind.

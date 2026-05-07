@@ -3,13 +3,13 @@ function Api() {
   const shell = useShell();
   const tocItems = [
     { id: 'overview', label: 'Overview' },
-    { id: 'agentgc', label: 'AgentGC handle' },
-    { id: 'agentgc-open', label: 'open()', level: 3 },
-    { id: 'agentgc-extract', label: 'extract()', level: 3 },
-    { id: 'agentgc-retrieve', label: 'retrieve()', level: 3 },
-    { id: 'agentgc-retrieve-hybrid', label: 'retrieve_hybrid()', level: 3 },
-    { id: 'agentgc-consolidate', label: 'consolidate()', level: 3 },
-    { id: 'agentgc-sweep', label: 'sweep()', level: 3 },
+    { id: 'memgc', label: 'MemGC handle' },
+    { id: 'memgc-open', label: 'open()', level: 3 },
+    { id: 'memgc-extract', label: 'extract()', level: 3 },
+    { id: 'memgc-retrieve', label: 'retrieve()', level: 3 },
+    { id: 'memgc-retrieve-hybrid', label: 'retrieve_hybrid()', level: 3 },
+    { id: 'memgc-consolidate', label: 'consolidate()', level: 3 },
+    { id: 'memgc-sweep', label: 'sweep()', level: 3 },
     { id: 'memory', label: 'Memory' },
     { id: 'storage', label: 'Storage trait' },
     { id: 'embedder', label: 'Embedder trait' },
@@ -132,56 +132,56 @@ MockEmbedder::new(canned_responses, dimensions)`,
           <div className="eyebrow">API · v0.0.2</div>
           <h1 className="h1">API Reference.</h1>
           <p className="lede">
-            The complete public surface of <code>agentgc</code>. Six top-level operations on
-            the <code>AgentGC</code> handle, three pluggable traits (Storage / LLM / Embedder),
+            The complete public surface of <code>memgc</code>. Six top-level operations on
+            the <code>MemGC</code> handle, three pluggable traits (Storage / LLM / Embedder),
             and a handful of supporting types. The Python wheel exposes a strict subset; the Rust
             crate has the full surface.
           </p>
 
           <Callout type="info" title="Two surfaces, one library">
-            The Rust API (<code>use agentgc::*</code>) is the source of truth. The Python wheel
-            (<code>uv add agentgc</code>) re-exports a curated subset via uniffi. Both share the
+            The Rust API (<code>use memgc::*</code>) is the source of truth. The Python wheel
+            (<code>uv add memgc</code>) re-exports a curated subset via uniffi. Both share the
             same on-disk schema; you can drive a SQLite file from one and read it from the other.
           </Callout>
 
           <h2 id="overview" className="h2">Overview</h2>
           <p>The library has four "buckets" of public types:</p>
           <ul>
-            <li><strong>Top-level</strong>: <code>AgentGC</code> handle, <code>AgentError</code>, <code>AuditEntry</code></li>
+            <li><strong>Top-level</strong>: <code>MemGC</code> handle, <code>AgentError</code>, <code>AuditEntry</code></li>
             <li><strong>Memory</strong>: <code>Memory</code>, <code>MemoryStatus</code>, <code>ScoreWeights</code>, <code>ScoreBreakdown</code>, <code>TagFrequency</code>, <code>Query</code></li>
             <li><strong>Storage</strong>: <code>Storage</code> trait + <code>SqliteStorage</code> / <code>PostgresStorage</code> / <code>InMemoryStorage</code> + <code>SweepConfig</code>, <code>SweepStats</code>, <code>SweepAction</code>, <code>DrySweepRow</code></li>
             <li><strong>LLM/Embedder</strong>: <code>LlmClient</code> / <code>Embedder</code> traits, three impls each, plus mocks</li>
           </ul>
 
-          <h2 id="agentgc" className="h2">AgentGC handle</h2>
+          <h2 id="memgc" className="h2">MemGC handle</h2>
           <p>
             The recommended entry point. Wraps a <code>Storage</code>, an <code>LlmClient</code>,
             an optional <code>Governor</code>, an optional in-memory audit ring buffer, and an
             opt-in persistent SQL audit log.
           </p>
 
-          <h3 id="agentgc-open" className="h3">open() <span style={{fontFamily:'var(--font-mono)', fontSize:13, color:'var(--ink-3)'}}>(Python factory)</span></h3>
+          <h3 id="memgc-open" className="h3">open() <span style={{fontFamily:'var(--font-mono)', fontSize:13, color:'var(--ink-3)'}}>(Python factory)</span></h3>
           <p>
             Async constructor that opens the SQLite database (running migrations on first use),
             builds the LLM client, and returns a ready handle. Python's <code>__init__</code>{' '}
             cannot be async, so we expose it as a factory.
           </p>
 
-          <h3 id="agentgc-extract" className="h3">extract(scope, message) → Option&lt;Memory&gt;</h3>
+          <h3 id="memgc-extract" className="h3">extract(scope, message) → Option&lt;Memory&gt;</h3>
           <p>
             Distill one user turn into a <code>Memory</code> row. Returns <code>None</code> when
             the LLM judges the message non-durable. Gated by the governor when one is attached.
             Six injection patterns rejected before storage.
           </p>
 
-          <h3 id="agentgc-retrieve" className="h3">retrieve(scope, query_text, limit) → Vec&lt;Memory&gt;</h3>
+          <h3 id="memgc-retrieve" className="h3">retrieve(scope, query_text, limit) → Vec&lt;Memory&gt;</h3>
           <p>
             Substring-match retrieval with importance + recency ranking. Touches{' '}
             <code>last_accessed</code> on every returned row to feed the recall-frequency signal.
             Not gated.
           </p>
 
-          <h3 id="agentgc-retrieve-hybrid" className="h3">retrieve_hybrid(embedder, scope, query_text, config) → Vec&lt;Memory&gt;</h3>
+          <h3 id="memgc-retrieve-hybrid" className="h3">retrieve_hybrid(embedder, scope, query_text, config) → Vec&lt;Memory&gt;</h3>
           <p>
             Vector cosine + BM25 lexical, ID-merged. Runs both channels concurrently via{' '}
             <code>tokio::join!</code>. <code>RetrieveConfig</code> exposes
@@ -190,7 +190,7 @@ MockEmbedder::new(canned_responses, dimensions)`,
             bindings land in M9b.
           </p>
 
-          <h3 id="agentgc-consolidate" className="h3">consolidate(agent_id, payload) → AgentState</h3>
+          <h3 id="memgc-consolidate" className="h3">consolidate(agent_id, payload) → AgentState</h3>
           <p>
             The spearhead. Compresses a noisy 8k-token agent log into a structured ~140-token
             YAML state document — <code>id</code>, <code>last_gc_timestamp</code>,{' '}
@@ -200,7 +200,7 @@ MockEmbedder::new(canned_responses, dimensions)`,
             truncates payloads above 50k tokens (UTF-8 codepoint aware). Gated.
           </p>
 
-          <h3 id="agentgc-sweep" className="h3">sweep(config) → SweepStats</h3>
+          <h3 id="memgc-sweep" className="h3">sweep(config) → SweepStats</h3>
           <p>
             Score every active row under <code>config</code>, delete those at or below the
             survival threshold, also delete TTL-expired rows when <code>enforce_ttl</code> is
@@ -211,7 +211,7 @@ MockEmbedder::new(canned_responses, dimensions)`,
 
           <h2 id="memory" className="h2">Memory</h2>
           <p>The core row type. Every field is part of the public schema.</p>
-          <CodeBlock filename="agentgc::memory" code={memoryShape.code} raw={memoryShape.raw} />
+          <CodeBlock filename="memgc::memory" code={memoryShape.code} raw={memoryShape.raw} />
 
           <p>
             <code>scope</code> is the partition key — every retrieve query starts with a scope,
@@ -235,7 +235,7 @@ MockEmbedder::new(canned_responses, dimensions)`,
             <code> SqliteStorage</code>, <code>PostgresStorage</code>, <code>InMemoryStorage</code>.
             All three pass the same ~70-test contract suite, byte-identical.
           </p>
-          <CodeBlock filename="agentgc::storage" code={storageTrait.code} raw={storageTrait.raw} />
+          <CodeBlock filename="memgc::storage" code={storageTrait.code} raw={storageTrait.raw} />
 
           <Callout type="note" title="Native AFIT, no async-trait">
             Methods use Rust 1.95's native Async-Fn-In-Trait. No <code>#[async_trait]</code> macro
@@ -249,7 +249,7 @@ MockEmbedder::new(canned_responses, dimensions)`,
             Async + batch. Send <code>Vec&lt;String&gt;</code> in, get{' '}
             <code>Vec&lt;Vec&lt;f32&gt;&gt;</code> back in the same order.
           </p>
-          <CodeBlock filename="agentgc::llm::embedder" code={embedderTrait.code} raw={embedderTrait.raw} />
+          <CodeBlock filename="memgc::llm::embedder" code={embedderTrait.code} raw={embedderTrait.raw} />
 
           <h2 id="errors" className="h2">Errors</h2>
           <p>

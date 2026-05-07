@@ -8,7 +8,7 @@ name: publish-python-wheels
 #   https://test.pypi.org/manage/account/publishing/
 #   https://pypi.org/manage/account/publishing/
 #
-# (project name `agentgc`, owner `carrickcheah`, repo `agentgc`,
+# (project name `memgc`, owner `carrickcheah`, repo `memgc`,
 #  workflow `publish-python-wheels.yml`, environment `testpypi` /
 #  `pypi`). Until the trusted publishers are registered, the publish
 #  steps fail loudly with a "no permission to upload" error.
@@ -112,7 +112,7 @@ jobs:
     runs-on: [self-hosted, Linux, X64]
     environment:
       name: testpypi
-      url: https://test.pypi.org/p/agentgc
+      url: https://test.pypi.org/p/memgc
     permissions:
       id-token: write
     steps:
@@ -140,7 +140,7 @@ jobs:
     runs-on: [self-hosted, Linux, X64]
     environment:
       name: pypi
-      url: https://pypi.org/p/agentgc
+      url: https://pypi.org/p/memgc
     permissions:
       id-token: write
     steps:

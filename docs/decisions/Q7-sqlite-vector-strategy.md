@@ -7,7 +7,7 @@
 
 ## The question, in plain English
 
-M8b adds vector retrieval to AgentGC. Postgres is the obvious answer (`pgvector` is mature, ACID, indexable). But many users will continue to use the existing `SqliteStorage` — for tests, edge deployments, or single-user dev. **Should `SqliteStorage` also support vector similarity search, and if so, via which extension?**
+M8b adds vector retrieval to MemGC. Postgres is the obvious answer (`pgvector` is mature, ACID, indexable). But many users will continue to use the existing `SqliteStorage` — for tests, edge deployments, or single-user dev. **Should `SqliteStorage` also support vector similarity search, and if so, via which extension?**
 
 Three real options:
 
@@ -32,7 +32,7 @@ M9 ships a Python wheel via maturin and a similar TS path later. Bundling `sqlit
 - Larger download (~10 MB delta minimum).
 - A user's macOS arm64 install can produce a wheel that fails on Linux x86_64 if the extension load path drifts.
 
-The user-facing pitch in the README is *"`uv add agentgc` works"*. Adding a fragile dynamic-load step right when we're trying to make the wheel install boringly reliable is bad sequencing.
+The user-facing pitch in the README is *"`uv add memgc` works"*. Adding a fragile dynamic-load step right when we're trying to make the wheel install boringly reliable is bad sequencing.
 
 ### 2. SQLite is the test/edge backend, Postgres is the production answer
 
@@ -66,4 +66,4 @@ If `sqlite-vss` matures (1.0 release, stable extension load story) or libsql bec
 
 - The `pgvector` index parameters (`ivfflat` vs `hnsw`, `lists` value) — that's Q8.
 - The embedder trait shape — that's Q9.
-- Whether AgentGC should ship a Postgres-spawning helper for local dev (e.g. `agentgc-test-postgres` xtask command) — out of scope, future polish.
+- Whether MemGC should ship a Postgres-spawning helper for local dev (e.g. `memgc-test-postgres` xtask command) — out of scope, future polish.

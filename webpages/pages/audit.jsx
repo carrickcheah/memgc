@@ -12,16 +12,16 @@ function Audit() {
   ];
 
   const enableCode = {
-    code: `<span style="color:oklch(0.62 0.14 45)">use</span> agentgc_core::{AgentGC, storage::SqliteStorage, llm::AzureOpenAIClient};
+    code: `<span style="color:oklch(0.62 0.14 45)">use</span> memgc_core::{MemGC, storage::SqliteStorage, llm::AzureOpenAIClient};
 
-<span style="color:oklch(0.62 0.14 45)">let</span> gc = AgentGC::<span style="color:#1B1714">new</span>(storage, llm, <span style="color:#A89B8E">"gpt-5.5"</span>)
+<span style="color:oklch(0.62 0.14 45)">let</span> gc = MemGC::<span style="color:#1B1714">new</span>(storage, llm, <span style="color:#A89B8E">"gpt-5.5"</span>)
     .with_audit_log(<span style="color:#7A6E63">1000</span>)            <span style="color:#7A6E63">// in-memory ring buffer (live UI tail)</span>
     .with_persistent_audit_log();  <span style="color:#7A6E63">// SQL log (forensic record)</span>
 
 <span style="color:#7A6E63">// Both are independent — call either, both, or neither.</span>`,
-    raw: `use agentgc_core::{AgentGC, storage::SqliteStorage, llm::AzureOpenAIClient};
+    raw: `use memgc_core::{MemGC, storage::SqliteStorage, llm::AzureOpenAIClient};
 
-let gc = AgentGC::new(storage, llm, "gpt-5.5")
+let gc = MemGC::new(storage, llm, "gpt-5.5")
     .with_audit_log(1000)            // in-memory ring buffer (live UI tail)
     .with_persistent_audit_log();  // SQL log (forensic record)
 
@@ -29,7 +29,7 @@ let gc = AgentGC::new(storage, llm, "gpt-5.5")
   };
 
   const schemaCode = {
-    code: `<span style="color:oklch(0.62 0.14 45)">CREATE TABLE</span> agentgc_audit_log (
+    code: `<span style="color:oklch(0.62 0.14 45)">CREATE TABLE</span> memgc_audit_log (
     id           <span style="color:oklch(0.62 0.14 45)">INTEGER PRIMARY KEY</span> AUTOINCREMENT,
     op           <span style="color:oklch(0.62 0.14 45)">TEXT</span>    NOT NULL,        <span style="color:#7A6E63">-- "extract" / "retrieve" / "consolidate" / "sweep" / etc.</span>
     scope_or_id  <span style="color:oklch(0.62 0.14 45)">TEXT</span>    NOT NULL,        <span style="color:#7A6E63">-- target scope or memory/lineage id</span>
@@ -39,12 +39,12 @@ let gc = AgentGC::new(storage, llm, "gpt-5.5")
     error_msg    <span style="color:oklch(0.62 0.14 45)">TEXT</span>                      <span style="color:#7A6E63">-- nullable; populated only when ok = 0</span>
 );
 
-<span style="color:oklch(0.62 0.14 45)">CREATE INDEX</span> idx_agentgc_audit_log_at
-    <span style="color:oklch(0.62 0.14 45)">ON</span> agentgc_audit_log(at_ms <span style="color:oklch(0.62 0.14 45)">DESC</span>);
+<span style="color:oklch(0.62 0.14 45)">CREATE INDEX</span> idx_memgc_audit_log_at
+    <span style="color:oklch(0.62 0.14 45)">ON</span> memgc_audit_log(at_ms <span style="color:oklch(0.62 0.14 45)">DESC</span>);
 
-<span style="color:oklch(0.62 0.14 45)">CREATE INDEX</span> idx_agentgc_audit_log_scope_op_at
-    <span style="color:oklch(0.62 0.14 45)">ON</span> agentgc_audit_log(scope_or_id, op, at_ms <span style="color:oklch(0.62 0.14 45)">DESC</span>);`,
-    raw: `CREATE TABLE agentgc_audit_log (
+<span style="color:oklch(0.62 0.14 45)">CREATE INDEX</span> idx_memgc_audit_log_scope_op_at
+    <span style="color:oklch(0.62 0.14 45)">ON</span> memgc_audit_log(scope_or_id, op, at_ms <span style="color:oklch(0.62 0.14 45)">DESC</span>);`,
+    raw: `CREATE TABLE memgc_audit_log (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     op           TEXT    NOT NULL,        -- "extract" / "retrieve" / "consolidate" / "sweep" / etc.
     scope_or_id  TEXT    NOT NULL,        -- target scope or memory/lineage id
@@ -54,11 +54,11 @@ let gc = AgentGC::new(storage, llm, "gpt-5.5")
     error_msg    TEXT                      -- nullable; populated only when ok = 0
 );
 
-CREATE INDEX idx_agentgc_audit_log_at
-    ON agentgc_audit_log(at_ms DESC);
+CREATE INDEX idx_memgc_audit_log_at
+    ON memgc_audit_log(at_ms DESC);
 
-CREATE INDEX idx_agentgc_audit_log_scope_op_at
-    ON agentgc_audit_log(scope_or_id, op, at_ms DESC);`,
+CREATE INDEX idx_memgc_audit_log_scope_op_at
+    ON memgc_audit_log(scope_or_id, op, at_ms DESC);`,
   };
 
   const readCode = {
@@ -137,7 +137,7 @@ pub struct AuditEntry {
                 {[
                   ['Question it answers', 'What did the row say at version N?', 'What operations ran when?'],
                   ['Granularity', 'Per memory', 'Per operation'],
-                  ['Storage', 'agentgc_memories table', 'agentgc_audit_log table'],
+                  ['Storage', 'memgc_memories table', 'memgc_audit_log table'],
                   ['Default state', 'Always on', 'Off — opt in via with_persistent_audit_log()'],
                   ['Cost per write', 'Free (already in the schema)', '~1-3 ms SQLite, 5-15 ms Postgres'],
                   ['Read API', 'gc.history(lineage_id)', 'gc.persistent_audit_log(limit, before)'],
@@ -162,7 +162,7 @@ pub struct AuditEntry {
             <li><strong><code>lineage_id</code></strong> — shared identifier across every version of the chain. For a brand-new memory, defaults to the row's own id (chain of length 1).</li>
           </ul>
           <p>
-            When a memory is updated, AgentGC inserts a <em>new row</em> with the same{' '}
+            When a memory is updated, MemGC inserts a <em>new row</em> with the same{' '}
             <code>lineage_id</code>, the next <code>version</code> number, and{' '}
             <code>status = 'active'</code>; the prior row gets flipped to <code>archived</code>.
             A partial unique index on <code>(lineage_id, status='active')</code> enforces "at
@@ -184,7 +184,7 @@ pub struct AuditEntry {
           <h2 id="log" className="h2">Persistent operations log</h2>
           <p>
             The lineage chain answers "what changed". The operations log answers{' '}
-            <em>"who did what when"</em>. Every public method on the <code>AgentGC</code> handle
+            <em>"who did what when"</em>. Every public method on the <code>MemGC</code> handle
             (<code>extract</code>, <code>retrieve</code>, <code>retrieve_hybrid</code>,{' '}
             <code>consolidate</code>, <code>sweep</code>) records an entry after returning.
           </p>
@@ -210,7 +210,7 @@ pub struct AuditEntry {
 
           <Callout type="info" title="Schema migration is automatic">
             On first <code>SqliteStorage::open</code> the migration creates the{' '}
-            <code>agentgc_audit_log</code> table if it doesn't exist. Same for{' '}
+            <code>memgc_audit_log</code> table if it doesn't exist. Same for{' '}
             <code>PostgresStorage::open</code>. No manual schema step.
           </Callout>
 
@@ -256,7 +256,7 @@ pub struct AuditEntry {
           </ul>
 
           <Callout type="note" title="What we don't claim">
-            AgentGC isn't itself SOC 2 certified — it's a library, not a service. What we ship is
+            MemGC isn't itself SOC 2 certified — it's a library, not a service. What we ship is
             the <em>primitives</em> a SOC 2 environment needs. Wiring them into your audit
             pipeline is your job; we just guarantee the primitives behave the way they're
             documented.

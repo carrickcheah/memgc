@@ -14,7 +14,7 @@ Toolchain pin: Rust 1.95.0, edition 2024, napi-rs 2.16+, Node 20, Bun 1.x
 
 - **All paths are repo-relative** unless prefixed with `/`.
 - **Cargo / cargo workspace commands** run from `rust-now/`.
-- **Bun / npm commands** for the new crate run from `rust-now/agentgc-bindings-napi/`.
+- **Bun / npm commands** for the new crate run from `rust-now/memgc-bindings-napi/`.
 - **Commit messages** use Conventional Commits, no `Co-Authored-By` trailer (per CLAUDE.md).
 - Each phase ends with a **verification gate** that must be green before moving on.
 - The **package manager rule** still holds: `bun` for JS, `uv` for Python, `cargo` for Rust. No `npm install` / `pnpm` / `npx` / `bunx` in scripts or docs. The one exception: `npm publish` itself, because npm is the registry — and the OIDC workflow already calls it.
@@ -41,7 +41,7 @@ npm --version
 
 For M9b-E the publish workflow needs a **pending trusted publisher** configured on npmjs.com:
 - Settings → Trusted Publishers → Add
-- Repository: `carrickcheah/agentgc`
+- Repository: `carrickcheah/memgc`
 - Workflow: `.github/workflows/publish-npm.yml`
 - Environment: `npm`
 
@@ -68,8 +68,8 @@ Create `docs/decisions/Q10-typescript-ffi.md` with the following content. Sectio
 ## The question, in plain English
 
 M9 shipped a Python wheel via uniffi + maturin. M9b ships the equivalent for
-Node / Bun: a `bun add agentgc` (or `npm install agentgc`) that imports a real,
-typed `AgentGC` class wired to the Rust core.
+Node / Bun: a `bun add memgc` (or `npm install memgc`) that imports a real,
+typed `MemGC` class wired to the Rust core.
 
 Four FFI mechanisms are realistic:
 
@@ -86,7 +86,7 @@ Four FFI mechanisms are realistic:
 
 ### sqlx requires native filesystem syscalls
 
-`agentgc` depends on `sqlx` with the `sqlite` feature. SQLite under sqlx
+`memgc` depends on `sqlx` with the `sqlite` feature. SQLite under sqlx
 calls `open(2)`, `pread(2)`, `fdatasync(2)` — none of which exist in WASM
 without a host-provided shim. `wasm-bindgen` would force us to ship a parallel
 storage flavor (in-memory only, or a JS-side IndexedDB shim) just to load the
@@ -97,7 +97,7 @@ crate. That's a bigger surface area than M9b can absorb.
 The uniffi Node bindings live as `uniffi-bindgen-react-native`, designed for
 React Native's Hermes runtime. They use JSI (JavaScript Interface), which
 plain Node and Bun don't expose the same way. The maintainers track RN release
-cadence, not Node's. Adopting this would couple AgentGC's npm release schedule
+cadence, not Node's. Adopting this would couple MemGC's npm release schedule
 to React Native — a bad trade for a server-side AI memory library.
 
 ### neon is napi-rs's older sibling
@@ -110,7 +110,7 @@ pick neon in 2026.
 ### napi-rs gives us what we want with no compromises
 
 - **Prebuilt-binary distribution.** Each platform ships a `.node` artifact in
-  its own npm package; the umbrella `agentgc` package selects via
+  its own npm package; the umbrella `memgc` package selects via
   `optionalDependencies` + `os` + `cpu`. No `node-gyp` invocation at install
   time, no C toolchain on the user's machine.
 - **Bun-compatible.** Bun implements N-API; napi-rs binaries load identically
@@ -128,8 +128,8 @@ pick neon in 2026.
 
 ### Separate crate, not a feature flag
 
-The new bindings live in `rust-now/agentgc-bindings-napi/`, not as a feature
-on the existing `rust-now/agentgc-bindings/`. Two reasons:
+The new bindings live in `rust-now/memgc-bindings-napi/`, not as a feature
+on the existing `rust-now/memgc-bindings/`. Two reasons:
 
 1. Both crates need `crate-type = ["cdylib"]` with a unique library name. A
    single Cargo manifest can only declare one `[lib]` entry, so two
@@ -214,7 +214,7 @@ git push
 
 ---
 
-## Phase M9b-B — `agentgc-bindings-napi` crate scaffold
+## Phase M9b-B — `memgc-bindings-napi` crate scaffold
 
 **Effort:** ~1 day. **Tracked as:** Task #2.
 
@@ -225,14 +225,14 @@ Edit `rust-now/Cargo.toml`:
 ```diff
  [workspace]
  resolver = "2"
--members = ["agentgc", "agentgc-bindings", "agentgc-ui"]
-+members = ["agentgc", "agentgc-bindings", "agentgc-bindings-napi", "agentgc-ui"]
+-members = ["memgc", "memgc-bindings", "memgc-ui"]
++members = ["memgc", "memgc-bindings", "memgc-bindings-napi", "memgc-ui"]
 ```
 
 ### Step 2 — Create the crate directory tree
 
 ```
-rust-now/agentgc-bindings-napi/
+rust-now/memgc-bindings-napi/
 ├── Cargo.toml
 ├── build.rs
 ├── package.json
@@ -246,25 +246,25 @@ rust-now/agentgc-bindings-napi/
 
 ### Step 3 — File contents
 
-#### `rust-now/agentgc-bindings-napi/Cargo.toml`
+#### `rust-now/memgc-bindings-napi/Cargo.toml`
 
 ```toml
 [package]
-name = "agentgc-bindings-napi"
+name = "memgc-bindings-napi"
 version = "0.0.2"
 edition = "2024"
 license = "Apache-2.0"
-description = "AgentGC bindings — Node.js / Bun via napi-rs."
+description = "MemGC bindings — Node.js / Bun via napi-rs."
 rust-version = "1.95.0"
 publish = false
 
 [lib]
 crate-type = ["cdylib"]
 # napi-rs convention: snake_case lib name, no `lib` prefix on the .node file
-name = "agentgc_napi"
+name = "memgc_napi"
 
 [dependencies]
-agentgc = { path = "../agentgc" }
+memgc = { path = "../memgc" }
 napi = { version = "2.16", default-features = false, features = ["napi4", "async", "tokio_rt"] }
 napi-derive = "2.16"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
@@ -274,13 +274,13 @@ thiserror = "1"
 napi-build = "2"
 
 [profile.release]
-# Smaller .node binaries → faster `bun add agentgc` install times
+# Smaller .node binaries → faster `bun add memgc` install times
 lto = true
 strip = "symbols"
 codegen-units = 1
 ```
 
-#### `rust-now/agentgc-bindings-napi/build.rs`
+#### `rust-now/memgc-bindings-napi/build.rs`
 
 ```rust
 extern crate napi_build;
@@ -290,11 +290,11 @@ fn main() {
 }
 ```
 
-#### `rust-now/agentgc-bindings-napi/package.json`
+#### `rust-now/memgc-bindings-napi/package.json`
 
 ```json
 {
-  "name": "agentgc",
+  "name": "memgc",
   "version": "0.0.2",
   "description": "Self-hostable AI memory for production agents — calibrated decay, audit-trail-by-default, injection-safe.",
   "keywords": [
@@ -306,7 +306,7 @@ fn main() {
     "consolidate",
     "compress",
     "garbage-collection",
-    "agentgc"
+    "memgc"
   ],
   "homepage": "https://goagentgc.com",
   "bugs": {
@@ -315,7 +315,7 @@ fn main() {
   "repository": {
     "type": "git",
     "url": "https://github.com/carrickcheah/agentgc.git",
-    "directory": "rust-now/agentgc-bindings-napi"
+    "directory": "rust-now/memgc-bindings-napi"
   },
   "license": "Apache-2.0",
   "author": "Carrick Cheah <carrick.cheah@green-methods.com>",
@@ -341,7 +341,7 @@ fn main() {
     "typecheck": "tsc --noEmit"
   },
   "napi": {
-    "name": "agentgc",
+    "name": "memgc",
     "triples": {
       "defaults": false,
       "additional": [
@@ -360,7 +360,7 @@ fn main() {
 }
 ```
 
-#### `rust-now/agentgc-bindings-napi/tsconfig.json`
+#### `rust-now/memgc-bindings-napi/tsconfig.json`
 
 ```json
 {
@@ -380,16 +380,16 @@ fn main() {
 }
 ```
 
-#### `rust-now/agentgc-bindings-napi/src/lib.rs`
+#### `rust-now/memgc-bindings-napi/src/lib.rs`
 
-Full skeleton — error envelope, FFI row types, async class methods. Mirrors `rust-now/agentgc-bindings/src/lib.rs` but with napi-derive macros instead of uniffi.
+Full skeleton — error envelope, FFI row types, async class methods. Mirrors `rust-now/memgc-bindings/src/lib.rs` but with napi-derive macros instead of uniffi.
 
 ```rust
-//! AgentGC FFI bindings for Node.js / Bun via napi-rs.
+//! MemGC FFI bindings for Node.js / Bun via napi-rs.
 //!
-//! Mirrors the uniffi Python surface in `agentgc-bindings/`. The two
+//! Mirrors the uniffi Python surface in `memgc-bindings/`. The two
 //! binding crates intentionally coexist: uniffi → Python wheel,
-//! napi-rs → npm package. They share `agentgc` but neither
+//! napi-rs → npm package. They share `memgc` but neither
 //! shares Row types with the other.
 //!
 //! Concrete-type binding: `SqliteStorage` + `AzureOpenAIClient`.
@@ -400,20 +400,20 @@ Full skeleton — error envelope, FFI row types, async class methods. Mirrors `r
 
 #![deny(clippy::all)]
 
-use agentgc::llm::AzureOpenAIClient;
-use agentgc::memory::Memory;
-use agentgc::schema::{ActiveTask, AgentState, Artifact, ContextEntry, TaskStatus};
-use agentgc::storage::SqliteStorage;
-use agentgc::{AgentError as CoreAgentError, AgentGC as CoreAgentGC};
+use memgc::llm::AzureOpenAIClient;
+use memgc::memory::Memory;
+use memgc::schema::{ActiveTask, AgentState, Artifact, ContextEntry, TaskStatus};
+use memgc::storage::SqliteStorage;
+use memgc::{AgentError as CoreAgentError, MemGC as CoreMemGC};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
 // ─── Error envelope ────────────────────────────────────────────────────────
 
-/// JS-side error code. Matches Python's `AgentGCError` six-variant shape so
+/// JS-side error code. Matches Python's `MemGCError` six-variant shape so
 /// users moving between SDKs see identical semantics.
 #[napi(string_enum)]
-pub enum AgentGCErrorCode {
+pub enum MemGCErrorCode {
     Init,
     Governor,
     Extract,
@@ -422,36 +422,36 @@ pub enum AgentGCErrorCode {
     Storage,
 }
 
-fn napi_err(code: AgentGCErrorCode, msg: impl Into<String>) -> Error {
+fn napi_err(code: MemGCErrorCode, msg: impl Into<String>) -> Error {
     let mut err = Error::new(Status::GenericFailure, msg.into());
     // napi-rs lets us attach a `code` field to the JS Error object via
     // the `reason` field plus a custom `name`. We set the JS-side
-    // `name` to `AgentGCError` and stash the code in the message
+    // `name` to `MemGCError` and stash the code in the message
     // prefix (`[INIT] sqlite open: ...`) so it's accessible without
     // hand-rolling a custom error class.
     err.reason = format!("[{}] {}", code_label(code), err.reason);
     err
 }
 
-fn code_label(code: AgentGCErrorCode) -> &'static str {
+fn code_label(code: MemGCErrorCode) -> &'static str {
     match code {
-        AgentGCErrorCode::Init => "INIT",
-        AgentGCErrorCode::Governor => "GOVERNOR",
-        AgentGCErrorCode::Extract => "EXTRACT",
-        AgentGCErrorCode::Retrieve => "RETRIEVE",
-        AgentGCErrorCode::Consolidate => "CONSOLIDATE",
-        AgentGCErrorCode::Storage => "STORAGE",
+        MemGCErrorCode::Init => "INIT",
+        MemGCErrorCode::Governor => "GOVERNOR",
+        MemGCErrorCode::Extract => "EXTRACT",
+        MemGCErrorCode::Retrieve => "RETRIEVE",
+        MemGCErrorCode::Consolidate => "CONSOLIDATE",
+        MemGCErrorCode::Storage => "STORAGE",
     }
 }
 
 impl From<CoreAgentError> for Error {
     fn from(err: CoreAgentError) -> Self {
         let code = match &err {
-            CoreAgentError::Governor(_) => AgentGCErrorCode::Governor,
-            CoreAgentError::Extract(_) => AgentGCErrorCode::Extract,
-            CoreAgentError::Retrieve(_) => AgentGCErrorCode::Retrieve,
-            CoreAgentError::Consolidate(_) => AgentGCErrorCode::Consolidate,
-            CoreAgentError::Storage(_) => AgentGCErrorCode::Storage,
+            CoreAgentError::Governor(_) => MemGCErrorCode::Governor,
+            CoreAgentError::Extract(_) => MemGCErrorCode::Extract,
+            CoreAgentError::Retrieve(_) => MemGCErrorCode::Retrieve,
+            CoreAgentError::Consolidate(_) => MemGCErrorCode::Consolidate,
+            CoreAgentError::Storage(_) => MemGCErrorCode::Storage,
         };
         napi_err(code, err.to_string())
     }
@@ -570,13 +570,13 @@ pub struct OpenOptions {
 
 // ─── Main class ────────────────────────────────────────────────────────────
 
-/// Public Node-facing AgentGC handle.
+/// Public Node-facing MemGC handle.
 ///
 /// ```typescript
-/// import { AgentGC } from 'agentgc';
+/// import { MemGC } from 'memgc';
 ///
-/// const gc = await AgentGC.open({
-///   sqliteUrl: 'sqlite://./agentgc.db',
+/// const gc = await MemGC.open({
+///   sqliteUrl: 'sqlite://./memgc.db',
 ///   azureEndpoint: process.env.AZURE_OPENAI_ENDPOINT!,
 ///   azureApiKey: process.env.AZURE_OPENAI_API_KEY!,
 ///   azureDeployment: 'gpt-4o-mini',
@@ -587,26 +587,26 @@ pub struct OpenOptions {
 /// const memory = await gc.extract('user-123', 'I prefer dark mode.');
 /// ```
 #[napi]
-pub struct AgentGC {
-    inner: CoreAgentGC<SqliteStorage, AzureOpenAIClient>,
+pub struct MemGC {
+    inner: CoreMemGC<SqliteStorage, AzureOpenAIClient>,
 }
 
 #[napi]
-impl AgentGC {
+impl MemGC {
     /// Open the SQLite database (running migrations on first use), build
     /// the Azure OpenAI client, and return a ready handle.
     #[napi(factory)]
     pub async fn open(opts: OpenOptions) -> Result<Self> {
         let storage = SqliteStorage::open(&opts.sqlite_url)
             .await
-            .map_err(|e| napi_err(AgentGCErrorCode::Init, format!("sqlite open: {e}")))?;
+            .map_err(|e| napi_err(MemGCErrorCode::Init, format!("sqlite open: {e}")))?;
         let llm = AzureOpenAIClient::new(
             opts.azure_api_key,
             opts.azure_endpoint,
             opts.azure_deployment,
             opts.azure_api_version,
         );
-        Ok(Self { inner: CoreAgentGC::new(storage, llm, opts.model) })
+        Ok(Self { inner: CoreMemGC::new(storage, llm, opts.model) })
     }
 
     /// Distill one message → optional Memory row. Returns `null` on SKIP.
@@ -636,11 +636,11 @@ impl AgentGC {
 }
 ```
 
-#### `rust-now/agentgc-bindings-napi/__tests__/round-trip.test.ts`
+#### `rust-now/memgc-bindings-napi/__tests__/round-trip.test.ts`
 
 ```typescript
 import { describe, expect, test } from 'bun:test';
-import { AgentGC, type MemoryRow } from '../index.js';
+import { MemGC, type MemoryRow } from '../index.js';
 
 const azureEnv = {
   azureEndpoint: process.env.AZURE_OPENAI_ENDPOINT,
@@ -656,7 +656,7 @@ describe('M9b-B — napi-rs round-trip', () => {
     // Force an INIT failure with an obviously bad URL.
     let caught: Error | null = null;
     try {
-      await AgentGC.open({
+      await MemGC.open({
         sqliteUrl: 'sqlite:///dev/null/nope',
         azureEndpoint: 'https://example.invalid',
         azureApiKey: 'sk-fake',
@@ -672,7 +672,7 @@ describe('M9b-B — napi-rs round-trip', () => {
   });
 
   test.if(haveAzureCreds)('extract → retrieve round-trip against real Azure', async () => {
-    const gc = await AgentGC.open({
+    const gc = await MemGC.open({
       sqliteUrl: 'sqlite::memory:',
       azureEndpoint: azureEnv.azureEndpoint!,
       azureApiKey: azureEnv.azureApiKey!,
@@ -696,24 +696,24 @@ describe('M9b-B — napi-rs round-trip', () => {
 });
 ```
 
-#### `rust-now/agentgc-bindings-napi/README.md`
+#### `rust-now/memgc-bindings-napi/README.md`
 
 Short crate-level README pointing at the published package and the project root README. Keep it under 60 lines — npm shows the README on the package page, so it's user-facing.
 
 ```markdown
-# agentgc — Node.js / Bun bindings
+# memgc — Node.js / Bun bindings
 
-`bun add agentgc` (or `npm install agentgc`).
+`bun add memgc` (or `npm install memgc`).
 
 Self-hostable AI memory for production agents. Calibrated decay,
 audit-trail-by-default, injection-safe. Same engine as the Python
-package (`uv add agentgc`).
+package (`uv add memgc`).
 
 ```typescript
-import { AgentGC } from 'agentgc';
+import { MemGC } from 'memgc';
 
-const gc = await AgentGC.open({
-  sqliteUrl: 'sqlite://./agentgc.db',
+const gc = await MemGC.open({
+  sqliteUrl: 'sqlite://./memgc.db',
   azureEndpoint: process.env.AZURE_OPENAI_ENDPOINT!,
   azureApiKey: process.env.AZURE_OPENAI_API_KEY!,
   azureDeployment: 'gpt-4o-mini',
@@ -728,7 +728,7 @@ const snapshot = await gc.consolidate('user-123', longChatLog);
 
 Errors throw with a `[CODE]` prefix in the message: `[INIT]`, `[GOVERNOR]`,
 `[EXTRACT]`, `[RETRIEVE]`, `[CONSOLIDATE]`, `[STORAGE]`. Same six codes the
-Python `AgentGCError` exposes.
+Python `MemGCError` exposes.
 
 Full docs: <https://goagentgc.com> · Source: <https://github.com/carrickcheah/agentgc>
 ```
@@ -736,12 +736,12 @@ Full docs: <https://goagentgc.com> · Source: <https://github.com/carrickcheah/a
 ### Step 4 — Build + test locally
 
 ```sh
-cd rust-now/agentgc-bindings-napi
+cd rust-now/memgc-bindings-napi
 
 # bun install picks up @napi-rs/cli + typescript
 bun install
 
-# Debug build — produces agentgc.<host-triple>.node + index.js + index.d.ts
+# Debug build — produces memgc.<host-triple>.node + index.js + index.d.ts
 bun run build:debug
 
 # Run round-trip test (Azure creds gated; INIT-error test always runs)
@@ -762,14 +762,14 @@ All of these must be green:
 
 ```sh
 # .node binary exists in the crate dir
-ls rust-now/agentgc-bindings-napi/agentgc.*.node
+ls rust-now/memgc-bindings-napi/memgc.*.node
 
 # Generated TS declarations exist
-test -f rust-now/agentgc-bindings-napi/index.d.ts
-test -f rust-now/agentgc-bindings-napi/index.js
+test -f rust-now/memgc-bindings-napi/index.d.ts
+test -f rust-now/memgc-bindings-napi/index.js
 
 # Round-trip test passed
-cd rust-now/agentgc-bindings-napi && bun test
+cd rust-now/memgc-bindings-napi && bun test
 
 # No regression in the existing Rust workspace
 cd rust-now && cargo test --workspace
@@ -779,20 +779,20 @@ cargo clippy --workspace --all-targets -- -D warnings
 ### Step 6 — Commit
 
 ```sh
-git add rust-now/Cargo.toml rust-now/agentgc-bindings-napi/
+git add rust-now/Cargo.toml rust-now/memgc-bindings-napi/
 # Don't commit .node binaries or node_modules
-echo 'agentgc-bindings-napi/agentgc.*.node' >> rust-now/.gitignore
-echo 'agentgc-bindings-napi/node_modules/' >> rust-now/.gitignore
-echo 'agentgc-bindings-napi/index.js' >> rust-now/.gitignore
-echo 'agentgc-bindings-napi/index.d.ts' >> rust-now/.gitignore
+echo 'memgc-bindings-napi/memgc.*.node' >> rust-now/.gitignore
+echo 'memgc-bindings-napi/node_modules/' >> rust-now/.gitignore
+echo 'memgc-bindings-napi/index.js' >> rust-now/.gitignore
+echo 'memgc-bindings-napi/index.d.ts' >> rust-now/.gitignore
 git add rust-now/.gitignore
-git commit -m "feat(napi): agentgc-bindings-napi crate scaffold (M9b-B)"
+git commit -m "feat(napi): memgc-bindings-napi crate scaffold (M9b-B)"
 git push
 ```
 
 `★ Insight ─────────────────────────────────────`
 - The `.node` binary, `index.js`, and `index.d.ts` are all build artifacts — they go into `.gitignore`, not into git. They're regenerated by CI from source, then published to npm directly. The umbrella `package.json` and `package.json` in each platform sub-package are the only artifacts that *are* tracked.
-- The `napi(string_enum)` macro on `AgentGCErrorCode` makes the codes survive across the FFI boundary as plain JS strings, not opaque enum integers. That keeps the JS-side comparison `err.message.includes('[INIT]')` simple — no need to import the enum.
+- The `napi(string_enum)` macro on `MemGCErrorCode` makes the codes survive across the FFI boundary as plain JS strings, not opaque enum integers. That keeps the JS-side comparison `err.message.includes('[INIT]')` simple — no need to import the enum.
 - Single-object `OpenOptions` instead of positional args is intentional. It matches modern JS ergonomics and means future fields don't break the call site. The Python uniffi binding uses positional because Python's keyword-arg story works either way; JS strongly prefers a single options object.
 `─────────────────────────────────────────────────`
 
@@ -818,11 +818,11 @@ on:
   push:
     branches: [main]
     paths:
-      - 'rust-now/agentgc-bindings-napi/**'
+      - 'rust-now/memgc-bindings-napi/**'
       - '.github/workflows/build-npm-binaries.yml'
   pull_request:
     paths:
-      - 'rust-now/agentgc-bindings-napi/**'
+      - 'rust-now/memgc-bindings-napi/**'
 
 permissions:
   contents: read
@@ -875,15 +875,15 @@ jobs:
           key: napi-${{ matrix.target }}-${{ hashFiles('rust-now/Cargo.lock') }}
 
       - name: Install JS deps
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         run: bun install
 
       - name: Build .node
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         run: bun run build -- --target ${{ matrix.target }}
 
       - name: List artifacts (debugging)
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         shell: bash
         run: |
           ls -la *.node || true
@@ -892,8 +892,8 @@ jobs:
       - name: Upload .node binary
         uses: actions/upload-artifact@v4
         with:
-          name: agentgc-${{ matrix.npm_pkg }}
-          path: rust-now/agentgc-bindings-napi/agentgc.*.node
+          name: memgc-${{ matrix.npm_pkg }}
+          path: rust-now/memgc-bindings-napi/memgc.*.node
           if-no-files-found: error
           retention-days: 30
 ```
@@ -903,7 +903,7 @@ jobs:
 You can simulate a single matrix cell on your dev machine before pushing:
 
 ```sh
-cd rust-now/agentgc-bindings-napi
+cd rust-now/memgc-bindings-napi
 
 # Native target (host)
 bun run build
@@ -936,7 +936,7 @@ Once green, squash-merge the topic branch into main. The workflow runs again on 
 `★ Insight ─────────────────────────────────────`
 - `dtolnay/rust-toolchain@stable` plus an explicit `toolchain: '1.95.0'` pin matches the workspace `rust-toolchain.toml`. Without the explicit pin, CI would install the floating stable channel and possibly miss a subtle `cargo` flag the workspace assumes.
 - The cache key includes `Cargo.lock` so any dep version bump triggers a fresh build but unrelated source edits hit the cache. The matrix-target prefix (`napi-${{ matrix.target }}`) keeps the four platforms from clobbering each other's build directories.
-- `if-no-files-found: error` on the artifact upload turns "build silently produced no `.node`" into a loud red. napi-rs emits the artifact with the host triple in the filename (`agentgc.darwin-arm64.node`); the wildcard `agentgc.*.node` catches it.
+- `if-no-files-found: error` on the artifact upload turns "build silently produced no `.node`" into a loud red. napi-rs emits the artifact with the host triple in the filename (`memgc.darwin-arm64.node`); the wildcard `memgc.*.node` catches it.
 `─────────────────────────────────────────────────`
 
 ---
@@ -950,8 +950,8 @@ Once green, squash-merge the topic branch into main. The workflow runs again on 
 After `bun run build`, napi-rs has produced `index.d.ts`. Verify it carries the docstrings written in Rust source:
 
 ```sh
-cd rust-now/agentgc-bindings-napi
-grep -A 1 'class AgentGC' index.d.ts | head -20
+cd rust-now/memgc-bindings-napi
+grep -A 1 'class MemGC' index.d.ts | head -20
 grep -A 1 'extract' index.d.ts | head -10
 ```
 
@@ -959,7 +959,7 @@ Each `#[napi]` doc-comment on the Rust side should show up as a TS docstring on 
 
 ### Step 2 — Add the `exports` field
 
-Update `rust-now/agentgc-bindings-napi/package.json`:
+Update `rust-now/memgc-bindings-napi/package.json`:
 
 ```diff
    "main": "index.js",
@@ -978,11 +978,11 @@ napi-rs's `index.js` is CommonJS but works under both `import` and `require` bec
 
 ### Step 3 — TypeScript smoke test
 
-Add `rust-now/agentgc-bindings-napi/__tests__/types.test.ts`:
+Add `rust-now/memgc-bindings-napi/__tests__/types.test.ts`:
 
 ```typescript
 import { describe, test } from 'bun:test';
-import type { AgentGC, MemoryRow, AgentStateRow, OpenOptions } from '../index.js';
+import type { MemGC, MemoryRow, AgentStateRow, OpenOptions } from '../index.js';
 
 describe('M9b-D — TypeScript declarations', () => {
   test('OpenOptions type carries all six fields', () => {
@@ -1008,9 +1008,9 @@ describe('M9b-D — TypeScript declarations', () => {
     };
   });
 
-  test('AgentGC.open returns a Promise<AgentGC>', () => {
-    type T = ReturnType<typeof AgentGC.open>;
-    type _Check = T extends Promise<AgentGC> ? true : false;
+  test('MemGC.open returns a Promise<MemGC>', () => {
+    type T = ReturnType<typeof MemGC.open>;
+    type _Check = T extends Promise<MemGC> ? true : false;
   });
 });
 ```
@@ -1018,7 +1018,7 @@ describe('M9b-D — TypeScript declarations', () => {
 ### Step 4 — Run typecheck
 
 ```sh
-cd rust-now/agentgc-bindings-napi
+cd rust-now/memgc-bindings-napi
 bun run typecheck   # runs `tsc --noEmit`
 bun test            # exercises the type test (compile-time only)
 ```
@@ -1026,13 +1026,13 @@ bun test            # exercises the type test (compile-time only)
 ### Step 5 — Verify install resolution from a scratch project
 
 ```sh
-mkdir -p /tmp/agentgc-tsd-check && cd /tmp/agentgc-tsd-check
+mkdir -p /tmp/memgc-tsd-check && cd /tmp/memgc-tsd-check
 bun init -y
-bun add file:/Users/carrickcheah/Project/root_ai/agentgc/rust-now/agentgc-bindings-napi
+bun add file:/Users/carrickcheah/Project/root_ai/memgc/rust-now/memgc-bindings-napi
 bun add -d typescript @types/node
 
 cat > smoke.ts <<'EOF'
-import { AgentGC, type OpenOptions } from 'agentgc';
+import { MemGC, type OpenOptions } from 'memgc';
 const opts: OpenOptions = {
   sqliteUrl: 'sqlite::memory:',
   azureEndpoint: '',
@@ -1051,8 +1051,8 @@ bun x tsc --noEmit smoke.ts
 ### Step 6 — Commit
 
 ```sh
-cd /Users/carrickcheah/Project/root_ai/agentgc
-git add rust-now/agentgc-bindings-napi/package.json rust-now/agentgc-bindings-napi/__tests__/types.test.ts
+cd /Users/carrickcheah/Project/root_ai/memgc
+git add rust-now/memgc-bindings-napi/package.json rust-now/memgc-bindings-napi/__tests__/types.test.ts
 git commit -m "feat(napi): TypeScript declarations + ESM/CJS exports (M9b-D)"
 git push
 ```
@@ -1072,24 +1072,24 @@ Two layouts are common with napi-rs:
 | **A. `npm/` subdir** *(recommended)* | All publish artifacts in one place, easier to gitignore the build output | One more dir in the tree |
 | B. Crate root publishes | Simpler if there's only one platform | We have four platforms, so A wins |
 
-Going with **A**: `rust-now/agentgc-bindings-napi/npm/` holds the four platform sub-package directories. `@napi-rs/cli` already generates this structure when `napi prepublish -t npm` runs in CI.
+Going with **A**: `rust-now/memgc-bindings-napi/npm/` holds the four platform sub-package directories. `@napi-rs/cli` already generates this structure when `napi prepublish -t npm` runs in CI.
 
 ### Step 2 — Generate platform sub-packages
 
 `@napi-rs/cli` populates `npm/<triple>/` with a `package.json` per platform. Triggered by:
 
 ```sh
-cd rust-now/agentgc-bindings-napi
+cd rust-now/memgc-bindings-napi
 bun x napi prepublish -t npm
 ```
 
 Resulting tree:
 
 ```
-rust-now/agentgc-bindings-napi/
+rust-now/memgc-bindings-napi/
 ├── npm/
 │   ├── darwin-arm64/
-│   │   └── package.json        # name: "agentgc-darwin-arm64", os: ["darwin"], cpu: ["arm64"]
+│   │   └── package.json        # name: "memgc-darwin-arm64", os: ["darwin"], cpu: ["arm64"]
 │   ├── darwin-x64/
 │   │   └── package.json
 │   ├── linux-x64-gnu/
@@ -1106,26 +1106,26 @@ Each platform sub-package has a `package.json` like:
 
 ```json
 {
-  "name": "agentgc-darwin-arm64",
+  "name": "memgc-darwin-arm64",
   "version": "0.0.2",
   "os": ["darwin"],
   "cpu": ["arm64"],
-  "main": "agentgc.darwin-arm64.node",
-  "files": ["agentgc.darwin-arm64.node"],
+  "main": "memgc.darwin-arm64.node",
+  "files": ["memgc.darwin-arm64.node"],
   "license": "Apache-2.0",
   "engines": { "node": ">=18" }
 }
 ```
 
-The umbrella `agentgc/package.json` adds `optionalDependencies`:
+The umbrella `memgc/package.json` adds `optionalDependencies`:
 
 ```diff
    "license": "Apache-2.0",
 +  "optionalDependencies": {
-+    "agentgc-darwin-arm64": "0.0.2",
-+    "agentgc-darwin-x64": "0.0.2",
-+    "agentgc-linux-x64-gnu": "0.0.2",
-+    "agentgc-win32-x64-msvc": "0.0.2"
++    "memgc-darwin-arm64": "0.0.2",
++    "memgc-darwin-x64": "0.0.2",
++    "memgc-linux-x64-gnu": "0.0.2",
++    "memgc-win32-x64-msvc": "0.0.2"
 +  },
 ```
 
@@ -1145,11 +1145,11 @@ Full replacement file:
 ```yaml
 name: publish-npm
 
-# Publishes agentgc + 4 platform sub-packages to npm via OIDC trusted
+# Publishes memgc + 4 platform sub-packages to npm via OIDC trusted
 # publishing. Triggered manually (workflow_dispatch) or on a v* tag.
 #
 # Trusted publisher config on npmjs.com (one-time, already done):
-#   Repository:    carrickcheah/agentgc
+#   Repository:    carrickcheah/memgc
 #   Workflow file: .github/workflows/publish-npm.yml
 #   Environment:   npm
 
@@ -1201,21 +1201,21 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
       - uses: oven-sh/setup-bun@v2
       - name: Install
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         run: bun install
       - name: Build
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         run: bun run build -- --target ${{ matrix.target }}
       - name: Stage artifact into npm sub-package
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         shell: bash
         run: |
           mkdir -p npm/${{ matrix.npm_pkg }}
-          mv agentgc.*.node npm/${{ matrix.npm_pkg }}/
+          mv memgc.*.node npm/${{ matrix.npm_pkg }}/
       - uses: actions/upload-artifact@v4
         with:
           name: npm-${{ matrix.npm_pkg }}
-          path: rust-now/agentgc-bindings-napi/npm/${{ matrix.npm_pkg }}/
+          path: rust-now/memgc-bindings-napi/npm/${{ matrix.npm_pkg }}/
           if-no-files-found: error
           retention-days: 7
 
@@ -1225,7 +1225,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: npm
-      url: https://www.npmjs.com/package/agentgc
+      url: https://www.npmjs.com/package/memgc
     permissions:
       contents: read
       id-token: write
@@ -1237,18 +1237,18 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
       - uses: oven-sh/setup-bun@v2
       - name: Install
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         run: bun install
       - name: Generate npm sub-package manifests
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         run: bun x napi prepublish -t npm --skip-gh-release
       - uses: actions/download-artifact@v4
         with:
-          path: rust-now/agentgc-bindings-napi/npm
+          path: rust-now/memgc-bindings-napi/npm
           pattern: npm-*
           merge-multiple: false
       - name: Sanity-check the layout
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         shell: bash
         run: |
           ls -la npm/
@@ -1257,9 +1257,9 @@ jobs:
             test -n "$(ls npm/$triple/*.node 2>/dev/null)" || { echo "MISSING: npm/$triple/*.node"; exit 1; }
           done
           # The umbrella manifest must match the placeholder name
-          node -e "const p=require('./package.json'); if(p.name!=='agentgc'){throw new Error('package name mismatch: '+p.name)}; console.log('package',p.name,'@',p.version);"
+          node -e "const p=require('./package.json'); if(p.name!=='memgc'){throw new Error('package name mismatch: '+p.name)}; console.log('package',p.name,'@',p.version);"
       - name: Publish platform sub-packages (with provenance)
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         env:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
@@ -1268,7 +1268,7 @@ jobs:
             (cd "npm/$triple" && npm publish --access public --provenance --tag "$tag")
           done
       - name: Publish umbrella package (with provenance)
-        working-directory: rust-now/agentgc-bindings-napi
+        working-directory: rust-now/memgc-bindings-napi
         env:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
@@ -1281,12 +1281,12 @@ jobs:
 Before triggering the workflow, verify locally:
 
 ```sh
-cd rust-now/agentgc-bindings-napi
+cd rust-now/memgc-bindings-napi
 
 # All four platform package names are claim-able (or already ours)
 for triple in darwin-arm64 darwin-x64 linux-x64-gnu win32-x64-msvc; do
-  echo "Checking agentgc-$triple..."
-  npm view "agentgc-$triple" 2>&1 | head -3 || echo "  → not yet published (good for first run)"
+  echo "Checking memgc-$triple..."
+  npm view "memgc-$triple" 2>&1 | head -3 || echo "  → not yet published (good for first run)"
 done
 
 # Umbrella package version matches the workspace
@@ -1300,7 +1300,7 @@ Two ways:
 
 ```sh
 # Option A: tag-driven
-git tag -a v0.0.2 -m "AgentGC v0.0.2 — npm bindings live (M9b)"
+git tag -a v0.0.2 -m "MemGC v0.0.2 — npm bindings live (M9b)"
 git push origin v0.0.2
 
 # Option B: manual dispatch (faster iteration if something fails)
@@ -1314,20 +1314,20 @@ gh workflow run publish-npm.yml -f tag=latest
 gh run watch
 
 # Verify all 5 packages published
-for pkg in agentgc agentgc-darwin-arm64 agentgc-darwin-x64 agentgc-linux-x64-gnu agentgc-win32-x64-msvc; do
+for pkg in memgc memgc-darwin-arm64 memgc-darwin-x64 memgc-linux-x64-gnu memgc-win32-x64-msvc; do
   echo "=== $pkg ==="
   npm view "$pkg@0.0.2" version dist.tarball
 done
 
 # Verify install resolution from a fresh dir
-mkdir -p /tmp/agentgc-publish-check && cd /tmp/agentgc-publish-check
+mkdir -p /tmp/memgc-publish-check && cd /tmp/memgc-publish-check
 bun init -y
-bun add agentgc@0.0.2
-ls node_modules/agentgc/
-ls node_modules/agentgc-*/
+bun add memgc@0.0.2
+ls node_modules/memgc/
+ls node_modules/memgc-*/
 ```
 
-The placeholder error from `rust-now/agentgc-bindings/js/index.js:38` should no longer fire. M9b-F validates the full UX.
+The placeholder error from `rust-now/memgc-bindings/js/index.js:38` should no longer fire. M9b-F validates the full UX.
 
 ### Step 7 — Commit + tag
 
@@ -1340,7 +1340,7 @@ git push
 ```
 
 `★ Insight ─────────────────────────────────────`
-- **`optionalDependencies` is the napi-rs trick.** When you `npm install agentgc`, npm tries to install all four platform packages but each one's `os`/`cpu` field gates it. Only the matching one resolves; the others are silently skipped. Zero post-install steps, zero `node-gyp`, zero C toolchain on the user's machine.
+- **`optionalDependencies` is the napi-rs trick.** When you `npm install memgc`, npm tries to install all four platform packages but each one's `os`/`cpu` field gates it. Only the matching one resolves; the others are silently skipped. Zero post-install steps, zero `node-gyp`, zero C toolchain on the user's machine.
 - **`--provenance` + OIDC** means each published tarball is cryptographically tied to the GitHub workflow run that produced it. npm shows a green "Provenance" badge on the package page. This is the modern alternative to scoped NPM_TOKEN secrets — no token to rotate, no token to leak.
 - **Order matters: platform packages first, umbrella last.** If the umbrella publishes before the platform packages exist, anyone who installs in that window gets a broken package. The workflow enforces order via the `needs: build` dependency.
 `─────────────────────────────────────────────────`
@@ -1354,14 +1354,14 @@ git push
 ### Step 1 — Run the validation
 
 ```sh
-mkdir -p /tmp/agentgc-bun-quickstart && cd /tmp/agentgc-bun-quickstart
+mkdir -p /tmp/memgc-bun-quickstart && cd /tmp/memgc-bun-quickstart
 bun init -y
-bun add agentgc@0.0.2
+bun add memgc@0.0.2
 
 cat > smoke.ts <<'EOF'
-import { AgentGC } from 'agentgc';
+import { MemGC } from 'memgc';
 
-const gc = await AgentGC.open({
+const gc = await MemGC.open({
   sqliteUrl: 'sqlite::memory:',
   azureEndpoint: process.env.AZURE_OPENAI_ENDPOINT!,
   azureApiKey: process.env.AZURE_OPENAI_API_KEY!,
@@ -1378,7 +1378,7 @@ console.log('retrieved:', hits);
 EOF
 
 # Source the same env vars validation_suite.rs uses
-set -a; source ~/.config/agentgc/.env; set +a
+set -a; source ~/.config/memgc/.env; set +a
 bun run smoke.ts
 ```
 
@@ -1391,7 +1391,7 @@ Create `docs/validation/2026-05-XX-bun-quickstart.md` (replace XX with actual da
 ```markdown
 # Bun quickstart validation — 2026-05-XX
 
-`bun add agentgc@0.0.2` from a fresh project. Verifies M9b-F's bundle done-definition.
+`bun add memgc@0.0.2` from a fresh project. Verifies M9b-F's bundle done-definition.
 
 ## Environment
 
@@ -1403,13 +1403,13 @@ Create `docs/validation/2026-05-XX-bun-quickstart.md` (replace XX with actual da
 ## Steps
 
 \`\`\`sh
-mkdir /tmp/agentgc-bun-quickstart && cd /tmp/agentgc-bun-quickstart
+mkdir /tmp/memgc-bun-quickstart && cd /tmp/memgc-bun-quickstart
 bun init -y
-bun add agentgc@0.0.2
+bun add memgc@0.0.2
 \`\`\`
 
-`bun add` resolved one platform sub-package (`agentgc-darwin-arm64`) and the
-umbrella `agentgc`. Three other platform packages were skipped because of
+`bun add` resolved one platform sub-package (`memgc-darwin-arm64`) and the
+umbrella `memgc`. Three other platform packages were skipped because of
 `os`/`cpu` mismatch — expected behavior.
 
 ## Smoke test
@@ -1426,7 +1426,7 @@ umbrella `agentgc`. Three other platform packages were skipped because of
 
 ## Conclusion
 
-`bun add agentgc` works end-to-end on aarch64-apple-darwin. M9b-F gate green.
+`bun add memgc` works end-to-end on aarch64-apple-darwin. M9b-F gate green.
 ```
 
 ### Step 3 — Update the project-level docs
@@ -1441,22 +1441,22 @@ umbrella `agentgc`. Three other platform packages were skipped because of
 +## M9b — npm bindings via napi-rs
 +
 +- [x] **M9b-A** — Q10 ADR (napi-rs locked)
-+- [x] **M9b-B** — `agentgc-bindings-napi` crate scaffold + local round-trip
++- [x] **M9b-B** — `memgc-bindings-napi` crate scaffold + local round-trip
 +- [x] **M9b-C** — Cross-compile CI matrix (linux x64, darwin arm64+x64, win32 x64)
 +- [x] **M9b-D** — TypeScript declarations + ESM/CJS dual export
 +- [x] **M9b-E** — npm publish v0.0.2 (5 packages: 1 umbrella + 4 platform)
-+- [x] **M9b-F** — `bun add agentgc` round-trip verified on macOS arm64; doc at `docs/validation/2026-05-XX-bun-quickstart.md`
++- [x] **M9b-F** — `bun add memgc` round-trip verified on macOS arm64; doc at `docs/validation/2026-05-XX-bun-quickstart.md`
 +
  ---
 
  ## Done definition (cumulative)
  ...
-+- [x] M9b — `bun add agentgc` works on macOS (arm64+x64), Linux (x64), Windows (x64); placeholder gone, real `AgentGC` exported
++- [x] M9b — `bun add memgc` works on macOS (arm64+x64), Linux (x64), Windows (x64); placeholder gone, real `MemGC` exported
 ```
 
 #### `README.md` — replace Python-only quickstart with side-by-side
 
-Find the existing quickstart block (typically a single `uv add agentgc` snippet). Replace with a tabbed Python + TypeScript pair. Exact line numbers depend on README state at the time — locate via `grep -n 'uv add agentgc' README.md`.
+Find the existing quickstart block (typically a single `uv add memgc` snippet). Replace with a tabbed Python + TypeScript pair. Exact line numbers depend on README state at the time — locate via `grep -n 'uv add memgc' README.md`.
 
 ```markdown
 ## Quickstart
@@ -1464,16 +1464,16 @@ Find the existing quickstart block (typically a single `uv add agentgc` snippet)
 ### Python
 
 \`\`\`sh
-uv add agentgc
+uv add memgc
 \`\`\`
 
 \`\`\`python
-from agentgc import AgentGC
+from memgc import MemGC
 import asyncio
 
 async def main():
-    gc = await AgentGC.open(
-        sqlite_url='sqlite://./agentgc.db',
+    gc = await MemGC.open(
+        sqlite_url='sqlite://./memgc.db',
         azure_endpoint=os.environ['AZURE_OPENAI_ENDPOINT'],
         azure_api_key=os.environ['AZURE_OPENAI_API_KEY'],
         azure_deployment='gpt-4o-mini',
@@ -1488,14 +1488,14 @@ asyncio.run(main())
 ### TypeScript / Bun
 
 \`\`\`sh
-bun add agentgc
+bun add memgc
 \`\`\`
 
 \`\`\`typescript
-import { AgentGC } from 'agentgc';
+import { MemGC } from 'memgc';
 
-const gc = await AgentGC.open({
-  sqliteUrl: 'sqlite://./agentgc.db',
+const gc = await MemGC.open({
+  sqliteUrl: 'sqlite://./memgc.db',
   azureEndpoint: process.env.AZURE_OPENAI_ENDPOINT!,
   azureApiKey: process.env.AZURE_OPENAI_API_KEY!,
   azureDeployment: 'gpt-4o-mini',
@@ -1515,7 +1515,7 @@ const mem = await gc.extract('user-123', 'I prefer dark mode.');
 +
 +### M9b — TypeScript bindings via napi-rs (✅ shipped 2026-05-XX)
 +
-+`bun add agentgc` ships the same engine that `uv add agentgc` does, via
++`bun add memgc` ships the same engine that `uv add memgc` does, via
 +napi-rs prebuilt binaries. Four platform sub-packages (darwin arm64+x64,
 +linux x64, win32 x64); aarch64-linux deferred to M9.1. See
 +[`docs/plans/M9b-npm-typescript-bindings.md`](docs/plans/M9b-npm-typescript-bindings.md).
@@ -1525,7 +1525,7 @@ const mem = await gc.extract('user-123', 'I prefer dark mode.');
 
 ```sh
 git add docs/validation/2026-05-XX-bun-quickstart.md ROADMAP_PROGRESS.md README.md PLAN.md
-git commit -m "docs(m9b): M9b shipped — agentgc bindings on npm + bun quickstart"
+git commit -m "docs(m9b): M9b shipped — memgc bindings on npm + bun quickstart"
 git push
 ```
 
@@ -1573,7 +1573,7 @@ This is the literal string the milestone gate expects. The Ralph loop wrapper (i
 
 - [`Q9-embedder-trait.md`](../decisions/Q9-embedder-trait.md) — async + batch trait shape that this binding mirrors
 - `Q10-typescript-ffi.md` — napi-rs decision (written in M9b-A)
-- The uniffi binding (`agentgc-bindings/`) is the architectural sibling — read its `src/lib.rs` first to see the exact uniffi shape we're mirroring
+- The uniffi binding (`memgc-bindings/`) is the architectural sibling — read its `src/lib.rs` first to see the exact uniffi shape we're mirroring
 
 ### Upstream references
 
@@ -1584,7 +1584,7 @@ This is the literal string the milestone gate expects. The Ralph loop wrapper (i
 
 ### Files this milestone touches
 
-- New: `rust-now/agentgc-bindings-napi/` (entire crate)
+- New: `rust-now/memgc-bindings-napi/` (entire crate)
 - New: `.github/workflows/build-npm-binaries.yml`
 - New: `docs/decisions/Q10-typescript-ffi.md`
 - New: `docs/validation/2026-05-XX-bun-quickstart.md`
@@ -1594,7 +1594,7 @@ This is the literal string the milestone gate expects. The Ralph loop wrapper (i
 - Modified: `PLAN.md` (Q10 entry + M9b shipped marker)
 - Modified: `README.md` (TypeScript quickstart added)
 - Modified: `ROADMAP_PROGRESS.md` (M9b sub-phase tracker)
-- Removed effectively: `rust-now/agentgc-bindings/js/index.js` (placeholder superseded — keep the directory or delete is a clean-up choice, not load-bearing)
+- Removed effectively: `rust-now/memgc-bindings/js/index.js` (placeholder superseded — keep the directory or delete is a clean-up choice, not load-bearing)
 
 ### Estimated cumulative diff stat
 

@@ -31,7 +31,7 @@ Local UI  ─── last; needs M8b's per-component score data + new
 |---|---|---|
 | M8b — Vector retrieval + hybrid recall | 5-7 days | Production retrieval; benchmarkable on LongMemEval |
 | LongMemEval benchmark run | 2 days | Public R@5 number on the field-standard benchmark |
-| M9 — Python wheel via maturin | 3-4 days | `uv add agentgc` works from a fresh venv |
+| M9 — Python wheel via maturin | 3-4 days | `uv add memgc` works from a fresh venv |
 | Local Web UI (read-only) | 3-4 days | Dev-tool: visualize memory state, score breakdown, lineage chains |
 
 **Per-phase workflow** (every phase, every milestone):
@@ -45,7 +45,7 @@ implement → simplify → review → fmt + clippy + test → fix on red → com
 
 Three patterns deferred from M8a's borrow list now ship: query-length-adaptive BM25 sigmoid (Mem0), concurrent hybrid recall via vector + BM25 ID-merge (MemOS), spread-attenuated entity boost (Mem0). Plus the `pgvector` adapter that makes Postgres a first-class storage backend.
 
-After M8b, AgentGC can compete on the retrieval-recall axis the field publishes on.
+After M8b, MemGC can compete on the retrieval-recall axis the field publishes on.
 
 ## Out of scope
 
@@ -90,9 +90,9 @@ pub struct AzureOpenAIEmbedder { /* via deployment name */ }
 ```
 
 Files touched:
-- `rust-now/agentgc/src/llm/embedder.rs` (new — trait + error type)
-- `rust-now/agentgc/src/llm/embedders/{openai,voyage,azure}.rs` (new)
-- `rust-now/agentgc/src/llm.rs` (re-exports)
+- `rust-now/memgc/src/llm/embedder.rs` (new — trait + error type)
+- `rust-now/memgc/src/llm/embedders/{openai,voyage,azure}.rs` (new)
+- `rust-now/memgc/src/llm.rs` (re-exports)
 - ~6 unit tests with `wiremock` covering happy path + provider errors + dimension mismatch
 
 Done when:
@@ -120,10 +120,10 @@ impl Storage for PostgresStorage {
 ```
 
 Files touched:
-- `rust-now/agentgc/src/storage/postgres.rs` (new)
-- `rust-now/agentgc/migrations/postgres/001_init.sql` (new — mirrors SQLite migrations 1+2+3+4 collapsed)
-- `rust-now/agentgc/Cargo.toml` (add `sqlx` postgres feature)
-- `rust-now/agentgc/src/storage/mod.rs` (re-export `PostgresStorage`)
+- `rust-now/memgc/src/storage/postgres.rs` (new)
+- `rust-now/memgc/migrations/postgres/001_init.sql` (new — mirrors SQLite migrations 1+2+3+4 collapsed)
+- `rust-now/memgc/Cargo.toml` (add `sqlx` postgres feature)
+- `rust-now/memgc/src/storage/mod.rs` (re-export `PostgresStorage`)
 - ~9 contract tests run against a `testcontainers-rs` postgres container; reuse the existing `contract::*` suite verbatim — that's why the contract tests exist
 
 Done when:
@@ -138,7 +138,7 @@ Risks:
 ### M8b-D — BM25 implementation + query-adaptive sigmoid (~1 day)
 
 ```rust
-// rust-now/agentgc/src/retrieve/bm25.rs (new)
+// rust-now/memgc/src/retrieve/bm25.rs (new)
 pub struct Bm25Scorer {
     k1: f64,  // default 1.5
     b: f64,   // default 0.75
@@ -165,8 +165,8 @@ pub fn bm25_sigmoid(score: f64, query_tokens: usize) -> f64 {
 ```
 
 Files touched:
-- `rust-now/agentgc/src/retrieve/bm25.rs` (new)
-- `rust-now/agentgc/src/retrieve/mod.rs` (new — converts existing `retrieve.rs` into a module)
+- `rust-now/memgc/src/retrieve/bm25.rs` (new)
+- `rust-now/memgc/src/retrieve/mod.rs` (new — converts existing `retrieve.rs` into a module)
 - ~6 unit tests covering Okapi correctness + each token-bucket boundary
 
 Done when:
@@ -177,7 +177,7 @@ Done when:
 ### M8b-E — Concurrent hybrid recall (~1 day)
 
 ```rust
-// rust-now/agentgc/src/retrieve.rs (rewritten)
+// rust-now/memgc/src/retrieve.rs (rewritten)
 pub async fn retrieve_hybrid<S, E>(
     storage: &S,
     embedder: &E,
@@ -214,11 +214,11 @@ fn search_by_text(&self, scope: &str, text: &str, limit: usize)
 Default impls for both fall back to existing `query()` so `InMemoryStorage` works without changes. `PostgresStorage` overrides with native pgvector + Postgres FTS. `SqliteStorage` overrides BM25-only (vector returns Empty).
 
 Files touched:
-- `rust-now/agentgc/src/retrieve.rs` (extended)
-- `rust-now/agentgc/src/storage/mod.rs` (two new trait methods + defaults)
-- `rust-now/agentgc/src/storage/{in_memory,sqlite,postgres}.rs` (overrides)
-- `rust-now/agentgc/src/storage/contract.rs` (~5 new shared tests)
-- `rust-now/agentgc/src/agent.rs` (`AgentGC::retrieve_hybrid()` handle method)
+- `rust-now/memgc/src/retrieve.rs` (extended)
+- `rust-now/memgc/src/storage/mod.rs` (two new trait methods + defaults)
+- `rust-now/memgc/src/storage/{in_memory,sqlite,postgres}.rs` (overrides)
+- `rust-now/memgc/src/storage/contract.rs` (~5 new shared tests)
+- `rust-now/memgc/src/agent.rs` (`MemGC::retrieve_hybrid()` handle method)
 
 Done when:
 - A 4-doc corpus with one exact-keyword match and one semantic match returns both in top-k regardless of query phrasing
@@ -232,8 +232,8 @@ Borrow Mem0's formula `boost = 1.0 / (1.0 + 0.001 * (n - 1).pow(2))` where `n` i
 This rolls into the `diversity` component of the M7b score, so it's a `Memory::score` extension, not a new component. Documented in `Memory::score` rustdoc.
 
 Files touched:
-- `rust-now/agentgc/src/memory.rs` (extend score function)
-- `rust-now/agentgc/src/memory.rs` (~3 new tests)
+- `rust-now/memgc/src/memory.rs` (extend score function)
+- `rust-now/memgc/src/memory.rs` (~3 new tests)
 
 Done when:
 - A row tagged `["user"]` (n=1000) scores measurably lower on diversity than a row tagged `["dr_chen"]` (n=3)
@@ -244,7 +244,7 @@ Done when:
 Cumulative simplifier + reviewer pass on the full M8b diff (`047792f..HEAD-of-M8b`). Then:
 - PLAN.md M8b section
 - README.md update — flip "🔜 next" to "✅ shipped" for M8b row
-- competitor-comparison.md — three new rows (Vector retrieval / Hybrid recall / Calibrated retrieval) all `✅` for AgentGC
+- competitor-comparison.md — three new rows (Vector retrieval / Hybrid recall / Calibrated retrieval) all `✅` for MemGC
 
 Done when:
 - `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --lib` all green
@@ -277,20 +277,20 @@ Every system in our comparison matrix has a published number. We don't. After M8
 ### LME-A — Harness + dataset (~half day)
 
 ```rust
-// rust-now/agentgc/examples/longmemeval.rs (new)
+// rust-now/memgc/examples/longmemeval.rs (new)
 fn main() {
     let split = std::fs::read_to_string("benchmarks/lme_split_50_450.json").unwrap();
     let data = std::fs::read_to_string("benchmarks/longmemeval_s_cleaned.json").unwrap();
     // Parse, filter to held-out 450 (or dev 50 for tuning runs).
-    // For each conversation: extract every user/assistant turn into AgentGC.
+    // For each conversation: extract every user/assistant turn into MemGC.
     // For each question: retrieve top-5, check if labeled session is in top-5.
     // Emit R@5, R@10, NDCG@10, per-question-type breakdown.
 }
 ```
 
 Files touched:
-- `rust-now/agentgc/examples/longmemeval.rs` (new)
-- `rust-now/agentgc/benchmarks/lme_split_50_450.json` — copied verbatim from mempalace so our held-out 450 are bit-for-bit identical to theirs
+- `rust-now/memgc/examples/longmemeval.rs` (new)
+- `rust-now/memgc/benchmarks/lme_split_50_450.json` — copied verbatim from mempalace so our held-out 450 are bit-for-bit identical to theirs
 - Dataset itself: download script writes to `/tmp/longmemeval-data/`
 
 Done when:
@@ -325,7 +325,7 @@ Files touched:
 Done when:
 - Score reported truthfully, including methodology
 - README.md updated with the headline number
-- competitor-comparison.md gets a new "AgentGC LongMemEval R@5" row
+- competitor-comparison.md gets a new "MemGC LongMemEval R@5" row
 
 ### LME-D — Disclose (~half day)
 
@@ -354,7 +354,7 @@ Done when:
 
 ## Goal
 
-`uv add agentgc` from a fresh venv produces a working installation, and `import agentgc; agentgc.AgentGC.open(...)` runs without error.
+`uv add memgc` from a fresh venv produces a working installation, and `import memgc; memgc.MemGC.open(...)` runs without error.
 
 ## Out of scope
 
@@ -365,19 +365,19 @@ Done when:
 
 ### M9-A — Tooling + cross-compile (~1 day)
 
-`agentgc-bindings/` already has the uniffi UDL. Need:
+`memgc-bindings/` already has the uniffi UDL. Need:
 - `pyproject.toml` with `[tool.maturin]` config
 - `maturin develop` works locally on macOS
 - `maturin build --release --target aarch64-apple-darwin` produces a working `.whl`
 
 Files touched:
-- `rust-now/agentgc-bindings/pyproject.toml`
-- `rust-now/agentgc-bindings/maturin.toml` (if needed)
-- Possibly: rename `agentgc-bindings` → `agentgc-py` per ADR Q10
+- `rust-now/memgc-bindings/pyproject.toml`
+- `rust-now/memgc-bindings/maturin.toml` (if needed)
+- Possibly: rename `memgc-bindings` → `memgc-py` per ADR Q10
 
 Done when:
 - Local `maturin develop` produces an installable wheel
-- `pip install <local.whl>; python -c "import agentgc"` works on macOS
+- `pip install <local.whl>; python -c "import memgc"` works on macOS
 
 ### M9-B — CI cross-compile matrix (~1 day)
 
@@ -400,8 +400,8 @@ Publish to TestPyPI first to verify the package is well-formed:
 
 ```bash
 twine upload --repository testpypi target/wheels/*.whl
-uv pip install --index-url https://test.pypi.org/simple/ agentgc
-python -c "import agentgc; print(agentgc.__version__)"
+uv pip install --index-url https://test.pypi.org/simple/ memgc
+python -c "import memgc; print(memgc.__version__)"
 ```
 
 Done when:
@@ -413,8 +413,8 @@ Done when:
 Promote the same wheels to production PyPI. Update README and PLAN.md.
 
 Done when:
-- `uv add agentgc` works in a fresh project
-- The README "Installation" section's `uv add agentgc` command actually does what it says
+- `uv add memgc` works in a fresh project
+- The README "Installation" section's `uv add memgc` command actually does what it says
 - M9 row in PLAN.md flipped to ✅
 
 ### M9-E — Quickstart Python example tested live (~half day)
@@ -426,15 +426,15 @@ Files touched:
 - Validation doc
 
 Done when:
-- The exact code block in README.md runs without modification on a fresh `uv add agentgc` install
+- The exact code block in README.md runs without modification on a fresh `uv add memgc` install
 
 ## M9 risks
 
 | Risk | Mitigation |
 |---|---|
-| `agentgc` PyPI name unavailable | ADR Q10 picks a fallback (`agentgc-py`, `agentgc`); register early |
+| `memgc` PyPI name unavailable | ADR Q10 picks a fallback (`memgc-py`, `memgc`); register early |
 | License blocker — PyPI requires explicit terms | ADR Q11 locks license at publish; coordinate with the existing `LICENSE` file |
-| uniffi async constructor pattern doesn't survive packaging | Re-test `await AgentGC.open(...)` in the published wheel before flipping the roadmap |
+| uniffi async constructor pattern doesn't survive packaging | Re-test `await MemGC.open(...)` in the published wheel before flipping the roadmap |
 | Cross-compile flakiness on Windows | Drop Windows from M9 if blocking; ship as M9.1 follow-up |
 
 ---
@@ -443,9 +443,9 @@ Done when:
 
 ## Goal
 
-A read-only inspection tool for developers using AgentGC. Visualize memory state, score breakdown per row, lineage chains, sweep dry-run preview, and recent operation activity.
+A read-only inspection tool for developers using MemGC. Visualize memory state, score breakdown per row, lineage chains, sweep dry-run preview, and recent operation activity.
 
-This is **the first daemon-shaped thing AgentGC ships**. It's a separate `agentgc-ui` crate spawned ad-hoc by the developer (`agentgc-ui --storage sqlite:///app.db`), not a long-running runtime component. The library itself stays sync + stateless.
+This is **the first daemon-shaped thing MemGC ships**. It's a separate `memgc-ui` crate spawned ad-hoc by the developer (`memgc-ui --storage sqlite:///app.db`), not a long-running runtime component. The library itself stays sync + stateless.
 
 ## Out of scope
 
@@ -455,12 +455,12 @@ This is **the first daemon-shaped thing AgentGC ships**. It's a separate `agentg
 
 ## Phases
 
-### UI-A — `Storage::dry_sweep` + audit ring buffer primitives (~1 day, in `agentgc`)
+### UI-A — `Storage::dry_sweep` + audit ring buffer primitives (~1 day, in `memgc`)
 
 The UI needs two new core primitives:
 
 ```rust
-// rust-now/agentgc/src/storage/mod.rs
+// rust-now/memgc/src/storage/mod.rs
 fn dry_sweep(&self, config: &SweepConfig)
     -> impl Future<Output = Result<Vec<DrySweepRow>>> + Send;
 ```
@@ -482,16 +482,16 @@ pub struct ScoreBreakdown {
 Plus an opt-in audit ring buffer:
 
 ```rust
-let gc = AgentGC::new(storage, llm, "model").with_audit_log(1000);
+let gc = MemGC::new(storage, llm, "model").with_audit_log(1000);
 ```
 
 Records the last 1000 `extract`/`retrieve`/`consolidate`/`sweep`/`archive` operations as `AuditEntry { op, scope_or_id, ts, duration_ms }`. Pure in-process, no disk write, opt-in.
 
 Files touched:
-- `rust-now/agentgc/src/memory.rs` (`Memory::score_breakdown` returning `ScoreBreakdown`)
-- `rust-now/agentgc/src/storage/mod.rs` (`dry_sweep` trait method + `DrySweepRow` type)
-- `rust-now/agentgc/src/storage/{in_memory,sqlite,postgres}.rs` (overrides)
-- `rust-now/agentgc/src/agent.rs` (`with_audit_log` + `audit_entries()`)
+- `rust-now/memgc/src/memory.rs` (`Memory::score_breakdown` returning `ScoreBreakdown`)
+- `rust-now/memgc/src/storage/mod.rs` (`dry_sweep` trait method + `DrySweepRow` type)
+- `rust-now/memgc/src/storage/{in_memory,sqlite,postgres}.rs` (overrides)
+- `rust-now/memgc/src/agent.rs` (`with_audit_log` + `audit_entries()`)
 - ~5 new contract tests
 
 Done when:
@@ -499,13 +499,13 @@ Done when:
 - Score breakdown components sum to the score (within float epsilon)
 - Audit ring buffer is bounded and opt-in
 
-### UI-B — `agentgc-ui` crate scaffold (~half day)
+### UI-B — `memgc-ui` crate scaffold (~half day)
 
 ```
 rust-now/
-├── agentgc/
-├── agentgc-bindings/
-└── agentgc-ui/         (new)
+├── memgc/
+├── memgc-bindings/
+└── memgc-ui/         (new)
     ├── Cargo.toml
     ├── src/
     │   ├── main.rs           — Bun-style: thin Rust HTTP server using axum
@@ -528,12 +528,12 @@ rust-now/
 ```
 
 Files touched:
-- `rust-now/agentgc-ui/Cargo.toml` (new)
+- `rust-now/memgc-ui/Cargo.toml` (new)
 - `rust-now/Cargo.toml` (workspace member add)
-- React SPA bootstrapped from `bun create vite@latest agentgc-ui --template react-ts`
+- React SPA bootstrapped from `bun create vite@latest memgc-ui --template react-ts`
 
 Done when:
-- `cargo run -p agentgc-ui -- --storage sqlite::memory: --port 7676` boots and serves a placeholder HTML
+- `cargo run -p memgc-ui -- --storage sqlite::memory: --port 7676` boots and serves a placeholder HTML
 - React build pipeline runs in CI
 
 ### UI-C — Backend handlers (~1 day)
@@ -550,7 +550,7 @@ GET  /api/audit?limit=100                      → ring buffer
 ```
 
 Files touched:
-- `rust-now/agentgc-ui/src/handlers/*.rs`
+- `rust-now/memgc-ui/src/handlers/*.rs`
 - ~10 integration tests with `axum-test`
 
 Done when:
@@ -570,7 +570,7 @@ Five views:
 | **Recent activity** | Last 100 ops as a timeline (read-only audit log). |
 
 Files touched:
-- `agentgc-ui/ui/src/*.tsx`
+- `memgc-ui/ui/src/*.tsx`
 - Tailwind CSS for layout (per global CLAUDE.md)
 
 Done when:
@@ -580,8 +580,8 @@ Done when:
 
 ### UI-E — Bundle + smoke test (~half day)
 
-- `bun run build` produces static assets in `agentgc-ui/src/static/`
-- `cargo run -p agentgc-ui` serves the SPA + API on the same port
+- `bun run build` produces static assets in `memgc-ui/src/static/`
+- `cargo run -p memgc-ui` serves the SPA + API on the same port
 - A smoke-test script populates a SQLite database, boots the UI, hits all endpoints, screenshots each view
 
 Files touched:
@@ -589,7 +589,7 @@ Files touched:
 - `examples/seed_demo_db.rs` (new) — populates a SQLite DB with realistic test data
 
 Done when:
-- Single `agentgc-ui --storage sqlite:///path` command works end-to-end
+- Single `memgc-ui --storage sqlite:///path` command works end-to-end
 - README has a screenshot of the UI
 
 ## UI risks
@@ -641,14 +641,14 @@ If serial: **~13-17 days**.
 | Decision | Rationale | Locked |
 |---|---|---|
 | M8b before LongMemEval | LongMemEval's 80% target requires hybrid retrieval. Running it on keyword-only would produce a number we'd have to rerun. | ✅ |
-| LongMemEval before M9 | The README pitch is much stronger when "uv add agentgc; here's our 85% R@5" lands together. | ✅ |
-| Local UI last | UI needs `dry_sweep` + `score_breakdown` + audit log primitives, all of which ship as part of UI-A's `agentgc` work. Building UI first means bouncing between core + UI changes. | ✅ |
+| LongMemEval before M9 | The README pitch is much stronger when "uv add memgc; here's our 85% R@5" lands together. | ✅ |
+| Local UI last | UI needs `dry_sweep` + `score_breakdown` + audit log primitives, all of which ship as part of UI-A's `memgc` work. Building UI first means bouncing between core + UI changes. | ✅ |
 | TypeScript bindings deferred to M9b | uniffi doesn't generate TS natively. Choosing napi-rs vs WASM is its own ADR. Don't bundle. | ✅ |
 | SQLite vector backend rejected | sqlite-vss / libsql add deps and platform quirks for marginal value. Postgres is the answer. | Pending Q7 ADR |
 | `pgvector` ivfflat default `lists=100` | Standard pgvector tuning for ~10k-100k rows. Caller-tunable via URL. | Pending Q8 ADR |
 | Embedder trait async + batch | Matches `LlmClient::complete` shape. Batching amortizes per-call HTTP cost. | Pending Q9 ADR |
-| `agentgc` PyPI name (with `agentgc-py` fallback) | Preferred name; ADR Q10 picks fallback if taken. | Pending Q10 ADR |
-| Local UI is opt-in dev tool, not runtime daemon | Library stays sync + stateless. UI is `agentgc-ui` crate, ad-hoc spawn. | ✅ |
+| `memgc` PyPI name (with `memgc-py` fallback) | Preferred name; ADR Q10 picks fallback if taken. | Pending Q10 ADR |
+| Local UI is opt-in dev tool, not runtime daemon | Library stays sync + stateless. UI is `memgc-ui` crate, ad-hoc spawn. | ✅ |
 
 ---
 
@@ -660,7 +660,7 @@ If serial: **~13-17 days**.
 | Embedder cost in tests | M8b-B | Medium | Low | wiremock with canned responses |
 | LongMemEval below 70% | LME-C | Medium | High | Investigate per-type breakdown; M8b iterate |
 | LongMemEval contamination (held-out tuned on) | LME-B/C | Low | High | Lock dev-only iteration loop, audit at LME-C |
-| `agentgc` PyPI name taken | M9-A | Medium | Low | Q10 ADR picks fallback |
+| `memgc` PyPI name taken | M9-A | Medium | Low | Q10 ADR picks fallback |
 | TypeScript bindings under-baked at M9 | M9 scope | Low | Low | Explicitly deferred to M9b |
 | UI ships first daemon | UI scope | Certain | Low | Already accepted; clearly scoped as opt-in dev tool |
 | Audit ring buffer perf | UI-A | Low | Low | Bounded `VecDeque`, no disk write |
@@ -673,8 +673,8 @@ All four boxes checked when:
 
 - [ ] M8b — vector retrieval (`PostgresStorage` + hybrid recall + adaptive sigmoid + entity boost) ships with ~200 tests passing
 - [ ] LongMemEval ≥ 80% R@5 on held-out 450, disclosed honestly in `docs/validation/<date>-longmemeval-held-out.md`
-- [ ] M9 — `uv add agentgc` works from a fresh venv on macOS + Linux + Windows
-- [ ] Local UI — `agentgc-ui --storage sqlite://path` boots, all 5 views render correctly, README has a screenshot
+- [ ] M9 — `uv add memgc` works from a fresh venv on macOS + Linux + Windows
+- [ ] Local UI — `memgc-ui --storage sqlite://path` boots, all 5 views render correctly, README has a screenshot
 
 Estimated total: **~13-17 focused days serial, ~10-13 days with M9 + UI parallelized.**
 

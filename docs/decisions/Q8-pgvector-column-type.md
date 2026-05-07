@@ -28,7 +28,7 @@ Every benchmark in our comparison matrix that ships Postgres uses pgvector:
 - MemOS's vec_dbs adapter list includes pgvector.
 - The OMEGA, Mastra, Zep deployments all support it.
 
-A user installing `pgvector/pgvector:pg16` for AgentGC is doing the same thing they'd do for any of these systems. We're not asking for new infra — we're using the standard infra they already know.
+A user installing `pgvector/pgvector:pg16` for MemGC is doing the same thing they'd do for any of these systems. We're not asking for new infra — we're using the standard infra they already know.
 
 ### Index support is the real prize
 
@@ -36,14 +36,14 @@ Option B (BYTEA) has no usable index. Cosine top-k against 100k rows means:
 - **Option A:** ~3-5 ms with `ivfflat` (`lists=100`), most cost in the index lookup.
 - **Option B:** ~200-500 ms because we read all 100k blobs, decode to `Vec<f32>`, score each, sort. Memory pressure too — the per-scope rowset balloons.
 
-For a benchmark where M8b's job is to make AgentGC actually retrievable at production speed, Option B is a non-starter.
+For a benchmark where M8b's job is to make MemGC actually retrievable at production speed, Option B is a non-starter.
 
 ### Native type makes the SQL portable
 
 `embedding <=> $1` is the cosine-distance operator. Code reads naturally:
 
 ```sql
-SELECT * FROM agentgc_memories
+SELECT * FROM memgc_memories
 WHERE scope = $1 AND status = 'active'
 ORDER BY embedding <=> $2
 LIMIT $3
@@ -62,7 +62,7 @@ Two pgvector index types are supported:
 | `ivfflat` | fast | fast (with right `probes`) | Up to ~1M rows. Approximate. |
 | `hnsw` | slow | very fast | Larger / more demanding. Approximate. |
 
-For AgentGC's expected per-scope size (~10k-100k rows), `ivfflat` is the right default. The `lists` parameter is the count of clusters — pgvector recommends `rows / 1000` as a starting point. We default to `lists = 100`, exposed via `PostgresStorage::open_with_index_params(...)` for callers who need to tune.
+For MemGC's expected per-scope size (~10k-100k rows), `ivfflat` is the right default. The `lists` parameter is the count of clusters — pgvector recommends `rows / 1000` as a starting point. We default to `lists = 100`, exposed via `PostgresStorage::open_with_index_params(...)` for callers who need to tune.
 
 **Locked default:** `CREATE INDEX ... USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100)`.
 
@@ -99,7 +99,7 @@ impl Default for PgVectorIndexParams {
 
 ## What about dimensions?
 
-The `vector(N)` column type fixes `N` at table creation. AgentGC's `PostgresStorage::open(url, dimensions)` constructor takes `dimensions` because the caller knows their embedder's output size before connecting.
+The `vector(N)` column type fixes `N` at table creation. MemGC's `PostgresStorage::open(url, dimensions)` constructor takes `dimensions` because the caller knows their embedder's output size before connecting.
 
 Mismatched dimensions later (e.g. caller switches embedder from 1536-dim OpenAI to 1024-dim BGE) is a hard error: pgvector's `INSERT` into a `vector(1536)` column with a 1024-dim value fails at write time with a constraint violation. That's the right failure mode — silent dimension mismatch is worse than a loud INSERT failure.
 

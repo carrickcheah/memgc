@@ -10,7 +10,7 @@ function NotFound() {
           <div className="eyebrow" style={{margin:'0 auto 24px', display:'inline-block'}}>404</div>
           <h1 className="h1" style={{textAlign:'center'}}>Page not found.</h1>
           <p className="lede" style={{maxWidth:520, margin:'0 auto 36px'}}>
-            That URL doesn't match any AgentGC docs page. Maybe a typo, maybe an old link.
+            That URL doesn't match any MemGC docs page. Maybe a typo, maybe an old link.
             Try a search, or head back to the introduction.
           </p>
           <div style={{display:'flex', gap:10, justifyContent:'center', flexWrap:'wrap'}}>
@@ -27,7 +27,7 @@ function NotFound() {
             <div style={{display:'flex', flexDirection:'column', gap:8}}>
               <a href="quickstart.html" className="card" style={{padding:'14px 18px'}}>
                 <strong style={{fontSize:14}}>Quickstart</strong>
-                <span style={{fontSize:13, color:'var(--ink-3)', display:'block', marginTop:2}}>uv add agentgc and your first call</span>
+                <span style={{fontSize:13, color:'var(--ink-3)', display:'block', marginTop:2}}>uv add memgc and your first call</span>
               </a>
               <a href="api.html" className="card" style={{padding:'14px 18px'}}>
                 <strong style={{fontSize:14}}>API reference</strong>

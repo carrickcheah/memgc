@@ -1,0 +1,20 @@
+[package]
+name = "memgc-bindings-napi"
+version = "0.0.2"
+edition = "2024"
+license = "Apache-2.0"
+description = "MemGC bindings — Node.js / Bun via napi-rs."
+rust-version = "1.95.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+memgc = { path = "../memgc" }
+napi = { version = "2.16", default-features = false, features = ["napi4", "async", "tokio_rt"] }
+napi-derive = "2.16"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[build-dependencies]
+napi-build = "2"

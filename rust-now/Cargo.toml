@@ -1,24 +1,24 @@
 [workspace]
 resolver = "2"
-members = ["agentgc", "agentgc-bindings", "agentgc-bindings-napi", "agentgc-ui"]
+members = ["memgc", "memgc-bindings", "memgc-bindings-napi", "memgc-ui"]
 
 # Release-profile tuning applies to all members. The motivation is the
 # napi-rs `.node` binary distributed via npm — smaller artifacts mean
-# faster `bun add agentgc` installs. The other crates (agentgc
-# rlib, agentgc-ui binary) inherit the same tuning at no cost.
+# faster `bun add memgc` installs. The other crates (memgc
+# rlib, memgc-ui binary) inherit the same tuning at no cost.
 [profile.release]
 lto = true
 strip = "symbols"
 codegen-units = 1
 
-# uniffi (agentgc-bindings) embeds metadata into the .so / .dylib that
+# uniffi (memgc-bindings) embeds metadata into the .so / .dylib that
 # `uniffi-bindgen --library` reads at wheel-build time. On Linux ELF,
 # `strip = "symbols"` removes those sections — uniffi-bindgen runs
 # silently and produces an empty wrapper, so the wheel ships without
-# the Python AgentGc class. macOS Mach-O is more permissive, which is
+# the Python MemGc class. macOS Mach-O is more permissive, which is
 # why local builds worked while the manylinux runner build did not.
 # Override: keep symbols on this crate only.
-[profile.release.package.agentgc-bindings]
+[profile.release.package.memgc-bindings]
 # Keep symbols (uniffi-bindgen looks them up by name to extract
 # metadata at wheel-build time); 'debuginfo' removes DWARF without
 # touching the symbol table, which gets the .so back to ~9MB

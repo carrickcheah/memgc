@@ -1,4 +1,4 @@
-# AgentGC validation — 4 text-agent scenarios
+# MemGC validation — 4 text-agent scenarios
 
 Generated: 2026-05-04T11:27:51.618741+00:00
 Model: gpt-5.5
@@ -18,13 +18,13 @@ Devin/Claude-Code-style agent fixing a Rust compile error. Multiple edit/run/err
 - Compression: 4.06× 
 
 **Cost projection — history grows** (100 turns, prompt grows linearly)
-- Without AgentGC: $7.37
-- With AgentGC (consolidate every 10): $0.07
+- Without MemGC: $7.37
+- With MemGC (consolidate every 10): $0.07
 - **Savings: $7.30 (102.1× cheaper)**
 
 **Cost projection — cache-trap** (100 turns, steady-state prompt, mutation rate 30%, cache discount 10%)
-- Without AgentGC: $0.0540
-- With AgentGC: $0.0495
+- Without MemGC: $0.0540
+- With MemGC: $0.0495
 - **Savings: $0.0045 (1.1× cheaper)**
 
 **Output AgentState**:
@@ -50,13 +50,13 @@ Support agent walking a customer through a refund. Multiple back-and-forth, hits
 - Compression: 1.41× 
 
 **Cost projection — history grows** (100 turns, prompt grows linearly)
-- Without AgentGC: $8.71
-- With AgentGC (consolidate every 10): $0.21
+- Without MemGC: $8.71
+- With MemGC (consolidate every 10): $0.21
 - **Savings: $8.50 (40.8× cheaper)**
 
 **Cost projection — cache-trap** (100 turns, steady-state prompt, mutation rate 30%, cache discount 10%)
-- Without AgentGC: $0.0638
-- With AgentGC: $0.1361
+- Without MemGC: $0.0638
+- With MemGC: $0.1361
 - **Savings: $-0.0722 (0.5× cheaper)**
 
 **Output AgentState**:
@@ -92,13 +92,13 @@ Agent answering 'compare Rust vs Go for backend services' by fetching multiple w
 - Compression: 2.07× 
 
 **Cost projection — history grows** (100 turns, prompt grows linearly)
-- Without AgentGC: $9.27
-- With AgentGC (consolidate every 10): $0.16
+- Without MemGC: $9.27
+- With MemGC (consolidate every 10): $0.16
 - **Savings: $9.11 (57.9× cheaper)**
 
 **Cost projection — cache-trap** (100 turns, steady-state prompt, mutation rate 30%, cache discount 10%)
-- Without AgentGC: $0.0679
-- With AgentGC: $0.1042
+- Without MemGC: $0.0679
+- With MemGC: $0.1042
 - **Savings: $-0.0363 (0.7× cheaper)**
 
 **Output AgentState**:
@@ -132,13 +132,13 @@ Multi-day schedule planning: lookup calendar, propose times, confirm, set remind
 - Compression: 2.99× 
 
 **Cost projection — history grows** (100 turns, prompt grows linearly)
-- Without AgentGC: $7.78
-- With AgentGC (consolidate every 10): $0.10
+- Without MemGC: $7.78
+- With MemGC (consolidate every 10): $0.10
 - **Savings: $7.68 (79.5× cheaper)**
 
 **Cost projection — cache-trap** (100 turns, steady-state prompt, mutation rate 30%, cache discount 10%)
-- Without AgentGC: $0.0570
-- With AgentGC: $0.0654
+- Without MemGC: $0.0570
+- With MemGC: $0.0654
 - **Savings: $-0.0084 (0.9× cheaper)**
 
 **Output AgentState**:
@@ -158,7 +158,7 @@ context_history:
 ## Summary — history-growth projection
 
 Models the case where conversation history accumulates turn-by-turn.
-Worst case for the naive approach. Best case for AgentGC.
+Worst case for the naive approach. Best case for MemGC.
 
 | Scenario | In tok | Out tok | Latency | Without GC | With GC | Savings |
 |---|---|---|---|---|---|---|
@@ -173,7 +173,7 @@ Worst case for the naive approach. Best case for AgentGC.
 
 Models a steady-state prompt with prompt caching enabled at 10% cache discount,
 where the agent mutates early state 30% of turns (autonomous agents typical).
-AgentGC's small prompt makes cache invalidation cheap.
+MemGC's small prompt makes cache invalidation cheap.
 
 | Scenario | In tok | Out tok | Without GC | With GC | Savings |
 |---|---|---|---|---|---|

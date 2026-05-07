@@ -83,7 +83,7 @@ $ AZURE_EMBEDDING_API_KEY=<your-key> \\
           <h1 className="h1">LongMemEval R@5 = <em>0.984.</em></h1>
           <p className="lede">
             On the 450-question LongMemEval-S held-out split — the same partition mempalace, Mem0,
-            and the rest of the field benchmark against — AgentGC's hybrid retrieval recovers the
+            and the rest of the field benchmark against — MemGC's hybrid retrieval recovers the
             answer-bearing session in the top 5 results <strong>98.4% of the time</strong>. Pure
             retrieval, no LLM rerank, single locked-config run.
           </p>
@@ -106,7 +106,7 @@ $ AZURE_EMBEDDING_API_KEY=<your-key> \\
           <h2 id="tldr" className="h2">TL;DR</h2>
           <p>
             450 questions. Each question hides its answer somewhere in ~50 past conversation
-            sessions (~25,000 tokens of haystack per question). For each question, AgentGC
+            sessions (~25,000 tokens of haystack per question). For each question, MemGC
             ingests every session as a Memory row, embeds them via Azure{' '}
             <code>text-embedding-3-large</code>, runs hybrid retrieval, and we check whether any
             of the top-5 results matches the labelled answer-session ids. <strong>443 out of 450
@@ -116,7 +116,7 @@ $ AZURE_EMBEDDING_API_KEY=<your-key> \\
           <Callout type="info" title="Caveat: this is recall, not end-to-end QA">
             Most published competitor numbers (Mem0 93.4%, Mastra 94.87%, EverMemOS 83.0%) are
             <em> end-to-end answer accuracy</em> through a full RAG pipeline including the LLM
-            generation step. AgentGC's 98.4% is <em>retrieval recall@5</em> — did we surface the
+            generation step. MemGC's 98.4% is <em>retrieval recall@5</em> — did we surface the
             right session, ignoring whether the LLM then composed a correct answer. They're
             related but not directly comparable.
           </Callout>
@@ -160,7 +160,7 @@ $ AZURE_EMBEDDING_API_KEY=<your-key> \\
           <h2 id="per-type" className="h2">Per question_type</h2>
           <p>
             LongMemEval splits questions across six categories that test different memory
-            abilities. AgentGC scores 1.000 on three of them and 0.94+ on all of them — but the
+            abilities. MemGC scores 1.000 on three of them and 0.94+ on all of them — but the
             residual misses cluster:
           </p>
 
@@ -211,7 +211,7 @@ $ AZURE_EMBEDDING_API_KEY=<your-key> \\
             the 450-question held-out split. Tuning the config on the held-out partition is the
             standard way to inflate benchmark numbers — we explicitly didn't.
           </p>
-          <CodeBlock filename="agentgc_core::retrieve::RetrieveConfig" code={configCode.code} raw={configCode.raw} />
+          <CodeBlock filename="memgc_core::retrieve::RetrieveConfig" code={configCode.code} raw={configCode.raw} />
 
           <ul>
             <li><strong>Embedder</strong>: Azure OpenAI <code>text-embedding-3-large</code>, 3072-dim</li>
@@ -246,9 +246,9 @@ $ AZURE_EMBEDDING_API_KEY=<your-key> \\
                   ['OpenAI ChatGPT memory', '52.9%', 'end-to-end QA accuracy'],
                   ['mempalace (raw)', '~50% R@5', 'retrieval recall'],
                   ['mempalace (hybrid_v4)', '~79% R@5', 'retrieval recall'],
-                  ['AgentGC', '98.4% R@5', 'retrieval recall'],
+                  ['MemGC', '98.4% R@5', 'retrieval recall'],
                 ].map(([sys, score, metric], i) => {
-                  const hl = sys === 'AgentGC';
+                  const hl = sys === 'MemGC';
                   return (
                     <tr key={sys} style={{borderBottom:'1px solid var(--line)', background: hl ? 'var(--accent-soft)' : 'transparent'}}>
                       <td style={{padding:'10px 14px 10px 0', fontWeight: hl ? 600 : 400, color: hl ? 'var(--accent-ink)' : 'var(--ink)'}}>{hl && '★ '}{sys}</td>
@@ -260,7 +260,7 @@ $ AZURE_EMBEDDING_API_KEY=<your-key> \\
               </tbody>
             </table>
             <figcaption style={{marginTop:16, fontSize:12.5, color:'var(--ink-3)', fontStyle:'italic', fontFamily:'var(--font-serif)', textAlign:'center'}}>
-              Most others' scores are answer accuracy (LLM in the loop). AgentGC's 0.984 is whether the right session was found. A fair head-to-head re-runs mempalace with text-embedding-3-large.
+              Most others' scores are answer accuracy (LLM in the loop). MemGC's 0.984 is whether the right session was found. A fair head-to-head re-runs mempalace with text-embedding-3-large.
             </figcaption>
           </figure>
 

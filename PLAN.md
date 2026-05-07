@@ -1,4 +1,4 @@
-# AgentGC Build Plan
+# MemGC Build Plan
 
 **Status:** locked-in pivot from Python prototype to Rust-first production code.
 **Workspace root:** `rust-now/`
@@ -9,11 +9,11 @@
 ## Layout
 
 ```
-agentgc/
+memgc/
 ├── rust-now/                         # Cargo workspace root
 │   ├── Cargo.toml                    # workspace manifest
 │   ├── rust-toolchain.toml           # pins 1.95.0
-│   ├── agentgc/                 # the brain (closed-source target)
+│   ├── memgc/                 # the brain (closed-source target)
 │   │   ├── Cargo.toml
 │   │   └── src/
 │   │       ├── lib.rs
@@ -24,14 +24,14 @@ agentgc/
 │   │       ├── retrieve.rs           # M4
 │   │       ├── governor.rs           # M5
 │   │       └── llm.rs                # LlmClient trait — used by M3+
-│   └── agentgc-bindings/             # uniffi — added in M6, NOT created yet
+│   └── memgc-bindings/             # uniffi — added in M6, NOT created yet
 ├── docs/                             # README assets, unchanged
 ├── README.md                         # positioning, unchanged for now
 ├── CLAUDE.md                         # operational guide, will be rewritten post-M1
 └── PLAN.md                           # this file
 ```
 
-`agentgc-bindings` is **not** scaffolded yet. It comes in at M6, once the core has a stable surface to bind.
+`memgc-bindings` is **not** scaffolded yet. It comes in at M6, once the core has a stable surface to bind.
 
 ---
 
@@ -44,7 +44,7 @@ Each milestone has a hard "go/no-go" gate. We do not start the next milestone un
 **What:** Define `AgentState`, `ActiveTask`, `Artifact`, `ContextEntry` as serde structs. Round-trip tests against the canonical example from the master plan.
 
 **Done when:**
-- `cargo test --package agentgc` green
+- `cargo test --package memgc` green
 - Master-plan YAML parses → struct → re-serializes → parses again, structurally equal
 - Optional fields (`active_task`, empty `learned_rules`) handled with `#[serde(default)]` / `Option`
 - Edge case: `relevance: 0` round-trips (it's the "drop" sentinel)
@@ -79,7 +79,7 @@ Each milestone has a hard "go/no-go" gate. We do not start the next milestone un
 - A noisy 5k-token sample log compresses to a <500-token YAML `AgentState`
 - The output deserializes without error
 - A "facts preservation" test passes: 3 known facts in the input appear in `learned_rules` or `context_history` of the output
-- Terminal output matches the spec: `[AgentGC] Compressed N tokens into M tokens.`
+- Terminal output matches the spec: `[MemGC] Compressed N tokens into M tokens.`
 
 **Estimated effort:** unknown — this is where the prototype-vs-production tradeoff bites. Plan ~3–10 days of prompt iteration.
 
@@ -114,11 +114,11 @@ Each milestone has a hard "go/no-go" gate. We do not start the next milestone un
 
 ### M6 — uniffi bindings (Python first)
 
-**What:** Add `agentgc-bindings` crate. Define UDL. Generate Python wheel.
+**What:** Add `memgc-bindings` crate. Define UDL. Generate Python wheel.
 
 **Done when:**
 - `cd rust-now && cargo build --release && uniffi-bindgen generate ...` produces a wheel
-- From a fresh `uv venv`, `uv pip install <wheel> && uv run python -c "from agentgc import AgentGC; ..."` works
+- From a fresh `uv venv`, `uv pip install <wheel> && uv run python -c "from memgc import MemGC; ..."` works
 - The Python surface matches the SDK example in the master plan: `gc.consolidate(agent_id=..., payload=..., llm_client=..., model=...)`
 
 **Estimated effort:** ~150 lines of UDL + binding glue. uniffi does the heavy lifting.
@@ -305,14 +305,14 @@ Seven shipped pieces (one ADR set, six code milestones):
 
 ### M9b — TypeScript bindings via napi-rs (✅ shipped 2026-05-05)
 
-`bun add agentgc` ships the same engine as `uv add agentgc`, via a
-napi-rs Node binding wrapping `agentgc`. v0.0.2 ships
+`bun add memgc` ships the same engine as `uv add memgc`, via a
+napi-rs Node binding wrapping `memgc`. v0.0.2 ships
 linux-x64-gnu only — the umbrella package bundles the .node binary
 directly (single trusted-publisher pattern). macOS arm64+x64 +
 Windows x64 are deferred to M9.1, when additional self-hosted
 runners can build them or GitHub Actions billing is restored.
 
-CI runs on the Azure VM self-hosted runner (`agentgc-azure-runner`),
+CI runs on the Azure VM self-hosted runner (`memgc-azure-runner`),
 mirroring the carrickcheah/ai-contact-bun pattern. The publish
 workflow uses npm OIDC trusted publishing without `--provenance`
 (sigstore requires github-hosted runners for provenance signing —
@@ -333,7 +333,7 @@ These are decisions the master plan didn't fully answer. We resolve them in writ
 
 **Decision: trait-based plug-in interface, with three first-class pre-built implementations.**
 
-- Define `trait LlmClient` in `agentgc::llm` with a single `async fn complete(...)` method.
+- Define `trait LlmClient` in `memgc::llm` with a single `async fn complete(...)` method.
 - Ship `AnthropicClient`, `OpenAIClient`, and `AzureOpenAIClient` as separate public types (each with its own quickstart, error notes, and test file). `OpenAIClient` and `AzureOpenAIClient` share a private HTTP helper internally — DRY internals, distinct DX externally.
 - The trait does **not** expose temperature / top_p / stop_sequences — `consolidate()` controls hyperparameters internally to avoid "my temperature setting broke compression" support burden.
 - v1 scope is non-streaming, no tool calling, no vision, no Anthropic prompt caching.
@@ -399,13 +399,13 @@ Schema mapping (SQLite → Postgres):
 | `embedding` | BLOB | `vector(768)` if pgvector available, else BYTEA |
 
 Migrations:
-- Hand-written per backend in `crates/agentgc/migrations/{sqlite,postgres}/001_init.sql`
+- Hand-written per backend in `crates/memgc/migrations/{sqlite,postgres}/001_init.sql`
 - Run via `sqlx::migrate!()` on first connect
-- Default table prefix: `agentgc_` (e.g., `agentgc_memories`); configurable via `.with_table_prefix(...)`
+- Default table prefix: `memgc_` (e.g., `memgc_memories`); configurable via `.with_table_prefix(...)`
 - pgvector detection: try `CREATE EXTENSION IF NOT EXISTS vector`, fall back to BYTEA + Rust-side cosine similarity if permission denied
 - Opt out: `.migrate(false)` builder flag for environments where DBAs run DDL manually
 
-User permissions documented in README: `CREATE TABLE` + `CREATE INDEX` for migration only (revocable after first run); ongoing requires only `SELECT/INSERT/UPDATE/DELETE` on `agentgc_*` tables.
+User permissions documented in README: `CREATE TABLE` + `CREATE INDEX` for migration only (revocable after first run); ongoing requires only `SELECT/INSERT/UPDATE/DELETE` on `memgc_*` tables.
 
 ### Q5 — What's in the consolidation system prompt?
 
@@ -427,7 +427,7 @@ The riskiest part of M3. Cannot be answered up front — needs iteration on a re
 | Tokenization | `tiktoken-rs` |
 | HTTP | `reqwest` (rustls, no openssl dep) |
 | SQLite | `rusqlite` with `bundled` feature |
-| Tests | `cargo test`; integration tests live in `agentgc/tests/` |
+| Tests | `cargo test`; integration tests live in `memgc/tests/` |
 | Commits | Conventional Commits + `Co-Authored-By: Claude Opus 4.7 (1M context)` trailer |
 
 ---
@@ -440,7 +440,7 @@ The riskiest part of M3. Cannot be answered up front — needs iteration on a re
 - License-key issuance and payment integration (M5 is just *validation*)
 - Multi-tenant memory sharing across agent fleets
 - Vector embeddings for `retrieve()` (M4 is keyword-only; embeddings are a future stretch)
-- Docker images and `agentgc serve` mode
+- Docker images and `memgc serve` mode
 - LangChain / LlamaIndex / framework integrations
 
 ---
@@ -454,5 +454,5 @@ When something in this plan changes, log it here with a date so future-us can au
 - **2026-05-04** — Q2 (Memory shape) locked: two types — `Memory` (atomic, stored) + `AgentState` (snapshot, generated). Reasoning in `docs/decisions/Q2-memory-shape.md`. OpenClaw architecture reviewed and selectively borrowed (steal/skip list in chat history).
 - **2026-05-04** — Q3 (Tokenization) locked: `tiktoken-rs`, ±15% accuracy is sufficient for governor enforcement. Used informationally before the 1,000-free-uses cap; enforcement after.
 - **2026-05-04** — Q4 (SQLite schema) locked: normalized columns + JSON `tags`/`metadata`, composite indexes leading with `scope`.
-- **2026-05-04** — Q4b (Postgres adapter) locked: Postgres-native types (UUID, TIMESTAMPTZ, JSONB, pgvector if available with BYTEA fallback), auto-migrate on first connect, `agentgc_` table prefix, opt-out flag for DBA-managed environments.
-- **2026-05-05** — Q10 (TypeScript FFI mechanism) locked: **napi-rs** picked over WASM / uniffi-RN / neon. New workspace crate `agentgc-bindings-napi` coexists with the uniffi (Python) crate; sqlx native syscalls work; Bun-compatible; auto-generated TS declarations. Drives M9b's crate layout and CI matrix. Full reasoning in [`docs/decisions/Q10-typescript-ffi.md`](docs/decisions/Q10-typescript-ffi.md).
+- **2026-05-04** — Q4b (Postgres adapter) locked: Postgres-native types (UUID, TIMESTAMPTZ, JSONB, pgvector if available with BYTEA fallback), auto-migrate on first connect, `memgc_` table prefix, opt-out flag for DBA-managed environments.
+- **2026-05-05** — Q10 (TypeScript FFI mechanism) locked: **napi-rs** picked over WASM / uniffi-RN / neon. New workspace crate `memgc-bindings-napi` coexists with the uniffi (Python) crate; sqlx native syscalls work; Bun-compatible; auto-generated TS declarations. Drives M9b's crate layout and CI matrix. Full reasoning in [`docs/decisions/Q10-typescript-ffi.md`](docs/decisions/Q10-typescript-ffi.md).

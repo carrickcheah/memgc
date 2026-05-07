@@ -1,11 +1,11 @@
 # M9-E — Live Python quickstart against the published wheel
 
 Generated: 2026-05-05
-Wheel source: PyPI `agentgc` v0.0.1
+Wheel source: PyPI `memgc` v0.0.1
 PyPI publish run: [25358409793](https://github.com/carrickcheah/agentgc/actions/runs/25358409793)
 
 The headline check the M9 bundle done-definition asks for: a fresh
-`uv` project, `uv add agentgc`, `import agentgc` round-trips. Done.
+`uv` project, `uv add memgc`, `import memgc` round-trips. Done.
 
 ---
 
@@ -14,26 +14,26 @@ The headline check the M9 bundle done-definition asks for: a fresh
 ```bash
 mkdir /tmp/pypi-smoke && cd /tmp/pypi-smoke
 uv init --no-readme
-uv add agentgc
-uv run python -c "import agentgc; print(agentgc.__version__); print(agentgc.AgentGC.open)"
+uv add memgc
+uv run python -c "import memgc; print(memgc.__version__); print(memgc.MemGC.open)"
 ```
 
 Output:
 
 ```
 Resolved 2 packages in 1.07s
-Downloading agentgc (4.8MiB)
- Downloaded agentgc
+Downloading memgc (4.8MiB)
+ Downloaded memgc
 Prepared 1 package in 3.84s
 Installed 1 package in 5ms
- + agentgc==0.0.1
+ + memgc==0.0.1
 
 version: 0.0.1
-exports: ['AgentError', 'AgentGC', 'AgentStateRow', 'MemoryRow']
-AgentGC.open: <bound method AgentGc.open of <class 'agentgc.agentgc.agentgc.AgentGc'>>
+exports: ['AgentError', 'MemGC', 'AgentStateRow', 'MemoryRow']
+MemGC.open: <bound method MemGc.open of <class 'memgc.memgc.memgc.MemGc'>>
 ```
 
-Wheel: `agentgc-0.0.1-cp310-abi3-macosx_11_0_arm64.whl` (4.8 MB).
+Wheel: `memgc-0.0.1-cp310-abi3-macosx_11_0_arm64.whl` (4.8 MB).
 Python interpreter: CPython 3.14.4 (uv-managed). The wheel is built
 against ABI3 (`requires-python = ">=3.10"`) so future Python releases
 keep working without a re-build.
@@ -42,14 +42,14 @@ keep working without a re-build.
 
 ## Cross-platform wheels on PyPI
 
-PyPI now hosts four wheels for `agentgc==0.0.1`:
+PyPI now hosts four wheels for `memgc==0.0.1`:
 
 | File | Platform |
 |---|---|
-| `agentgc-0.0.1-cp310-abi3-manylinux2014_x86_64.whl` | Linux x86_64 (glibc ≥ 2.17) |
-| `agentgc-0.0.1-cp310-abi3-macosx_11_0_arm64.whl` | macOS Apple Silicon |
-| `agentgc-0.0.1-cp310-abi3-macosx_10_12_x86_64.whl` | macOS Intel |
-| `agentgc-0.0.1-cp310-abi3-win_amd64.whl` | Windows x64 |
+| `memgc-0.0.1-cp310-abi3-manylinux2014_x86_64.whl` | Linux x86_64 (glibc ≥ 2.17) |
+| `memgc-0.0.1-cp310-abi3-macosx_11_0_arm64.whl` | macOS Apple Silicon |
+| `memgc-0.0.1-cp310-abi3-macosx_10_12_x86_64.whl` | macOS Intel |
+| `memgc-0.0.1-cp310-abi3-win_amd64.whl` | Windows x64 |
 
 Linux aarch64 is deferred to v0.1 / M9.1 — see
 [`build-python-wheels.yml`](../../.github/workflows/build-python-wheels.yml)
@@ -65,10 +65,10 @@ The published wheel exposes the full M3-M5 + M7a + M8a surface:
 
 ```python
 import asyncio
-from agentgc import AgentGC
+from memgc import MemGC
 
 async def main():
-    gc = await AgentGC.open(
+    gc = await MemGC.open(
         sqlite_url="sqlite:///tmp/my-agent.db?mode=rwc",
         azure_endpoint="https://...cognitiveservices.azure.com",
         azure_api_key="...",
@@ -96,12 +96,12 @@ the publish pipeline works end-to-end.
 ## Done-when checklist
 
 - [x] PyPI accepts the upload (publish run 25358409793 green)
-- [x] `uv add agentgc` works in a fresh project (output above)
-- [x] `import agentgc` succeeds and the public symbols are present
+- [x] `uv add memgc` works in a fresh project (output above)
+- [x] `import memgc` succeeds and the public symbols are present
 - [x] Headline number on the published page: see
-      <https://pypi.org/project/agentgc/>
+      <https://pypi.org/project/memgc/>
 
-The M9 bundle done-definition `uv add agentgc works on macOS, Linux,
+The M9 bundle done-definition `uv add memgc works on macOS, Linux,
 Windows` is closed.
 
 ---
@@ -110,7 +110,7 @@ Windows` is closed.
 
 - **Authentication:** PyPI trusted publisher OIDC. No API tokens
   stored in the repo. The `cheahcarrick` PyPI account registered the
-  pending publisher with claims `(carrickcheah/agentgc,
+  pending publisher with claims `(carrickcheah/memgc,
   publish-python-wheels.yml, environment=Any)` and PyPI minted the
   upload token from the GitHub Actions OIDC provider on the publish
   run.

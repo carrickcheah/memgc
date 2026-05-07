@@ -73,7 +73,7 @@ function Topbar({ onSearch, theme, setTheme, section, onMenuToggle }) {
       </button>
       <a className="brand" href="index.html">
         <div className="brand-mark">G</div>
-        <span>AgentGC</span>
+        <span>MemGC</span>
         <span className="brand-tag">v0.0.2</span>
       </a>
       <nav className="topnav">
@@ -98,8 +98,8 @@ function Topbar({ onSearch, theme, setTheme, section, onMenuToggle }) {
         <button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Toggle theme">
           <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
         </button>
-        <a className="btn-primary" href="https://pypi.org/project/agentgc/" target="_blank" rel="noreferrer">
-          uv add agentgc <Icon name="arrowR" size={12} stroke={2} />
+        <a className="btn-primary" href="https://pypi.org/project/memgc/" target="_blank" rel="noreferrer">
+          uv add memgc <Icon name="arrowR" size={12} stroke={2} />
         </a>
       </div>
     </header>
@@ -129,7 +129,7 @@ const NAV = [
     title: 'Reference',
     items: [
       { label: 'Public API', href: 'api.html', id: 'api' },
-      { label: 'AgentGC handle', href: 'api.html#agentgc', id: 'api-agentgc' },
+      { label: 'MemGC handle', href: 'api.html#memgc', id: 'api-memgc' },
       { label: 'Memory', href: 'api.html#memory', id: 'api-memory' },
       { label: 'Storage trait', href: 'api.html#storage', id: 'api-storage' },
       { label: 'Embedder trait', href: 'api.html#embedder', id: 'api-embedder' },
@@ -146,7 +146,7 @@ const NAV = [
     items: [
       { label: 'License (Apache 2.0)', href: 'license.html', id: 'license' },
       { label: 'GitHub', href: 'https://github.com/carrickcheah/agentgc', id: 'github' },
-      { label: 'PyPI', href: 'https://pypi.org/project/agentgc/', id: 'pypi' },
+      { label: 'PyPI', href: 'https://pypi.org/project/memgc/', id: 'pypi' },
     ]
   },
 ];
@@ -418,7 +418,7 @@ function PageFoot({ prev, next }) {
 const SEARCH_INDEX = [
   // Getting started
   { group: 'Getting started', title: 'Introduction — self-hostable AI memory for production agents', path: '/', href: 'index.html', icon: 'book' },
-  { group: 'Getting started', title: 'Quickstart — uv add agentgc and your first call', path: '/quickstart', href: 'quickstart.html', icon: 'rocket' },
+  { group: 'Getting started', title: 'Quickstart — uv add memgc and your first call', path: '/quickstart', href: 'quickstart.html', icon: 'rocket' },
 
   // Concepts
   { group: 'Concepts', title: 'How it works — extract, retrieve, consolidate, sweep', path: '/concepts/how', href: 'index.html#how', icon: 'puzzle' },
@@ -430,7 +430,7 @@ const SEARCH_INDEX = [
 
   // Reference
   { group: 'Reference', title: 'Public API overview', path: '/api', href: 'api.html', icon: 'code' },
-  { group: 'Reference', title: 'AgentGC handle — extract, retrieve, consolidate, sweep', path: '/api/agentgc', href: 'api.html#agentgc', icon: 'code' },
+  { group: 'Reference', title: 'MemGC handle — extract, retrieve, consolidate, sweep', path: '/api/memgc', href: 'api.html#memgc', icon: 'code' },
   { group: 'Reference', title: 'Memory — id, scope, content, tags, embedding', path: '/api/memory', href: 'api.html#memory', icon: 'database' },
   { group: 'Reference', title: 'Storage trait — SQLite, Postgres, InMemory', path: '/api/storage', href: 'api.html#storage', icon: 'database' },
   { group: 'Reference', title: 'Embedder trait — OpenAI, Azure, Voyage, Mock', path: '/api/embedder', href: 'api.html#embedder', icon: 'cpu' },
@@ -443,7 +443,7 @@ const SEARCH_INDEX = [
   // Project
   { group: 'Project', title: 'License — Apache 2.0 (with patent grant)', path: '/license', href: 'license.html', icon: 'leaf' },
   { group: 'Project', title: 'GitHub — github.com/carrickcheah/agentgc', path: '/github', href: 'https://github.com/carrickcheah/agentgc', icon: 'ext' },
-  { group: 'Project', title: 'PyPI — pypi.org/project/agentgc', path: '/pypi', href: 'https://pypi.org/project/agentgc/', icon: 'ext' },
+  { group: 'Project', title: 'PyPI — pypi.org/project/memgc', path: '/pypi', href: 'https://pypi.org/project/memgc/', icon: 'ext' },
 ];
 
 function SearchOverlay({ open, onClose }) {
@@ -554,14 +554,14 @@ function TweaksPanel({ visible, theme, setTheme }) {
 }
 
 function useShell(defaultTheme = 'light') {
-  const [theme, setThemeState] = React.useState(() => localStorage.getItem('agentgc-theme') || defaultTheme);
+  const [theme, setThemeState] = React.useState(() => localStorage.getItem('memgc-theme') || defaultTheme);
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [tweaksVisible, setTweaksVisible] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
 
   const setTheme = React.useCallback((t) => {
     setThemeState(t);
-    localStorage.setItem('agentgc-theme', t);
+    localStorage.setItem('memgc-theme', t);
     document.documentElement.setAttribute('data-theme', t);
   }, []);
 

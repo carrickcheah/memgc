@@ -1,0 +1,123 @@
+// MemGC public surface for FFI bindings (Python via uniffi, TypeScript later).
+//
+// Concrete-type binding: SqliteStorage + AzureOpenAIClient. Other backend
+// combinations are exposed via separate constructor functions or future
+// binding crates. This avoids the AFIT/dyn-trait incompatibility that
+// would otherwise force runtime polymorphism through every call.
+
+namespace memgc {};
+
+[Error]
+enum AgentError {
+    "Init",
+    "Governor",
+    "Extract",
+    "Retrieve",
+    "Consolidate",
+    "Storage",
+};
+
+dictionary MemoryRow {
+    string id;
+    string scope;
+    string content;
+    f64 importance;
+    sequence<string> tags;
+    string created_at_iso;
+    // RFC 3339 timestamp of the in-world event the memory describes.
+    // Populated by extract_with_session_date; null otherwise.
+    string? session_date_iso;
+    // Final fused recall score from retrieve_hybrid. Null on rows
+    // returned by the lexical-only retrieve path.
+    f64? score;
+};
+
+dictionary ArtifactRow {
+    string file;
+    string description;
+};
+
+dictionary ActiveTaskRow {
+    string intent;
+    string status;
+    sequence<ArtifactRow> current_artifacts;
+};
+
+dictionary ContextEntryRow {
+    string summary;
+    u8 relevance;
+};
+
+dictionary AgentStateRow {
+    string id;
+    string last_gc_timestamp_iso;
+    sequence<string> learned_rules;
+    ActiveTaskRow? active_task;
+    sequence<ContextEntryRow> context_history;
+};
+
+interface MemGC {
+    // Open the SQLite database, build the Azure OpenAI chat client, and
+    // return a ready handle. No embedder configured — `retrieve_hybrid`
+    // falls back to lexical-only ranking. Async constructors map to
+    // alternate constructors in uniffi.
+    [Throws=AgentError, Async, Name=open]
+    constructor(string sqlite_url, string azure_endpoint, string azure_api_key, string azure_deployment, string azure_api_version, string model);
+
+    // Open with both Azure OpenAI chat and Azure OpenAI embedder
+    // configured. `retrieve_hybrid` will use vec+BM25 fusion. The
+    // embedder uses the SAME Azure resource as the chat client by
+    // default — pass distinct deployment names if your embedder lives
+    // on a different deployment.
+    [Throws=AgentError, Async, Name=open_with_embedder]
+    constructor(
+        string sqlite_url,
+        string azure_endpoint,
+        string azure_api_key,
+        string azure_deployment,
+        string azure_api_version,
+        string model,
+        string embedder_endpoint,
+        string embedder_api_key,
+        string embedder_deployment,
+        string embedder_api_version,
+        u32 embedder_dimensions
+    );
+
+    // Distill one message → optional Memory row. Returns null on SKIP.
+    [Throws=AgentError, Async]
+    MemoryRow? extract(string scope, string message);
+
+    // Same as extract(), plus a Unix-epoch-seconds timestamp marking
+    // the in-world event time. The timestamp is stored as structured
+    // metadata (Memory.session_date) rather than baked into the
+    // content text — keeps embeddings clean and lets callers surface
+    // the date at answer-prompt time. Pass 0 (or any non-positive)
+    // for "no timestamp" — same shape as plain extract().
+    [Throws=AgentError, Async]
+    MemoryRow? extract_with_session_date(string scope, string message, i64 session_timestamp_secs);
+
+    // Lexical-only recall (substring/token-overlap on content). Use
+    // `retrieve_hybrid` when an embedder is configured for benchmark-
+    // grade retrieval.
+    [Throws=AgentError, Async]
+    sequence<MemoryRow> retrieve(string scope, string query_text, u32 limit);
+
+    // Hybrid recall: vector cosine + BM25, ID-merged. Requires the
+    // handle to have been opened via `open_with_embedder`. When no
+    // embedder is configured, falls back to plain lexical retrieve.
+    [Throws=AgentError, Async]
+    sequence<MemoryRow> retrieve_hybrid(string scope, string query_text, u32 limit);
+
+    // Multi-query hybrid recall (Phase 4 / Fix #5: CoT expansion).
+    // The LLM rewrites the query into 2-3 angles, each is run through
+    // `retrieve_hybrid`, and the per-query result lists are fused via
+    // N-list RRF. Higher recall, higher latency. Falls back to plain
+    // lexical retrieve when no embedder is configured.
+    [Throws=AgentError, Async]
+    sequence<MemoryRow> retrieve_hybrid_expanded(string scope, string query_text, u32 limit);
+
+    // Compress noisy log → AgentState snapshot.
+    [Throws=AgentError, Async]
+    AgentStateRow consolidate(string agent_id, string payload);
+};

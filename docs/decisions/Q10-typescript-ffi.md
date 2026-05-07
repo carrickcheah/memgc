@@ -8,8 +8,8 @@
 ## The question, in plain English
 
 M9 shipped a Python wheel via uniffi + maturin. M9b ships the equivalent for
-Node / Bun: a `bun add agentgc` (or `npm install agentgc`) that imports a real,
-typed `AgentGC` class wired to the Rust core.
+Node / Bun: a `bun add memgc` (or `npm install memgc`) that imports a real,
+typed `MemGC` class wired to the Rust core.
 
 Four FFI mechanisms are realistic:
 
@@ -26,7 +26,7 @@ Four FFI mechanisms are realistic:
 
 ### sqlx requires native filesystem syscalls
 
-`agentgc` depends on `sqlx` with the `sqlite` feature. SQLite under sqlx
+`memgc` depends on `sqlx` with the `sqlite` feature. SQLite under sqlx
 calls `open(2)`, `pread(2)`, `fdatasync(2)` — none of which exist in WASM
 without a host-provided shim. `wasm-bindgen` would force us to ship a parallel
 storage flavor (in-memory only, or a JS-side IndexedDB shim) just to load the
@@ -39,7 +39,7 @@ would need verification against both backends.
 The uniffi Node bindings live as `uniffi-bindgen-react-native`, designed for
 React Native's Hermes runtime. They use JSI (JavaScript Interface), which
 plain Node and Bun don't expose the same way. The maintainers track RN
-release cadence, not Node's. Adopting this would couple AgentGC's npm release
+release cadence, not Node's. Adopting this would couple MemGC's npm release
 schedule to React Native — a bad trade for a server-side AI memory library
 whose primary install target is a Node/Bun process running on a developer
 laptop or container.
@@ -56,7 +56,7 @@ unless you're maintaining an existing neon codebase.
 ### napi-rs gives us what we want with no compromises
 
 - **Prebuilt-binary distribution.** Each platform ships a `.node` artifact in
-  its own npm package; the umbrella `agentgc` package selects via
+  its own npm package; the umbrella `memgc` package selects via
   `optionalDependencies` + `os` + `cpu`. No `node-gyp` invocation at install
   time, no C toolchain on the user's machine.
 - **Bun-compatible.** Bun implements N-API; napi-rs binaries load identically
@@ -78,8 +78,8 @@ unless you're maintaining an existing neon codebase.
 
 ### Separate crate, not a feature flag
 
-The new bindings live in `rust-now/agentgc-bindings-napi/`, not as a feature
-on the existing `rust-now/agentgc-bindings/`. Two reasons:
+The new bindings live in `rust-now/memgc-bindings-napi/`, not as a feature
+on the existing `rust-now/memgc-bindings/`. Two reasons:
 
 1. Both crates need `crate-type = ["cdylib"]` with a unique library name. A
    single Cargo manifest can only declare one `[lib]` entry, so two
@@ -89,7 +89,7 @@ on the existing `rust-now/agentgc-bindings/`. Two reasons:
    wouldn't cleanly gate the macro expansion across two distinct binding
    ABIs.
 
-The `agentgc` crate is the shared substrate. Both binding crates are
+The `memgc` crate is the shared substrate. Both binding crates are
 thin wrappers — neither owns business logic.
 
 ### Async API, identical to uniffi
@@ -106,11 +106,11 @@ carrying the same six variants Python sees: `INIT`, `GOVERNOR`, `EXTRACT`,
 `RETRIEVE`, `CONSOLIDATE`, `STORAGE`. A user reading the Python docs can
 apply them verbatim in TypeScript modulo `try/except` → `try/catch`.
 
-A future revision may upgrade this to a custom `AgentGCError` class with a
+A future revision may upgrade this to a custom `MemGCError` class with a
 strongly-typed `code` field, once napi-rs gains better support for custom
 error subclasses across the boundary. The `[CODE]` prefix is the
 forwards-compatible interim shape — a regex against `err.message` works
-today, and a `instanceof AgentGCError` check would work tomorrow without
+today, and a `instanceof MemGCError` check would work tomorrow without
 changing the wire payload.
 
 ### Concrete types, not generics
@@ -124,7 +124,7 @@ override the type parameters anyway.
 
 ### Single-object constructor argument
 
-`AgentGC.open()` takes an `OpenOptions` object, not positional arguments.
+`MemGC.open()` takes an `OpenOptions` object, not positional arguments.
 Modern JS ergonomics, future-proof against new fields (a positional
 constructor breaks at the call site when you add a parameter; a named-field
 options object doesn't).
@@ -146,7 +146,7 @@ shouldn't churn.
 | `linux-x64-musl` (Alpine) build | M9.1 (paired with aarch64) |
 | Postgres backend exposed via FFI | Constructor variant in a later release |
 | Non-Azure LLM clients exposed via FFI | Constructor variant in a later release |
-| Custom `AgentGCError` class with typed `code` field | Forwards-compatible upgrade once napi-rs error-class support stabilizes |
+| Custom `MemGCError` class with typed `code` field | Forwards-compatible upgrade once napi-rs error-class support stabilizes |
 
 ---
 
