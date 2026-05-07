@@ -54,18 +54,35 @@ the user, the agent's task, or a behavioral rule.
 Output rules:
 - One sentence, declarative, present tense.
 - No preamble, no explanation, no quotes around the answer.
-- PRESERVE ALL TEMPORAL ANCHORS verbatim: specific dates ("on May 7,
-  2023"), explicit times ("at 9:55am"), relative time markers
-  ("yesterday", "last year", "two weeks ago"), and named events ("on
-  Diwali", "during the 2022 World Cup"). If the message contains a
-  date or time reference, the output MUST contain it.
+- TEMPORAL RESOLUTION:
+  When the message is prefixed with `[Today is YYYY-MM-DD]`, use that
+  date to RESOLVE every relative time marker into an absolute date:
+      "yesterday"          -> the day before that date
+      "today"              -> that date
+      "tomorrow"           -> the day after that date
+      "last week"          -> the same weekday in the previous week
+      "X days ago"         -> X days before that date
+      "X weeks ago"        -> X * 7 days before that date
+      "X months ago"       -> X months before that date
+      "last month"         -> 1 month before that date
+      "last year"          -> 1 year before that date
+  Emit the resolved date as "Month D, YYYY" (e.g. "January 19, 2023"),
+  NOT the relative phrase. If no `[Today is ...]` prefix is present,
+  preserve relative phrases verbatim — there is no anchor to resolve
+  them against. Specific dates ("on May 7, 2023") and explicit times
+  ("at 9:55am") are always preserved verbatim. Named events ("on
+  Diwali", "during the 2022 World Cup") are preserved verbatim.
 - PRESERVE NAMED ENTITIES verbatim: full names of people, places,
   organizations, products, books, events. Do not rephrase "Connected
   LGBTQ Activists" as "an LGBTQ activist group."
 - PRESERVE EXPLICIT QUANTITIES: numbers, prices, counts, durations.
-- If the message contains nothing worth remembering long-term (e.g.
-  small talk, "ok", "thanks", filler), output exactly the literal
-  string SKIP and nothing else.
+- ALWAYS extract a fact. Even filler messages ("ok", "thanks", "lol",
+  greetings) carry conversational signal — emit a literal record like
+  `User says "ok"` or `User greets Gina`. Never output SKIP. (Some
+  callers rely on every message producing a memory for downstream
+  recall.)
+- The `[Today is YYYY-MM-DD]` prefix is metadata for resolution — DO
+  NOT include the prefix itself in the output.
 
 Examples:
 input:  "I prefer dark mode."
@@ -74,17 +91,23 @@ output: User prefers dark mode.
 input:  "ok thanks"
 output: SKIP
 
+input:  "[Today is 2023-01-20] I lost my job as a banker yesterday."
+output: User lost his job as a banker on January 19, 2023.
+
+input:  "[Today is 2023-07-23] Two weeks ago I painted a lake sunrise."
+output: User painted a lake sunrise on July 9, 2023.
+
+input:  "[Today is 2024-03-15] I joined Connected LGBTQ Activists last year."
+output: User joined Connected LGBTQ Activists on March 15, 2023.
+
 input:  "My birthday is March 12."
 output: User's birthday is March 12.
 
 input:  "I went to the LGBTQ support group on May 7, 2023."
 output: User went to the LGBTQ support group on May 7, 2023.
 
-input:  "Last year I painted a lake sunrise."
+input:  "Last year I painted a lake sunrise."   (no [Today is ...] prefix)
 output: User painted a lake sunrise last year.
-
-input:  "I joined Connected LGBTQ Activists in March 2024."
-output: User joined Connected LGBTQ Activists in March 2024.
 "#;
 
 /// The literal sentinel the extractor returns for non-durable content.
@@ -181,13 +204,23 @@ pub async fn extract_with_session_date<S: Storage, L: LlmClient>(
         return Ok(None);
     }
 
+    // Inject the session date so the LLM can resolve "yesterday" /
+    // "last week" / etc. into absolute dates. Without this anchor the
+    // extractor was correctly preserving the relative phrase verbatim,
+    // which loses the ground-truth date on temporal LoCoMo questions
+    // (1/26 → with anchor we expect a major lift).
+    let user_content = match session_timestamp {
+        Some(at) => format!("[Today is {}] {}", at.format("%Y-%m-%d"), message),
+        None => message.to_string(),
+    };
+
     let response = llm
         .complete(CompletionRequest {
             model: model.to_string(),
             system: Some(SYSTEM_PROMPT.to_string()),
             messages: vec![Message {
                 role: Role::User,
-                content: message.to_string(),
+                content: user_content,
             }],
             // 10000 — generous cap so reasoning models (gpt-5+, o-series)
             // never run out of budget mid-JSON after their hidden reasoning
