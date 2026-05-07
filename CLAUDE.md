@@ -4,6 +4,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Hard rules — do not violate
 
+### Long-running monitoring: single-pane dashboard, never split views
+
+For any long-running process (benchmark, ingestion, training, build), the user must see **progress + score/metric tally + errors in ONE refreshing screen**. Never tell the user to tail two files at once or watch the bench in one window and `ls` results in another.
+
+The repo's helper is `scripts/bench-watch <project_name>` — refreshes every 2s with progress line + score breakdown by category + extract-failure count + latest error. Extend it (don't replace it) when adding new bench types.
+
+### Default reply length: 1–2 sentences
+
+When the user asks a question, answer in **1 or 2 sentences**. Do not bullet, do not section, do not pre-amble. Only expand when the user explicitly asks for detail — e.g. "explain", "in detail", "walk me through", "why" with a follow-up like "in depth".
+
+If the answer genuinely cannot fit in 2 sentences (multi-step procedure, code change, table of options), give the shortest possible version first, then offer to expand: "Want the long version?"
+
 ### Python tooling: `uv` only. `pip` is FORBIDDEN.
 
 We use **`uv`** for all Python operations in this repository, in docs, in examples, in commit messages, and in chat suggestions.

@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# bench-watch — single-pane live dashboard for the LoCoMo / LongMemEval bench.
+# Shows: ingest/question progress + running score tally + extract failures.
+# Usage:
+#   ./scripts/bench-watch memgc-conv1-v4            # auto-finds /tmp/<proj>-fixed.log or /tmp/<proj>.log
+#   ./scripts/bench-watch memgc-conv1-v4 /tmp/some.log  # explicit log path
+
+set -uo pipefail
+
+PROJ="${1:-memgc-conv1-v4}"
+LOG="${2:-}"
+RESULTS_DIR="${BENCH_RESULTS_DIR:-/Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/results/locomo}"
+
+# Auto-pick log if not given
+if [ -z "$LOG" ]; then
+  for cand in "/tmp/${PROJ}-fixed.log" "/tmp/${PROJ}.log"; do
+    [ -f "$cand" ] && LOG="$cand" && break
+  done
+fi
+
+DIR="${RESULTS_DIR}/predicted_${PROJ}"
+
+while true; do
+  clear
+  echo "=== ${PROJ} — $(date +%H:%M:%S) ==="
+  echo "log: ${LOG:-<not found>}"
+  echo "predictions: $DIR"
+  echo
+
+  echo "--- Latest progress ---"
+  if [ -f "$LOG" ]; then
+    tr '\r' '\n' < "$LOG" | tail -1
+  else
+    echo "(log file not yet created)"
+  fi
+  echo
+
+  echo "--- Score so far (top_5) ---"
+  if [ -d "$DIR" ]; then
+    files=$(ls "$DIR"/conv*_q*.json 2>/dev/null)
+    answered=$(echo "$files" | sed '/^$/d' | wc -l | tr -d ' ')
+    if [ "$answered" -gt 0 ]; then
+      right=$(jq -r '.cutoff_results.top_5.judgment // empty' $files 2>/dev/null | grep -c '^RIGHT$' || true)
+      wrong=$((answered - right))
+      pct=$(awk "BEGIN{ if($answered>0) printf \"%.1f\", $right*100/$answered; else print 0 }")
+      echo "Answered: $answered  Correct: $right  Wrong: $wrong  (${pct}%)"
+      echo
+      echo "By category:"
+      jq -r '[(.category_name // "?"), (.cutoff_results.top_5.judgment // "?")] | @tsv' $files 2>/dev/null \
+        | awk -F'\t' '{tot[$1]++; if($2=="RIGHT")cor[$1]++} END{for(c in tot)printf "  %-12s %d/%d (%.1f%%)\n", c, cor[c]+0, tot[c], (cor[c]+0)*100/tot[c]}' \
+        | sort
+    else
+      echo "(no questions answered yet)"
+    fi
+  else
+    echo "(predictions dir not yet created)"
+  fi
+  echo
+
+  echo "--- Extract failures ---"
+  if [ -f "$LOG" ]; then
+    fails=$(grep -c 'ADD extract failed' "$LOG" 2>/dev/null || echo 0)
+    echo "extract-fails: $fails"
+  fi
+
+  echo
+  echo "--- Last error (if any) ---"
+  if [ -f "$LOG" ]; then
+    grep -E 'failed: [A-Z][A-Za-z]*Error|HTTP 4[0-9][0-9]|HTTP 5[0-9][0-9]|Traceback' "$LOG" | tail -1
+  fi
+
+  sleep 2
+done
