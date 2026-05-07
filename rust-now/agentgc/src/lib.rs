@@ -19,7 +19,7 @@ pub mod tokenize;
 // free functions below are kept for fine-grained / advanced use.
 pub use agent::{AgentError, AgentGC, AuditEntry};
 pub use consolidate::consolidate;
-pub use extract::{extract, extract_multi, extract_with_session_date};
+pub use extract::{extract, extract_multi, extract_window, extract_with_session_date};
 pub use governor::{Decision, Governor, GovernorConfig, GovernorError};
 pub use llm::{EmbedError, Embedder};
 pub use memory::{Memory, MemoryStatus, ScoreBreakdown, TagFrequency};
