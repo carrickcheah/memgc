@@ -175,6 +175,12 @@ pub async fn extract<S: Storage, L: LlmClient>(
     extract_with_session_date(storage, llm, model, scope, message, None).await
 }
 
+// P4 (additive extract / Mem0-style ADD/UPDATE/DELETE/NONE) was
+// prototyped here but **deleted**: it scored 87.7% on LoCoMo conv-1
+// (P1 baseline 88.9%, threshold 88%) — collapsed too many unique
+// facts as duplicates. Single-hop dropped 4.6 pts. The hypothesis
+// was right (cleaner graph) but the LLM was too eager to dedup.
+//
 /// Extract one durable fact from `message`, stamp it with
 /// `session_timestamp` (when supplied), save it to storage, return it.
 ///

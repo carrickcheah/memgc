@@ -64,4 +64,23 @@ add this loop plan to RALPH_PROMPT.md.
   lines), removed `pub mod rerank;` from `retrieve/mod.rs`, restored
   recall to direct `take(config.limit)`.
 - Log: /tmp/locomo-rust-recall.log (~135 min elapsed when killed)
+- Commit: 095b13c
+- Baseline still: **88.9%**
+
+### Phase P4 — Mem0 additive extract (ADD/UPDATE/DELETE/NONE)  (2026-05-08)
+
+- Result: **71/81 = 87.7%** (Δ from P1 baseline: -1.2 — fails ≥88% threshold by 0.3pt)
+- By category vs P1: multi-hop 10/11 (90.9%, =), single-hop 40/44 (90.9%, **-4.6**), temporal 21/26 (80.8%, +3.9)
+- Re-ingested DB: 164 saved + 205 skipped (vs 369 in P1) — additive
+  curator collapsed ~55% as dupes/filler. Multi-hop and temporal
+  benefited slightly (cleaner graph), single-hop took the hit
+  (LLM merged some unique single-hop facts into existing memories).
+- Decision: **DELETED**. Net regression. The ~166-line additive code
+  +1 LLM call per ingest chunk is not worth -1.2pt at recall time.
+- Code change: deleted `pub async fn extract_additive` + helper
+  `strip_markdown_fences` + `ADDITIVE_SYSTEM_PROMPT` constant from
+  `extract.rs` (~165 lines). Reverted `locomo_ingest.rs` to use
+  `extract_with_session_date`. Removed export from `lib.rs`.
+- Re-ingest required to restore P1 baseline DB state (~17 min).
+- Log: /tmp/locomo-rust-ingest.log (29min P4 ingest), /tmp/locomo-rust-recall.log (16min P4 QA)
 - Baseline still: **88.9%**
