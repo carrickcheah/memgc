@@ -109,6 +109,14 @@ interface AgentGC {
     [Throws=AgentError, Async]
     sequence<MemoryRow> retrieve_hybrid(string scope, string query_text, u32 limit);
 
+    // Multi-query hybrid recall (Phase 4 / Fix #5: CoT expansion).
+    // The LLM rewrites the query into 2-3 angles, each is run through
+    // `retrieve_hybrid`, and the per-query result lists are fused via
+    // N-list RRF. Higher recall, higher latency. Falls back to plain
+    // lexical retrieve when no embedder is configured.
+    [Throws=AgentError, Async]
+    sequence<MemoryRow> retrieve_hybrid_expanded(string scope, string query_text, u32 limit);
+
     // Compress noisy log → AgentState snapshot.
     [Throws=AgentError, Async]
     AgentStateRow consolidate(string agent_id, string payload);

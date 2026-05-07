@@ -12,7 +12,10 @@
 use agentgc::llm::AzureOpenAIClient;
 use agentgc::llm::embedder::AzureOpenAIEmbedder;
 use agentgc::memory::Memory;
-use agentgc::retrieve::{retrieve_hybrid as core_retrieve_hybrid, RetrieveConfig};
+use agentgc::retrieve::{
+    retrieve_hybrid as core_retrieve_hybrid,
+    retrieve_hybrid_expanded as core_retrieve_hybrid_expanded, RetrieveConfig,
+};
 use agentgc::schema::{ActiveTask, AgentState, Artifact, ContextEntry, TaskStatus};
 use agentgc::storage::SqliteStorage;
 use agentgc::{AgentError as CoreAgentError, AgentGC as CoreAgentGC};
@@ -388,6 +391,53 @@ impl AgentGC {
                 .into_iter()
                 .map(|(m, score)| MemoryRow::with_score(m, score))
                 .collect())
+        })
+        .await
+    }
+
+    /// Multi-query hybrid retrieve (Phase 4 / Fix #5: CoT expansion).
+    ///
+    /// LLM rewrites the user query into 2-3 angles, runs `retrieve_hybrid`
+    /// against each concurrently, then fuses the per-query result lists
+    /// via N-list RRF. Use when recall matters more than latency — adds
+    /// one expansion round-trip plus N-1 extra hybrid retrievals per call.
+    ///
+    /// Falls back to plain lexical `retrieve` when the handle was opened
+    /// without an embedder (mirrors `retrieve_hybrid` so adapters can
+    /// branch on a single `open_with_embedder` flag).
+    pub async fn retrieve_hybrid_expanded(
+        &self,
+        scope: String,
+        query_text: String,
+        limit: u32,
+    ) -> Result<Vec<MemoryRow>, AgentError> {
+        async_compat::Compat::new(async move {
+            let Some(embedder) = self.embedder.as_ref() else {
+                // No embedder — fall back to lexical-only retrieve so
+                // benchmark code can call retrieve_hybrid_expanded
+                // uniformly without an `if embedder is None` branch.
+                let rows = self
+                    .inner
+                    .retrieve(&scope, &query_text, limit as usize)
+                    .await?;
+                return Ok(rows.into_iter().map(MemoryRow::from).collect());
+            };
+            let config = RetrieveConfig {
+                limit: limit as usize,
+                ..RetrieveConfig::default()
+            };
+            let rows = core_retrieve_hybrid_expanded(
+                self.inner.storage(),
+                embedder,
+                self.inner.llm(),
+                self.inner.model(),
+                &scope,
+                &query_text,
+                &config,
+            )
+            .await
+            .map_err(|e| AgentError::Retrieve(format!("hybrid_expanded: {e}")))?;
+            Ok(rows.into_iter().map(MemoryRow::from).collect())
         })
         .await
     }
