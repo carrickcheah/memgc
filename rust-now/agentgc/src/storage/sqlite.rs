@@ -19,7 +19,7 @@ use uuid::Uuid;
 const MEMORY_COLUMNS: &str = "id, scope, content, importance, tags, created_at, \
      last_accessed, ttl_seconds, embedding, metadata, \
      recall_count, query_hashes, recall_days, content_hash, \
-     status, version, lineage_id";
+     status, version, lineage_id, session_date";
 
 /// Connection pool to a SQLite database. Cheap to clone if needed (sqlx
 /// pools are `Arc`-backed). Migrations run once on `open()`.
@@ -66,9 +66,9 @@ impl Storage for SqliteStorage {
                 id, scope, content, importance, tags, created_at,
                 last_accessed, ttl_seconds, embedding, metadata,
                 recall_count, query_hashes, recall_days, content_hash,
-                status, version, lineage_id
+                status, version, lineage_id, session_date
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 scope         = excluded.scope,
                 content       = excluded.content,
@@ -85,7 +85,8 @@ impl Storage for SqliteStorage {
                 content_hash  = excluded.content_hash,
                 status        = excluded.status,
                 version       = excluded.version,
-                lineage_id    = excluded.lineage_id
+                lineage_id    = excluded.lineage_id,
+                session_date  = excluded.session_date
             "#,
         )
         .bind(memory.id.to_string())
@@ -105,6 +106,7 @@ impl Storage for SqliteStorage {
         .bind(memory.status.as_str())
         .bind(memory.version)
         .bind(memory.lineage_id.to_string())
+        .bind(memory.session_date.map(|t| t.timestamp_millis()))
         .execute(&self.pool)
         .await
         .map_err(sqlx_err)?;
@@ -113,10 +115,12 @@ impl Storage for SqliteStorage {
     }
 
     async fn query(&self, query: &Query) -> Result<Vec<Memory>> {
-        // Push the scope filter to SQL; let the shared helper apply
-        // tag/text filters, sort order, and pagination so this adapter
-        // produces byte-identical output to InMemoryStorage for the same
-        // inputs (the entire point of the contract suite).
+        // Push the scope + status + date-range filters to SQL so the
+        // session_date partial index can carry its weight; let the
+        // shared helper apply tag/text filters, sort order, and
+        // pagination so this adapter still produces byte-identical
+        // output to InMemoryStorage for the same inputs (the entire
+        // point of the contract suite).
         //
         // M8a phase 3: filter by status. Default `Active` only;
         // `include_archived = true` adds Archived rows (audit / rollback).
@@ -127,14 +131,30 @@ impl Storage for SqliteStorage {
         } else {
             "status = 'active'"
         };
-        let sql = format!(
+
+        // Phase 3 — half-open date-range clause. NULL session_date
+        // rows are excluded as soon as either bound is set: the
+        // partial index `idx_agentgc_memories_scope_session_date`
+        // already excludes NULLs, so the planner can use it directly.
+        let mut sql = format!(
             "SELECT {MEMORY_COLUMNS} FROM agentgc_memories WHERE scope = ? AND {status_filter}"
         );
-        let rows = sqlx::query(&sql)
-            .bind(&query.scope)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(sqlx_err)?;
+        if query.session_date_after.is_some() {
+            sql.push_str(" AND session_date IS NOT NULL AND session_date >= ?");
+        }
+        if query.session_date_before.is_some() {
+            sql.push_str(" AND session_date IS NOT NULL AND session_date < ?");
+        }
+
+        let mut q = sqlx::query(&sql).bind(&query.scope);
+        if let Some(after) = query.session_date_after {
+            q = q.bind(after.timestamp_millis());
+        }
+        if let Some(before) = query.session_date_before {
+            q = q.bind(before.timestamp_millis());
+        }
+
+        let rows = q.fetch_all(&self.pool).await.map_err(sqlx_err)?;
 
         let memories: Vec<Memory> = rows.iter().map(row_to_memory).collect::<Result<Vec<_>>>()?;
 
@@ -464,6 +484,9 @@ fn row_to_memory(row: &sqlx::sqlite::SqliteRow) -> Result<Memory> {
     let lineage_id_str: String = row.try_get("lineage_id").map_err(sqlx_err)?;
     let lineage_id = Uuid::parse_str(&lineage_id_str).map_err(sqlx_err)?;
 
+    let session_date_ms: Option<i64> = row.try_get("session_date").map_err(sqlx_err)?;
+    let session_date = session_date_ms.and_then(DateTime::from_timestamp_millis);
+
     Ok(Memory {
         id,
         scope: row.try_get("scope").map_err(sqlx_err)?,
@@ -482,6 +505,7 @@ fn row_to_memory(row: &sqlx::sqlite::SqliteRow) -> Result<Memory> {
         status,
         version,
         lineage_id,
+        session_date,
     })
 }
 
@@ -667,6 +691,30 @@ mod tests {
     #[tokio::test]
     async fn dry_sweep_matches_sweep_classification() {
         contract::dry_sweep_matches_sweep_classification(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn session_date_round_trips() {
+        contract::session_date_round_trips(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn session_date_defaults_to_none_for_new_rows() {
+        contract::session_date_defaults_to_none_for_new_rows(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn session_date_range_filter_brackets_rows() {
+        contract::session_date_range_filter_brackets_rows(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn session_date_range_filter_excludes_unstamped_rows() {
+        contract::session_date_range_filter_excludes_unstamped_rows(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn session_date_range_filter_inclusive_lower_exclusive_upper() {
+        contract::session_date_range_filter_inclusive_lower_exclusive_upper(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn session_date_filter_unbounded_returns_all() {
+        contract::session_date_filter_unbounded_returns_all(fresh().await).await;
     }
 
     /// SQLite-only: round-trip every recall-signal field with non-default

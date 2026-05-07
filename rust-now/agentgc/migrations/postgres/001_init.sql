@@ -54,7 +54,12 @@ CREATE TABLE IF NOT EXISTS agentgc_memories (
     status        TEXT             NOT NULL DEFAULT 'active',
     -- BIGINT for the same reason as recall_count above.
     version       BIGINT           NOT NULL DEFAULT 1,
-    lineage_id    UUID             NOT NULL
+    lineage_id    UUID             NOT NULL,
+    -- Phase 3 — structured `session_date` for date-range filtering.
+    -- Nullable BIGINT (epoch ms) mirrors SQLite. See
+    -- `migrations/sqlite/20260507000002_session_date.sql` for the
+    -- design rationale.
+    session_date  BIGINT
 );
 
 -- Composite indexes leading with `scope` because every retrieve query
@@ -83,6 +88,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_agentgc_memories_one_active_per_lineage
 -- M8a phase 3 lineage walk index. Used by `history(lineage_id)`.
 CREATE INDEX IF NOT EXISTS idx_agentgc_memories_lineage_version
     ON agentgc_memories(lineage_id, version);
+
+-- Phase 3 — partial index for per-scope date-range queries. Mirrors
+-- the SQLite index of the same name.
+CREATE INDEX IF NOT EXISTS idx_agentgc_memories_scope_session_date
+    ON agentgc_memories(scope, session_date)
+    WHERE session_date IS NOT NULL;
 
 -- pgvector ivfflat index on the embedding column for cosine distance.
 -- See `docs/decisions/Q8-pgvector-column-type.md` for the lists=100

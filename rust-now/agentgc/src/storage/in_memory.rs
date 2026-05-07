@@ -393,4 +393,28 @@ mod tests {
     async fn dry_sweep_matches_sweep_classification() {
         contract::dry_sweep_matches_sweep_classification(fresh().await).await;
     }
+    #[tokio::test]
+    async fn session_date_round_trips() {
+        contract::session_date_round_trips(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn session_date_defaults_to_none_for_new_rows() {
+        contract::session_date_defaults_to_none_for_new_rows(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn session_date_range_filter_brackets_rows() {
+        contract::session_date_range_filter_brackets_rows(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn session_date_range_filter_excludes_unstamped_rows() {
+        contract::session_date_range_filter_excludes_unstamped_rows(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn session_date_range_filter_inclusive_lower_exclusive_upper() {
+        contract::session_date_range_filter_inclusive_lower_exclusive_upper(fresh().await).await;
+    }
+    #[tokio::test]
+    async fn session_date_filter_unbounded_returns_all() {
+        contract::session_date_filter_unbounded_returns_all(fresh().await).await;
+    }
 }

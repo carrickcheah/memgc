@@ -9,7 +9,7 @@
 
 use crate::memory::{Memory, MemoryStatus, Query, ScoreWeights};
 use crate::storage::{Storage, SweepAction, SweepConfig};
-use chrono::{Duration, Utc};
+use chrono::{Duration, TimeZone, Utc};
 use uuid::Uuid;
 
 fn mk_with_tags(scope: &str, content: &str, tags: &[&str]) -> Memory {
@@ -790,6 +790,122 @@ pub async fn dry_sweep_skips_archived_rows<S: Storage>(storage: S) {
     let preview = storage.dry_sweep(&SweepConfig::default()).await.unwrap();
     assert_eq!(preview.len(), 1);
     assert_eq!(preview[0].memory.content, "active");
+}
+
+// ----------------------------------------------------------------------
+// Phase 3 — `session_date` round-trip + date-range filter contract.
+// Every adapter must (1) preserve `session_date` across save/query and
+// (2) honor `Query::session_date_after` / `..before` half-open bounds.
+// ----------------------------------------------------------------------
+
+pub async fn session_date_round_trips<S: Storage>(storage: S) {
+    // Save a row with a known session_date, query without filters,
+    // confirm the field came back identical (modulo ms truncation
+    // that some backends apply — we use a clean second-aligned
+    // timestamp to dodge that).
+    let event = Utc.with_ymd_and_hms(2023, 1, 19, 10, 30, 0).unwrap();
+    let mut m = Memory::new("u", "Jon lost his job on January 19, 2023.");
+    m.session_date = Some(event);
+    let id = m.id;
+    storage.save(m).await.unwrap();
+
+    let rows = storage.query(&Query::for_scope("u")).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, id);
+    assert_eq!(rows[0].session_date, Some(event));
+}
+
+pub async fn session_date_defaults_to_none_for_new_rows<S: Storage>(storage: S) {
+    // A row constructed without setting session_date stays None on
+    // round-trip — Phase 3 is strictly additive, not a stealth default.
+    storage
+        .save(Memory::new("u", "no timestamp"))
+        .await
+        .unwrap();
+    let rows = storage.query(&Query::for_scope("u")).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].session_date.is_none());
+}
+
+pub async fn session_date_range_filter_brackets_rows<S: Storage>(storage: S) {
+    // Three rows in three months. Query for January only with the
+    // canonical half-open bracket [2023-01-01, 2023-02-01) — only the
+    // January row should come back.
+    for (month, day) in [(1, 19), (2, 14), (3, 5)] {
+        let mut m = Memory::new("u", format!("event in month {month}"));
+        m.session_date = Some(Utc.with_ymd_and_hms(2023, month, day, 12, 0, 0).unwrap());
+        storage.save(m).await.unwrap();
+    }
+
+    let january_only = Query {
+        session_date_after: Some(Utc.with_ymd_and_hms(2023, 1, 1, 0, 0, 0).unwrap()),
+        session_date_before: Some(Utc.with_ymd_and_hms(2023, 2, 1, 0, 0, 0).unwrap()),
+        ..Query::for_scope("u")
+    };
+    let results = storage.query(&january_only).await.unwrap();
+    assert_eq!(results.len(), 1, "exactly one row should fall in January");
+    assert!(results[0].content.contains("month 1"));
+}
+
+pub async fn session_date_range_filter_excludes_unstamped_rows<S: Storage>(storage: S) {
+    // One stamped row inside the range, one stamped row outside, one
+    // unstamped row. With a bound active, only the stamped-inside row
+    // qualifies — the unstamped row can't satisfy "events in this
+    // window" so it is excluded by design.
+    let mut inside = Memory::new("u", "stamped inside");
+    inside.session_date = Some(Utc.with_ymd_and_hms(2023, 6, 15, 0, 0, 0).unwrap());
+    let mut outside = Memory::new("u", "stamped outside");
+    outside.session_date = Some(Utc.with_ymd_and_hms(2024, 6, 15, 0, 0, 0).unwrap());
+    let unstamped = Memory::new("u", "unstamped");
+    storage.save(inside).await.unwrap();
+    storage.save(outside).await.unwrap();
+    storage.save(unstamped).await.unwrap();
+
+    let q = Query {
+        session_date_after: Some(Utc.with_ymd_and_hms(2023, 1, 1, 0, 0, 0).unwrap()),
+        session_date_before: Some(Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).unwrap()),
+        ..Query::for_scope("u")
+    };
+    let results = storage.query(&q).await.unwrap();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].content, "stamped inside");
+}
+
+pub async fn session_date_range_filter_inclusive_lower_exclusive_upper<S: Storage>(storage: S) {
+    // Half-open semantics: a row exactly at `after` is included, a
+    // row exactly at `before` is excluded. Locking this contract here
+    // means month-bucket queries compose without overlap or gaps.
+    let lower = Utc.with_ymd_and_hms(2023, 6, 1, 0, 0, 0).unwrap();
+    let upper = Utc.with_ymd_and_hms(2023, 7, 1, 0, 0, 0).unwrap();
+
+    let mut at_lower = Memory::new("u", "at lower");
+    at_lower.session_date = Some(lower);
+    let mut at_upper = Memory::new("u", "at upper");
+    at_upper.session_date = Some(upper);
+    storage.save(at_lower).await.unwrap();
+    storage.save(at_upper).await.unwrap();
+
+    let q = Query {
+        session_date_after: Some(lower),
+        session_date_before: Some(upper),
+        ..Query::for_scope("u")
+    };
+    let results = storage.query(&q).await.unwrap();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].content, "at lower");
+}
+
+pub async fn session_date_filter_unbounded_returns_all<S: Storage>(storage: S) {
+    // No bounds set — both stamped and unstamped rows come back, the
+    // pre-Phase-3 behavior is preserved.
+    let mut stamped = Memory::new("u", "stamped");
+    stamped.session_date = Some(Utc.with_ymd_and_hms(2023, 1, 1, 0, 0, 0).unwrap());
+    let unstamped = Memory::new("u", "unstamped");
+    storage.save(stamped).await.unwrap();
+    storage.save(unstamped).await.unwrap();
+
+    let results = storage.query(&Query::for_scope("u")).await.unwrap();
+    assert_eq!(results.len(), 2);
 }
 
 pub async fn dry_sweep_matches_sweep_classification<S: Storage>(storage: S) {

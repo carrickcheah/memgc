@@ -12,6 +12,7 @@
 use crate::llm::{CompletionRequest, LlmClient, LlmError, Message, Role};
 use crate::memory::Memory;
 use crate::storage::{Storage, StorageError};
+use chrono::{DateTime, Utc};
 use regex::Regex;
 use std::sync::OnceLock;
 
@@ -133,12 +134,41 @@ fn looks_like_injection(text: &str) -> bool {
 /// Returns `Ok(None)` when the LLM judged the message non-durable
 /// (returned `SKIP`). Returns `Ok(Some(memory))` when a memory was
 /// extracted and saved.
+///
+/// Forwards to [`extract_with_session_date`] with no timestamp; the
+/// stored memory will have [`Memory::session_date`] set to `None`. Use
+/// [`extract_with_session_date`] when the caller knows the in-world
+/// time of the event the message describes — that timestamp powers
+/// the Phase 3 date-range filter.
 pub async fn extract<S: Storage, L: LlmClient>(
     storage: &S,
     llm: &L,
     model: &str,
     scope: &str,
     message: &str,
+) -> Result<Option<Memory>> {
+    extract_with_session_date(storage, llm, model, scope, message, None).await
+}
+
+/// Extract one durable fact from `message`, stamp it with
+/// `session_timestamp` (when supplied), save it to storage, return it.
+///
+/// `session_timestamp` is the *in-world* time of the event the message
+/// describes — distinct from the row's `created_at`, which records when
+/// extract() ran. Pass `Some(t)` so future date-range queries
+/// (`Query::session_date_after` / `..before`) can filter this row by
+/// event time. Pass `None` to behave exactly like the legacy
+/// [`extract`] surface.
+///
+/// Same return shape as [`extract`]: `Ok(None)` for non-durable /
+/// injection-flagged input, `Ok(Some(memory))` for a successful write.
+pub async fn extract_with_session_date<S: Storage, L: LlmClient>(
+    storage: &S,
+    llm: &L,
+    model: &str,
+    scope: &str,
+    message: &str,
+    session_timestamp: Option<DateTime<Utc>>,
 ) -> Result<Option<Memory>> {
     // M7a phase 3 — refuse to send obvious prompt-injection attempts to
     // the LLM in the first place. Same return shape as a SKIP: the
@@ -185,12 +215,23 @@ pub async fn extract<S: Storage, L: LlmClient>(
     // because the SQLite adapter has a UNIQUE(scope, content_hash)
     // index — a concurrent writer's second save fails loudly rather
     // than silently producing a duplicate.
+    //
+    // Phase 3 caveat: dedup short-circuits BEFORE we set session_date,
+    // so a hash-hit returns the *existing* row's session_date as-is.
+    // That's the right behavior — overwriting an audit-tracked field
+    // on a dedup hit would silently mutate history. Callers who need
+    // to update session_date on an existing row should use the
+    // explicit save() path or build a fresh memory with a distinct
+    // content variant.
     let hash = Memory::compute_hash(text);
     if let Some(existing) = storage.find_by_hash(scope, &hash).await? {
         return Ok(Some(existing));
     }
 
-    let memory = Memory::new(scope, text);
+    let memory = match session_timestamp {
+        Some(at) => Memory::new(scope, text).with_session_date(at),
+        None => Memory::new(scope, text),
+    };
     storage.save(memory.clone()).await?;
     Ok(Some(memory))
 }
@@ -409,6 +450,71 @@ mod tests {
             let result = extract(&storage, &llm, "m", "u", msg).await.unwrap();
             assert!(result.is_some(), "benign message must extract: {msg:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn extract_with_session_date_stamps_memory() {
+        // Phase 3 — when the caller knows the in-world time of the
+        // event, extract_with_session_date stores it on the new row's
+        // session_date field. A subsequent date-range query that
+        // brackets the timestamp must surface the row; one outside
+        // the bracket must exclude it.
+        use chrono::TimeZone;
+        let storage = InMemoryStorage::new();
+        let llm =
+            MockLlmClient::with_response("User joined Connected LGBTQ Activists in March 2024.");
+        let event = Utc.with_ymd_and_hms(2024, 3, 15, 12, 0, 0).unwrap();
+
+        let memory = extract_with_session_date(
+            &storage,
+            &llm,
+            "test-model",
+            "u",
+            "I joined Connected LGBTQ Activists in March 2024.",
+            Some(event),
+        )
+        .await
+        .unwrap()
+        .expect("Some(Memory) on a durable extraction");
+
+        assert_eq!(memory.session_date, Some(event));
+
+        // Date-range query that BRACKETS the event must include it.
+        let in_range = storage
+            .query(&Query {
+                session_date_after: Some(Utc.with_ymd_and_hms(2024, 3, 1, 0, 0, 0).unwrap()),
+                session_date_before: Some(Utc.with_ymd_and_hms(2024, 4, 1, 0, 0, 0).unwrap()),
+                ..Query::for_scope("u")
+            })
+            .await
+            .unwrap();
+        assert_eq!(in_range.len(), 1);
+        assert_eq!(in_range[0].id, memory.id);
+
+        // Date-range query that misses it must exclude it.
+        let out_of_range = storage
+            .query(&Query {
+                session_date_after: Some(Utc.with_ymd_and_hms(2025, 1, 1, 0, 0, 0).unwrap()),
+                ..Query::for_scope("u")
+            })
+            .await
+            .unwrap();
+        assert!(out_of_range.is_empty());
+    }
+
+    #[tokio::test]
+    async fn extract_without_session_date_leaves_field_unset() {
+        // The legacy free `extract()` must still produce session_date =
+        // None — Phase 3 is strictly additive. Callers that haven't
+        // upgraded see no behavior change.
+        let storage = InMemoryStorage::new();
+        let llm = MockLlmClient::with_response("User likes spicy food.");
+
+        let memory = extract(&storage, &llm, "m", "u", "I love spicy food")
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(memory.session_date.is_none());
     }
 
     #[tokio::test]
