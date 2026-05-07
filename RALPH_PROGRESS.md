@@ -33,3 +33,17 @@ add this loop plan to RALPH_PROMPT.md.
 - Code change: 1 line — `const TOP_K: usize = 30;` → `50;` in
   rust-now/memgc/examples/locomo_conv1.rs
 - Log: /tmp/locomo-rust-recall.log (~17 min elapsed)
+- Commit: bb58040
+
+### Phase P2 — episode clustering (MemMachine pattern)  (2026-05-08)
+
+- Result: **69/81 = 85.2%** (Δ from P1 baseline: **-3.7**)
+- By category: multi-hop 9/11 (81.8%, -9.1), single-hop 39/44 (88.6%, -6.9), temporal 21/26 (80.8%, +3.9)
+- Decision: **DELETED**. Net regression. Session-neighbor expansion
+  helps temporal slightly but dilutes single-hop and multi-hop heavily —
+  irrelevant session-mates crowd the answerer's context and bury the
+  right memory. Reverted in `rust-now/memgc/src/retrieve/mod.rs`;
+  comment retained so the next attempt knows the dilution failure mode.
+- Code change: ±33-line block in `recall()` (deleted on revert).
+- Log: /tmp/locomo-rust-recall.log (~18 min elapsed)
+- Baseline still: **88.9%**
