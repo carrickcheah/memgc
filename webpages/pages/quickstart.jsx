@@ -96,27 +96,22 @@ else:
   };
 
   const retrieveCode = {
-    code: `<span style="color:#7A6E63"># Substring + ranking via Storage::query</span>
-rows = <span style="color:oklch(0.62 0.14 45)">await</span> gc.retrieve(
+    code: `<span style="color:#7A6E63"># Recall — single retrieval entry point: BM25 + vectors + LLM query expansion.</span>
+rows = <span style="color:oklch(0.62 0.14 45)">await</span> gc.recall(
     scope=<span style="color:#A89B8E">"user:alice"</span>,
     query_text=<span style="color:#A89B8E">"dark"</span>,
     limit=<span style="color:#7A6E63">5</span>,
 )
 <span style="color:oklch(0.62 0.14 45)">for</span> r <span style="color:oklch(0.62 0.14 45)">in</span> rows:
-    print(<span style="color:#A89B8E">f"</span><span style="color:#A89B8E">{r.importance:.2f}</span><span style="color:#A89B8E"> </span><span style="color:#A89B8E">{r.content}</span><span style="color:#A89B8E">"</span>)
-
-<span style="color:#7A6E63"># Hybrid recall (vector + BM25) — needs an Embedder; not on the v0.0.2 Python API yet.</span>
-<span style="color:#7A6E63"># Use the Rust crate directly until M9b ships the embedder bindings.</span>`,
-    raw: `# Substring + ranking via Storage::query
-rows = await gc.retrieve(
+    print(<span style="color:#A89B8E">f"</span><span style="color:#A89B8E">{r.importance:.2f}</span><span style="color:#A89B8E"> </span><span style="color:#A89B8E">{r.content}</span><span style="color:#A89B8E">"</span>)`,
+    raw: `# Recall — single retrieval entry point: BM25 + vectors + LLM query expansion.
+rows = await gc.recall(
     scope="user:alice",
     query_text="dark",
     limit=5,
 )
 for r in rows:
     print(f"{r.importance:.2f} {r.content}")
-
-# Hybrid recall (vector + BM25) — needs an Embedder; not on the v0.0.2 Python API yet.
 # Use the Rust crate directly until M9b ships the embedder bindings.`,
   };
 
@@ -233,9 +228,11 @@ print(state.context_history) # [{summary, relevance}]`,
           </p>
 
           <Callout type="warn" title="Rust crate has more knobs">
-            The Python wheel exposes the four headline operations. The Rust core has <code>retrieve_hybrid</code>,
-            <code> dry_sweep</code>, <code>with_persistent_audit_log</code>, and a sweep config
-            you can tune. Until M9b plumbs them through, drive the Rust crate directly for those.
+            The Python wheel exposes the four headline operations (<code>extract</code>,{' '}
+            <code>recall</code>, <code>consolidate</code>, <code>sweep</code>). The Rust core
+            additionally exposes <code>dry_sweep</code>, <code>with_persistent_audit_log</code>,
+            and the full <code>RetrieveConfig</code> tuning surface for <code>recall</code>.
+            Drive the Rust crate directly when you need them.
           </Callout>
 
           <h2 id="next" className="h2">Next steps</h2>

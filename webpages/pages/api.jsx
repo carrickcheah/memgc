@@ -6,8 +6,7 @@ function Api() {
     { id: 'memgc', label: 'MemGC handle' },
     { id: 'memgc-open', label: 'open()', level: 3 },
     { id: 'memgc-extract', label: 'extract()', level: 3 },
-    { id: 'memgc-retrieve', label: 'retrieve()', level: 3 },
-    { id: 'memgc-retrieve-hybrid', label: 'retrieve_hybrid()', level: 3 },
+    { id: 'memgc-recall', label: 'recall()', level: 3 },
     { id: 'memgc-consolidate', label: 'consolidate()', level: 3 },
     { id: 'memgc-sweep', label: 'sweep()', level: 3 },
     { id: 'memory', label: 'Memory' },
@@ -174,20 +173,15 @@ MockEmbedder::new(canned_responses, dimensions)`,
             Six injection patterns rejected before storage.
           </p>
 
-          <h3 id="memgc-retrieve" className="h3">retrieve(scope, query_text, limit) → Vec&lt;Memory&gt;</h3>
+          <h3 id="memgc-recall" className="h3">recall(embedder, scope, query_text, config) → Vec&lt;Memory&gt;</h3>
           <p>
-            Substring-match retrieval with importance + recency ranking. Touches{' '}
-            <code>last_accessed</code> on every returned row to feed the recall-frequency signal.
-            Not gated.
-          </p>
-
-          <h3 id="memgc-retrieve-hybrid" className="h3">retrieve_hybrid(embedder, scope, query_text, config) → Vec&lt;Memory&gt;</h3>
-          <p>
-            Vector cosine + BM25 lexical, ID-merged. Runs both channels concurrently via{' '}
-            <code>tokio::join!</code>. <code>RetrieveConfig</code> exposes
-            <code> vector_weight</code> (default 0.6), <code>bm25_weight</code> (default 0.4),
-            and <code>candidate_multiplier</code> (default 3). Rust crate only in v0.0.2; Python
-            bindings land in M9b.
+            The single retrieval entry point. Multi-query hybrid: BM25 lexical + vector cosine +
+            LLM query expansion (the bound LLM rewrites the query into 2-3 angles), each candidate
+            list fused via N-list RRF, post-fusion question-signal boosts, optional profile splice
+            at rank 1. <code>RetrieveConfig</code> exposes <code>limit</code>, <code>rrf_k</code>,
+            <code> rrf_weight</code>, <code>cosine_weight</code>, <code>candidate_multiplier</code>,
+            and <code>include_profile</code>. Touches <code>last_accessed</code> on every returned
+            row to feed the recall-frequency signal. Not gated.
           </p>
 
           <h3 id="memgc-consolidate" className="h3">consolidate(agent_id, payload) → AgentState</h3>

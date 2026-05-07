@@ -325,44 +325,6 @@ impl<S: Storage, L: LlmClient> MemGC<S, L> {
         Ok(result?)
     }
 
-    /// Crate-internal lexical retrieve — kept for in-crate tests.
-    /// Public callers must use [`MemGC::recall`].
-    #[doc(hidden)]
-    #[cfg(test)]
-    pub(crate) async fn retrieve(
-        &self,
-        scope: &str,
-        query_text: &str,
-        limit: usize,
-    ) -> Result<Vec<Memory>, AgentError> {
-        let started = Instant::now();
-        let result = retrieve::retrieve(&self.storage, scope, query_text, limit).await;
-        let err = result.as_ref().err().map(|e| e.to_string());
-        self.record_audit("retrieve", scope, started, result.is_ok(), err)
-            .await;
-        Ok(result?)
-    }
-
-    /// Crate-internal hybrid retrieve — kept for in-crate tests. Public
-    /// callers must use [`MemGC::recall`].
-    #[doc(hidden)]
-    #[cfg(test)]
-    pub(crate) async fn retrieve_hybrid<E: crate::llm::Embedder>(
-        &self,
-        embedder: &E,
-        scope: &str,
-        query_text: &str,
-        config: &crate::retrieve::RetrieveConfig,
-    ) -> Result<Vec<(Memory, f64)>, AgentError> {
-        let started = Instant::now();
-        let result =
-            retrieve::retrieve_hybrid(&self.storage, embedder, scope, query_text, config).await;
-        let err = result.as_ref().err().map(|e| e.to_string());
-        self.record_audit("retrieve_hybrid", scope, started, result.is_ok(), err)
-            .await;
-        Ok(result?)
-    }
-
     /// Recall — the single public retrieval entry point. Multi-query
     /// hybrid: BM25 + vector cosine + LLM query expansion, RRF-fused.
     /// **Not gated** — retrieval is read-only. Uses the LLM stored on
@@ -477,8 +439,35 @@ impl<S: Storage, L: LlmClient> MemGC<S, L> {
 mod tests {
     use super::*;
     use crate::governor::GovernorConfig;
-    use crate::llm::MockLlmClient;
+    use crate::llm::{MockEmbedder, MockLlmClient};
+    use crate::memory::Query;
+    use crate::retrieve::RetrieveConfig;
     use crate::storage::InMemoryStorage;
+
+    /// Test helper: read memories from a `MemGC` handle's storage for
+    /// assertions. Replaces the deleted `MemGC::retrieve` test API.
+    /// Pass `None` for text to fetch every active memory in scope.
+    async fn read_memories<S: Storage, L: LlmClient>(
+        gc: &MemGC<S, L>,
+        scope: &str,
+        text: Option<&str>,
+        limit: usize,
+    ) -> Vec<Memory> {
+        gc.storage()
+            .query(&Query {
+                scope: scope.to_string(),
+                limit,
+                offset: 0,
+                tags: Vec::new(),
+                text: text.map(|s| s.to_string()),
+                vector: None,
+                include_archived: false,
+                session_date_after: None,
+                session_date_before: None,
+            })
+            .await
+            .unwrap()
+    }
 
     fn build() -> MemGC<InMemoryStorage, MockLlmClient> {
         MemGC::new(
@@ -501,7 +490,7 @@ mod tests {
             .unwrap();
         assert_eq!(m.scope, "user:alice");
 
-        let stored = gc.retrieve("user:alice", "", 10).await.unwrap();
+        let stored = read_memories(&gc, "user:alice", None, 10).await;
         assert_eq!(stored.len(), 1);
     }
 
@@ -511,7 +500,7 @@ mod tests {
         gc.extract("u", "I like blue").await.unwrap();
         gc.extract("u", "popups bad").await.unwrap();
 
-        let blue = gc.retrieve("u", "blue", 10).await.unwrap();
+        let blue = read_memories(&gc, "u", Some("blue"), 10).await;
         assert_eq!(blue.len(), 1);
         assert!(blue[0].content.contains("blue"));
     }
@@ -599,7 +588,7 @@ learned_rules:
         assert_eq!(stats.scanned, 1);
         assert_eq!(stats.collected, 1);
 
-        let remaining = gc.retrieve("u", "", 10).await.unwrap();
+        let remaining = read_memories(&gc, "u", None, 10).await;
         assert!(remaining.is_empty());
     }
 
@@ -625,7 +614,7 @@ learned_rules:
         let gc = MemGC::new(storage, MockLlmClient::new(vec![]), "test-model").with_governor(gov);
 
         // Should succeed despite governor's restrictive config.
-        let results = gc.retrieve("u", "", 10).await.unwrap();
+        let results = read_memories(&gc, "u", None, 10).await;
         assert_eq!(results.len(), 1);
     }
 
@@ -642,7 +631,7 @@ learned_rules:
             "test-model",
         );
         // No with_audit_log() — audit logging is off.
-        let _ = gc.retrieve("u", "", 10).await;
+        let _ = read_memories(&gc, "u", None, 10).await;
         assert!(
             gc.audit_entries().is_empty(),
             "audit log should be empty when not enabled"
@@ -653,13 +642,22 @@ learned_rules:
     async fn audit_log_records_retrieve() {
         let storage = InMemoryStorage::new();
         storage.save(Memory::new("u", "x")).await.unwrap();
-        let gc = MemGC::new(storage, MockLlmClient::new(vec![]), "test-model").with_audit_log(100);
+        let gc = MemGC::new(
+            storage,
+            MockLlmClient::new(vec![String::new(); 4]),
+            "test-model",
+        )
+        .with_audit_log(100);
+        let embedder = MockEmbedder::new(vec![vec![0.0_f32; 4]; 4], 4);
 
-        let _ = gc.retrieve("u", "", 10).await.unwrap();
+        let _ = gc
+            .recall(&embedder, "u", "x", &RetrieveConfig::default())
+            .await
+            .unwrap();
 
         let entries = gc.audit_entries();
         assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].op, "retrieve");
+        assert_eq!(entries[0].op, "recall");
         assert_eq!(entries[0].scope_or_id, "u");
         assert!(entries[0].ok);
     }
@@ -668,11 +666,20 @@ learned_rules:
     async fn audit_log_respects_capacity() {
         // Cap at 3, push 5 — should keep the most recent 3.
         let storage = InMemoryStorage::new();
-        let gc = MemGC::new(storage, MockLlmClient::new(vec![]), "test-model").with_audit_log(3);
+        let gc = MemGC::new(
+            storage,
+            MockLlmClient::new(vec![String::new(); 20]),
+            "test-model",
+        )
+        .with_audit_log(3);
+        let embedder = MockEmbedder::new(vec![vec![0.0_f32; 4]; 20], 4);
 
         for i in 0..5 {
             let scope = format!("scope_{i}");
-            let _ = gc.retrieve(&scope, "", 10).await.unwrap();
+            let _ = gc
+                .recall(&embedder, &scope, "x", &RetrieveConfig::default())
+                .await
+                .unwrap();
         }
 
         let entries = gc.audit_entries();
@@ -688,7 +695,7 @@ learned_rules:
     async fn audit_log_zero_cap_disables() {
         let storage = InMemoryStorage::new();
         let gc = MemGC::new(storage, MockLlmClient::new(vec![]), "test-model").with_audit_log(0);
-        let _ = gc.retrieve("u", "", 10).await;
+        let _ = read_memories(&gc, "u", None, 10).await;
         assert!(gc.audit_entries().is_empty());
     }
 
@@ -703,23 +710,28 @@ learned_rules:
         let storage = SqliteStorage::open("sqlite::memory:")
             .await
             .expect("open sqlite");
-        let gc = MemGC::new(storage, MockLlmClient::new(vec![]), "test-model")
-            .with_persistent_audit_log();
+        let gc = MemGC::new(
+            storage,
+            MockLlmClient::new(vec![String::new(); 12]),
+            "test-model",
+        )
+        .with_persistent_audit_log();
+        let embedder = MockEmbedder::new(vec![vec![0.0_f32; 4]; 12], 4);
 
-        // Three retrieve ops, each on a different scope so we can
-        // tell them apart in the log.
         for s in ["alice", "bob", "charlie"] {
-            let _ = gc.retrieve(s, "anything", 5).await.unwrap();
+            let _ = gc
+                .recall(&embedder, s, "anything", &RetrieveConfig::default())
+                .await
+                .unwrap();
         }
 
         let log = gc.persistent_audit_log(10, None).await.unwrap();
         assert_eq!(log.len(), 3);
-        // newest first — charlie was last.
         assert_eq!(log[0].scope_or_id, "charlie");
         assert_eq!(log[1].scope_or_id, "bob");
         assert_eq!(log[2].scope_or_id, "alice");
         for entry in &log {
-            assert_eq!(entry.op, "retrieve");
+            assert_eq!(entry.op, "recall");
             assert!(entry.ok);
             assert!(entry.error_msg.is_none());
         }
@@ -736,7 +748,7 @@ learned_rules:
             .expect("open sqlite");
         let gc = MemGC::new(storage, MockLlmClient::new(vec![]), "test-model");
 
-        let _ = gc.retrieve("u", "", 5).await.unwrap();
+        let _ = read_memories(&gc, "u", None, 5).await;
 
         let log = gc.persistent_audit_log(10, None).await.unwrap();
         assert!(
@@ -752,15 +764,20 @@ learned_rules:
         let storage = SqliteStorage::open("sqlite::memory:")
             .await
             .expect("open sqlite");
-        let gc = MemGC::new(storage, MockLlmClient::new(vec![]), "test-model")
-            .with_persistent_audit_log();
+        let gc = MemGC::new(
+            storage,
+            MockLlmClient::new(vec![String::new(); 20]),
+            "test-model",
+        )
+        .with_persistent_audit_log();
+        let embedder = MockEmbedder::new(vec![vec![0.0_f32; 4]; 20], 4);
 
         for i in 0..5 {
             let scope = format!("s_{i}");
-            let _ = gc.retrieve(&scope, "", 5).await.unwrap();
-            // Sub-ms gap between ops on a fast box can collide on
-            // at_ms; nudge so the cursor's `<` semantics are
-            // exercised cleanly.
+            let _ = gc
+                .recall(&embedder, &scope, "x", &RetrieveConfig::default())
+                .await
+                .unwrap();
             tokio::time::sleep(std::time::Duration::from_millis(2)).await;
         }
 
@@ -788,11 +805,19 @@ learned_rules:
         let storage = SqliteStorage::open("sqlite::memory:")
             .await
             .expect("open sqlite");
-        let gc = MemGC::new(storage, MockLlmClient::new(vec![]), "test-model")
-            .with_audit_log(10)
-            .with_persistent_audit_log();
+        let gc = MemGC::new(
+            storage,
+            MockLlmClient::new(vec![String::new(); 4]),
+            "test-model",
+        )
+        .with_audit_log(10)
+        .with_persistent_audit_log();
+        let embedder = MockEmbedder::new(vec![vec![0.0_f32; 4]; 4], 4);
 
-        let _ = gc.retrieve("u", "", 5).await.unwrap();
+        let _ = gc
+            .recall(&embedder, "u", "x", &RetrieveConfig::default())
+            .await
+            .unwrap();
 
         assert_eq!(gc.audit_entries().len(), 1, "in-memory ring populates");
         let persistent = gc.persistent_audit_log(10, None).await.unwrap();
@@ -854,7 +879,7 @@ learned_rules:
         // in the reserved scope `__profile__:main`, isolated from
         // normal `retrieve()` results. (Only `retrieve_hybrid` with
         // `include_profile = true` splices it back in.)
-        let user_rows = gc.retrieve("main", "", 10).await.unwrap();
+        let user_rows = read_memories(&gc, "main", None, 10).await;
         assert!(
             user_rows.is_empty(),
             "non-hybrid retrieve on user scope must not see profile rows"

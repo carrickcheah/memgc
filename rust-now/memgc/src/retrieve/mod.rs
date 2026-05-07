@@ -20,9 +20,9 @@ pub use intent::{QueryIntent, classify};
 
 use crate::llm::{EmbedError, Embedder, LlmClient};
 use crate::memory::Memory;
-use crate::storage::{Storage, StorageError};
 #[cfg(test)]
 use crate::memory::Query;
+use crate::storage::{Storage, StorageError};
 use chrono::Utc;
 use futures::future::join_all;
 use regex::Regex;
@@ -124,52 +124,7 @@ fn trailing_sentence_ending_at(text: &str, end: usize) -> Option<String> {
     }
 }
 
-/// Find up to `limit` memories in `scope` whose content matches
-/// `query_text` (case-insensitive substring). Pass an empty string to
-/// retrieve memories without a text filter (sorted by importance, then
-/// recency — the storage trait's contract).
-///
-/// Side effect: every returned memory has its `last_accessed` updated to
-/// "now" via `Storage::touch`. This is the recall-frequency signal — M5's
-/// governor and the future PromotedMemory tier rely on it.
-#[cfg(test)]
-pub(crate) async fn retrieve<S: Storage>(
-    storage: &S,
-    scope: &str,
-    query_text: &str,
-    limit: usize,
-) -> Result<Vec<Memory>> {
-    // M7a phase 4 — strip prepended system-prompt noise from over-long
-    // queries before searching. See mempalace `query_sanitizer.py:7-18`
-    // (89.8% → 1.0% R@10 cliff documented in their issue #333).
-    let sanitized = sanitize_query(query_text);
-    let query = Query {
-        scope: scope.to_string(),
-        limit,
-        offset: 0,
-        tags: Vec::new(),
-        text: (!sanitized.is_empty()).then(|| sanitized.into_owned()),
-        vector: None,
-        include_archived: false,
-        session_date_after: None,
-        session_date_before: None,
-    };
-
-    let memories = storage.query(&query).await?;
-
-    // Update last_accessed for each retrieved row. Errors here are
-    // intentionally swallowed — touching is a best-effort metric, not a
-    // hard correctness invariant. If a backend's touch fails, retrieval
-    // still returned correct data.
-    let now = Utc::now();
-    for memory in &memories {
-        let _ = storage.touch(memory.id, now).await;
-    }
-
-    Ok(memories)
-}
-
-/// Tuning knobs for [`retrieve_hybrid`]. Defaults: `limit = 10`,
+/// Tuning knobs for [`recall`]. Defaults: `limit = 10`,
 /// `rrf_k = 60`, `rrf_weight = 0.7`, `cosine_weight = 0.3`,
 /// `candidate_multiplier = 3`.
 ///
@@ -836,83 +791,12 @@ mod tests {
         memories
     }
 
-    #[tokio::test]
-    async fn returns_matching_memories_for_text_query() {
-        let storage = InMemoryStorage::new();
-        seed(
-            &storage,
-            "u",
-            &[
-                "User prefers dark mode",
-                "User dislikes popups",
-                "User's birthday is March 12",
-            ],
-        )
-        .await;
-
-        let results = retrieve(&storage, "u", "dark", 10).await.unwrap();
-        assert_eq!(results.len(), 1);
-        assert_eq!(results[0].content, "User prefers dark mode");
-    }
-
-    #[tokio::test]
-    async fn empty_query_string_returns_all_in_scope() {
-        let storage = InMemoryStorage::new();
-        seed(&storage, "u", &["a", "b", "c"]).await;
-
-        let results = retrieve(&storage, "u", "", 10).await.unwrap();
-        assert_eq!(results.len(), 3);
-    }
-
-    #[tokio::test]
-    async fn scope_isolation_holds() {
-        let storage = InMemoryStorage::new();
-        seed(&storage, "alice", &["alice secret"]).await;
-        seed(&storage, "bob", &["bob secret"]).await;
-
-        let alice = retrieve(&storage, "alice", "secret", 10).await.unwrap();
-        assert_eq!(alice.len(), 1);
-        assert_eq!(alice[0].content, "alice secret");
-    }
-
-    #[tokio::test]
-    async fn limit_is_honored() {
-        let storage = InMemoryStorage::new();
-        seed(&storage, "u", &["x1", "x2", "x3", "x4", "x5"]).await;
-
-        let results = retrieve(&storage, "u", "x", 3).await.unwrap();
-        assert_eq!(results.len(), 3);
-    }
-
-    #[tokio::test]
-    async fn no_match_returns_empty() {
-        let storage = InMemoryStorage::new();
-        seed(&storage, "u", &["alpha", "beta"]).await;
-
-        let results = retrieve(&storage, "u", "nothing matches", 10)
-            .await
-            .unwrap();
-        assert!(results.is_empty());
-    }
-
-    #[tokio::test]
-    async fn retrieved_memories_have_last_accessed_updated() {
-        let storage = InMemoryStorage::new();
-        seed(&storage, "u", &["matters"]).await;
-
-        // Before retrieve, last_accessed is None.
-        let before = storage.query(&Query::for_scope("u")).await.unwrap();
-        assert!(before[0].last_accessed.is_none());
-
-        // After retrieve, it should be set.
-        let _ = retrieve(&storage, "u", "matters", 10).await.unwrap();
-
-        let after = storage.query(&Query::for_scope("u")).await.unwrap();
-        assert!(
-            after[0].last_accessed.is_some(),
-            "retrieve must update last_accessed (recall-frequency signal)"
-        );
-    }
+    // Tests of the deleted lexical-only `retrieve()` lived here. The
+    // behaviors they verified — substring match, empty-query returns
+    // all, scope isolation, limit, no-match — are all covered by the
+    // storage trait's contract tests in `storage::contract`. The
+    // last_accessed side-effect is now exercised via the `recall`
+    // pipeline in `retrieve_hybrid_ranked` (touch loop unchanged).
 
     #[test]
     fn sanitizer_passes_short_queries_unchanged() {
@@ -983,14 +867,16 @@ mod tests {
             .await
             .unwrap();
 
-        // Three memories saved.
-        let all = retrieve(&storage, "u", "", 10).await.unwrap();
+        // Three memories saved — verified via the storage trait directly
+        // since the lexical-only retrieve wrapper has been removed in
+        // favor of the single public `recall` entry point.
+        let all = storage.query(&Query::for_scope("u")).await.unwrap();
         assert_eq!(all.len(), 3);
 
-        // Retrieve by keyword: only the relevant one comes back.
-        let results = retrieve(&storage, "u", "dark", 10).await.unwrap();
-        assert_eq!(results.len(), 1);
-        assert!(results[0].content.contains("dark mode"));
+        // Keyword filter via the storage trait's `search_by_text`.
+        let hits = storage.search_by_text("u", "dark", 10).await.unwrap();
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].0.content.contains("dark mode"));
     }
 
     /// M8b-E done-when: a 4-doc corpus where the exact-keyword match

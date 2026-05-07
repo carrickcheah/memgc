@@ -246,8 +246,8 @@ gc = MemGC(storage="sqlite:///memories.db")  # BYO storage URL
 # 1. Extract — distill a message into one durable fact, dedup'd by content hash.
 gc.extract("User said they love dark mode and hate popups", scope="user_123")
 
-# 2. Retrieve — query-sanitized keyword search, recall signals updated.
-memories = gc.retrieve("UI preferences", scope="user_123")
+# 2. Recall — multi-query hybrid (BM25 + vector + LLM expansion), RRF-fused.
+memories = gc.recall("UI preferences", scope="user_123")
 
 # 3. Consolidate — compress noisy agent log into dense YAML AgentState.
 state = gc.consolidate(agent_id="main-loop", payload=long_agent_log)
@@ -399,8 +399,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Extract a fact — short-circuits if duplicate.
     gc.extract("user:alice", "I prefer dark mode.").await?;
 
-    // Retrieve — sanitized + recall-tracked.
-    let memories = gc.retrieve("user:alice", "UI preferences", 5).await?;
+    // Recall — single retrieval entry point: BM25 + vectors + LLM query expansion.
+    let memories = gc.recall(&embedder, "user:alice", "UI preferences", &Default::default()).await?;
 
     // Consolidate — middle-truncates oversized payloads.
     let state = gc.consolidate("main-loop", &noisy_log).await?;

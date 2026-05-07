@@ -472,8 +472,7 @@ fn audit_row_to_entry_sqlite(row: &sqlx::sqlite::SqliteRow) -> Result<crate::age
 fn audit_op_intern(op: String) -> &'static str {
     match op.as_str() {
         "extract" => "extract",
-        "retrieve" => "retrieve",
-        "retrieve_hybrid" => "retrieve_hybrid",
+        "recall" => "recall",
         "consolidate" => "consolidate",
         "sweep" => "sweep",
         "archive" => "archive",

@@ -6,7 +6,7 @@ function Home() {
     { id: 'who', label: 'Who is it for?' },
     { id: 'how', label: 'How it works' },
     { id: 'decay', label: 'Calibrated decay', level: 3 },
-    { id: 'hybrid', label: 'Hybrid recall', level: 3 },
+    { id: 'hybrid', label: 'Recall', level: 3 },
     { id: 'audit-link', label: 'Audit & lineage', level: 3 },
     { id: 'injection', label: 'Injection safety', level: 3 },
     { id: 'storage', label: 'Storage backends', level: 3 },
@@ -117,14 +117,15 @@ function Home() {
             decides what stays — not an LLM judge.
           </p>
 
-          <h3 id="hybrid" className="h3">Hybrid recall</h3>
+          <h3 id="hybrid" className="h3">Recall</h3>
           <p>
-            <code>retrieve_hybrid()</code> runs a vector cosine search and a BM25 lexical search
-            concurrently via <code>tokio::join!</code>, then merges results by Memory id with{' '}
-            <code>0.7 * cosine + 0.3 * bm25_sigmoid</code>. A row hit by either channel still ranks;
-            an exact-keyword match BM25 picks up rescues a semantic miss the embedder made, and
-            vice versa. The query-length-adaptive sigmoid keeps long-query and short-query scores
-            comparable. Borrowed from Mem0's <code>utils/scoring.py</code>.
+            <code>recall()</code> is the single retrieval entry point. The bound LLM rewrites the
+            query into 2-3 angles, then for each rewrite memgc fans out vector cosine + BM25
+            lexical concurrently via <code>tokio::join!</code>. The per-query result lists are
+            fused via N-list RRF, blended with raw cosine for a final re-rank, and (optionally)
+            spliced with the consolidated profile at rank 1. A row hit by either channel still
+            ranks; an exact-keyword match rescues a semantic miss, and vice versa. Borrowed in
+            spirit from Mem0's <code>utils/scoring.py</code>.
           </p>
 
           <h3 id="audit-link" className="h3">Audit & lineage</h3>

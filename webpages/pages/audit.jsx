@@ -185,8 +185,8 @@ pub struct AuditEntry {
           <p>
             The lineage chain answers "what changed". The operations log answers{' '}
             <em>"who did what when"</em>. Every public method on the <code>MemGC</code> handle
-            (<code>extract</code>, <code>retrieve</code>, <code>retrieve_hybrid</code>,{' '}
-            <code>consolidate</code>, <code>sweep</code>) records an entry after returning.
+            (<code>extract</code>, <code>recall</code>, <code>consolidate</code>,{' '}
+            <code>sweep</code>) records an entry after returning.
           </p>
           <p>
             Two sinks, configured independently:
