@@ -20,8 +20,10 @@ use crate::llm::{EmbedError, Embedder};
 use crate::memory::{Memory, Query};
 use crate::storage::{Storage, StorageError};
 use chrono::Utc;
+use regex::Regex;
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
 use uuid::Uuid;
 
 /// Maximum query length passed through unchanged. Borrowed from
@@ -288,7 +290,12 @@ where
     let bm25_results = bm25_results?;
 
     let merged = merge_by_id(vec_results, bm25_results, &tuned);
-    let limited: Vec<Memory> = merged.into_iter().take(tuned.limit).collect();
+    let boosted = apply_question_signal_boosts(&sanitized, merged, &tuned);
+    let limited: Vec<Memory> = boosted
+        .into_iter()
+        .take(tuned.limit)
+        .map(|(m, _)| m)
+        .collect();
 
     // Touch every returned row — same recall-frequency contract as
     // `retrieve()`. Failures here are best-effort, not correctness.
@@ -308,11 +315,15 @@ where
 /// appears in. The summed RRF is then normalized by the global max
 /// so it sits on [0, 1]; final order = `rrf_weight · norm_rrf +
 /// cosine_weight · cosine`. Cosine for BM25-only hits is 0.
+///
+/// Returns `(memory, score)` pairs sorted by score descending. The
+/// score is preserved (rather than discarded) so post-fusion stages
+/// like [`apply_question_signal_boosts`] can multiply it.
 fn merge_by_id(
     vec_results: Vec<(Memory, f64)>,
     bm25_results: Vec<(Memory, f64)>,
     config: &RetrieveConfig,
-) -> Vec<Memory> {
+) -> Vec<(Memory, f64)> {
     // Map id → (memory, summed_rrf, cosine). Cosine is captured from
     // vec_results only; BM25-only hits leave it at 0. Rank is 0-based
     // in the input lists; the RRF formula uses 1-based rank, so we add
@@ -350,7 +361,269 @@ fn merge_by_id(
         })
         .collect();
     combined.sort_by(|a, b| b.1.total_cmp(&a.1));
-    combined.into_iter().map(|(m, _)| m).collect()
+    combined
+}
+
+/// Capitalised words that match the proper-noun regex but are NOT real
+/// proper nouns — months, weekdays, common sentence-initial cap-words,
+/// modal verbs, question words, pronouns. Borrowed from mempalace's
+/// `locomo_bench.py:329-368` empirically-tuned filter list.
+///
+/// The regex `\b[A-Z][a-z]{2,15}\b` catches every Title-Case word; this
+/// list filters out the false positives so a query starting with
+/// "Recently Alice mentioned…" only contributes "Alice" to the
+/// proper-noun overlap calculation.
+const NOT_NAMES: &[&str] = &[
+    // Weekdays
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+    // Months
+    "January",
+    "February",
+    "March",
+    "April",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+    // Sentence-initial adverbs / fillers
+    "Recently",
+    "Just",
+    "Very",
+    "Today",
+    "Yesterday",
+    "Tomorrow",
+    "Also",
+    "Then",
+    "Therefore",
+    "However",
+    "Nevertheless",
+    "Otherwise",
+    "Sometimes",
+    "Always",
+    "Never",
+    "Often",
+    "Rarely",
+    "Maybe",
+    "Perhaps",
+    "Probably",
+    "Actually",
+    "Really",
+    "Truly",
+    "Certainly",
+    "Indeed",
+    // Modals / auxiliaries
+    "Could",
+    "Should",
+    "Would",
+    "Might",
+    "Must",
+    "Will",
+    "Shall",
+    "Have",
+    "Has",
+    "Had",
+    "Does",
+    "Did",
+    "Was",
+    "Were",
+    "Been",
+    "Being",
+    // Question words
+    "What",
+    "When",
+    "Where",
+    "Which",
+    "Whose",
+    "Whom",
+    "Why",
+    "How",
+    // Pronouns / determiners
+    "They",
+    "Them",
+    "Their",
+    "There",
+    "These",
+    "Those",
+    "This",
+    "That",
+    "Your",
+    "Yours",
+    "Mine",
+    "Ours",
+    "Hers",
+    // Conjunctions / temporal
+    "Because",
+    "Although",
+    "Though",
+    "While",
+    "Whereas",
+    "Unless",
+    "Until",
+    "Since",
+    "Before",
+    "After",
+    "During",
+    // Pure-cap remnants
+    "The",
+    "And",
+    "But",
+    "For",
+    "With",
+    "From",
+    "Into",
+    "Onto",
+    "Upon",
+    "About",
+];
+
+/// Stop words used by the keyword-overlap boost (Boost 3). Filters
+/// ubiquitous tokens that share between any pair of texts and would
+/// dilute the overlap signal. ~30 entries — small intentionally so
+/// real content words (verbs, nouns, adjectives) survive filtering.
+const STOP_WORDS: &[&str] = &[
+    "the", "a", "an", "is", "are", "was", "were", "be", "been", "being", "have", "has", "had",
+    "do", "does", "did", "will", "would", "shall", "should", "may", "might", "must", "can",
+    "could", "of", "to", "in", "on", "at", "by", "for", "with", "about", "from", "as", "and",
+    "or", "but", "if", "then", "so", "what", "when", "where", "who", "whom", "whose", "which",
+    "why", "how", "this", "that", "these", "those", "i", "you", "he", "she", "it", "we", "they",
+    "me", "him", "her", "us", "them", "my", "your", "his", "its", "our", "their", "there", "here",
+];
+
+/// Extract proper-noun candidates from `text`. Matches Title-Case
+/// tokens between 3 and 16 characters then filters by [`NOT_NAMES`].
+///
+/// Returns lowercased strings so query↔memory comparison is
+/// case-insensitive (the source text might be "Alice", the memory might
+/// be "alice mentioned" after lower-cased BM25 tokenization).
+fn extract_proper_nouns(text: &str) -> HashSet<String> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(r"\b[A-Z][a-z]{2,15}\b").expect("static regex compiles"));
+    re.find_iter(text)
+        .map(|m| m.as_str().to_string())
+        .filter(|n| !NOT_NAMES.contains(&n.as_str()))
+        .map(|n| n.to_lowercase())
+        .collect()
+}
+
+/// Extract quoted phrases from `text`. Both ASCII `"..."` and the
+/// curly variants `"..."` are recognised — agent prompts vary on this.
+/// Returns each inner string lowercased so memory comparison is
+/// case-insensitive.
+fn extract_quoted_phrases(text: &str) -> Vec<String> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| {
+        // ASCII straight quotes OR Unicode curly left/right pair.
+        Regex::new(r#""([^"]+)"|\u{201C}([^\u{201D}]+)\u{201D}"#).expect("static regex compiles")
+    });
+    re.captures_iter(text)
+        .filter_map(|cap| cap.get(1).or_else(|| cap.get(2)))
+        .map(|m| m.as_str().to_lowercase())
+        .filter(|s| !s.trim().is_empty())
+        .collect()
+}
+
+/// Lowercase, alphanumeric-split, stop-word-filtered tokens. Reuses
+/// [`bm25::tokenize`] for consistency with the lexical scorer so a
+/// keyword that BM25 indexed will also count toward overlap.
+fn non_stopword_tokens(text: &str) -> HashSet<String> {
+    bm25::tokenize(text)
+        .into_iter()
+        .filter(|t| !STOP_WORDS.contains(&t.as_str()))
+        .collect()
+}
+
+/// Apply post-fusion question-signal boosts to the top `limit * 2`
+/// candidates. Each boost is a multiplicative factor on the score:
+///
+/// 1. **Proper-noun overlap** — `1.0 + 0.20 * overlap_count` for each
+///    Title-Case name shared between query and memory after filtering
+///    [`NOT_NAMES`]. Lifts memories that mention the same person /
+///    place / project that the query asked about.
+/// 2. **Quoted-phrase exact match** — `1.40` if any quoted segment in
+///    the query appears verbatim (case-insensitive) in the memory.
+///    Captures cases like `"Finding Freedom"` where a vector search
+///    might place the canonical reference at rank 25 because the
+///    surrounding wording is unrelated.
+/// 3. **Keyword overlap** — `1.0 + 0.10 * min(overlap, 5)` over
+///    non-stopword tokens shared between query and memory. Capped at
+///    5 to avoid runaway boosts on long memories.
+///
+/// Boosts are applied in sequence (multiplicatively) and scoring is
+/// only changed for the top `limit * 2` candidates — the tail of the
+/// candidate pool is preserved unboosted so it can still be picked up
+/// if the top of the boosted list ties.
+///
+/// Reference: mempalace's hybrid_v4/v5 (`locomo_bench.py:329-368,
+/// 884-909`). Their measurement: ~+5 to +8 LoCoMo conv-1 points from
+/// these three boosts combined.
+fn apply_question_signal_boosts(
+    query: &str,
+    candidates: Vec<(Memory, f64)>,
+    config: &RetrieveConfig,
+) -> Vec<(Memory, f64)> {
+    let query_names = extract_proper_nouns(query);
+    let query_quotes = extract_quoted_phrases(query);
+    let query_tokens = non_stopword_tokens(query);
+
+    // No-signal queries (e.g. "what") skip the work entirely. The early
+    // exit keeps the hot path cheap and guarantees rank-stability for
+    // queries with no extractable signals.
+    if query_names.is_empty() && query_quotes.is_empty() && query_tokens.is_empty() {
+        return candidates;
+    }
+
+    let boost_window = config.limit.saturating_mul(2).max(1);
+    let mut boosted: Vec<(Memory, f64)> = candidates
+        .into_iter()
+        .enumerate()
+        .map(|(idx, (m, score))| {
+            if idx >= boost_window {
+                // Outside the boost window — pass through unchanged.
+                return (m, score);
+            }
+            let mut factor = 1.0_f64;
+
+            // Boost 1 — proper-noun overlap.
+            if !query_names.is_empty() {
+                let mem_names = extract_proper_nouns(&m.content);
+                let overlap = query_names.intersection(&mem_names).count() as f64;
+                if overlap > 0.0 {
+                    factor *= 1.0 + 0.20 * overlap;
+                }
+            }
+
+            // Boost 2 — exact quoted-phrase match.
+            if !query_quotes.is_empty() {
+                let mem_lower = m.content.to_lowercase();
+                if query_quotes.iter().any(|q| mem_lower.contains(q)) {
+                    factor *= 1.40;
+                }
+            }
+
+            // Boost 3 — non-stopword keyword overlap (capped at 5).
+            if !query_tokens.is_empty() {
+                let mem_tokens = non_stopword_tokens(&m.content);
+                let overlap = query_tokens.intersection(&mem_tokens).count().min(5) as f64;
+                if overlap > 0.0 {
+                    factor *= 1.0 + 0.10 * overlap;
+                }
+            }
+
+            (m, score * factor)
+        })
+        .collect();
+
+    boosted.sort_by(|a, b| b.1.total_cmp(&a.1));
+    boosted
 }
 
 #[cfg(test)]
@@ -625,7 +898,7 @@ mod tests {
         let merged = merge_by_id(vec_results, bm25_results, &cfg);
         assert_eq!(merged.len(), 3);
         // The row hit by both channels should rank first.
-        assert_eq!(merged[0].id, on_both.id);
+        assert_eq!(merged[0].0.id, on_both.id);
     }
 
     #[test]
@@ -641,7 +914,7 @@ mod tests {
             &RetrieveConfig::default(),
         );
         assert_eq!(merged.len(), 1);
-        assert_eq!(merged[0].id, bm25_only.id);
+        assert_eq!(merged[0].0.id, bm25_only.id);
     }
 
     #[test]
@@ -690,5 +963,149 @@ mod tests {
         base.candidate_multiplier = 10;
         let tuned = tune_for_intent(&base, QueryIntent::Temporal);
         assert_eq!(tuned.candidate_multiplier, 10);
+    }
+
+    /// Helper for the boost tests — builds a fixed-score candidate list
+    /// in the order it appears, mimicking what `merge_by_id` would
+    /// hand to the boost stage.
+    fn boost_candidates(items: &[(Memory, f64)]) -> Vec<(Memory, f64)> {
+        items.to_vec()
+    }
+
+    #[test]
+    fn apply_boosts_promotes_proper_noun_match() {
+        // Query mentions "Alice"; one memory shares the name, the other
+        // does not. After boosts, the Alice memory should rank ahead of
+        // the rival even though it started with a lower score.
+        let alice = Memory::new("u", "Alice mentioned she likes hiking");
+        let bob = Memory::new("u", "Bob mentioned he likes climbing");
+
+        let candidates = boost_candidates(&[
+            (bob.clone(), 0.80), // higher pre-boost score
+            (alice.clone(), 0.70),
+        ]);
+
+        let cfg = RetrieveConfig::default();
+        let boosted = apply_question_signal_boosts("What did Alice say?", candidates, &cfg);
+
+        assert_eq!(
+            boosted[0].0.id,
+            alice.id,
+            "Alice memory must lead after proper-noun boost (got order: {:?})",
+            boosted
+                .iter()
+                .map(|(m, s)| (&m.content, *s))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn apply_boosts_promotes_quoted_phrase() {
+        // Query contains an exact quoted title; only one memory contains
+        // it verbatim. Even with a much weaker pre-boost score the
+        // quoted-phrase boost (×1.40) plus keyword overlap on "book"
+        // should be enough to flip the order.
+        let with_quote = Memory::new("u", "I just finished reading Finding Freedom last night");
+        let without = Memory::new("u", "Just finished a different book about gardening");
+
+        let candidates = boost_candidates(&[
+            (without.clone(), 0.90),    // higher pre-boost score
+            (with_quote.clone(), 0.65), // lower pre-boost score
+        ]);
+
+        let cfg = RetrieveConfig::default();
+        let boosted = apply_question_signal_boosts(
+            r#"Did the user mention "Finding Freedom" recently?"#,
+            candidates,
+            &cfg,
+        );
+
+        assert_eq!(
+            boosted[0].0.id,
+            with_quote.id,
+            "quoted-phrase match must win (got order: {:?})",
+            boosted
+                .iter()
+                .map(|(m, s)| (&m.content, *s))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn apply_boosts_keyword_overlap() {
+        // Query shares non-stopword tokens with one memory but not the
+        // other. The shared-keyword memory should overtake the higher-
+        // scoring rival once the +0.10/match boost lands. Use 4 shared
+        // content tokens (well above the cap-of-5 ceiling).
+        let shared_keywords = Memory::new("u", "user prefers spicy ramen with extra garlic");
+        let neutral = Memory::new("u", "weather is mild and the train is on time");
+
+        let candidates = boost_candidates(&[
+            (neutral.clone(), 0.85),
+            (shared_keywords.clone(), 0.65),
+        ]);
+
+        let cfg = RetrieveConfig::default();
+        let boosted = apply_question_signal_boosts(
+            "what spicy ramen with garlic does the user prefer",
+            candidates,
+            &cfg,
+        );
+
+        assert_eq!(
+            boosted[0].0.id,
+            shared_keywords.id,
+            "keyword-overlap memory must lead (got order: {:?})",
+            boosted
+                .iter()
+                .map(|(m, s)| (&m.content, *s))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn apply_boosts_no_op_on_query_with_no_signals() {
+        // A pure-stopword/single-word query like "what" yields zero
+        // proper nouns, zero quoted phrases, and zero non-stopword
+        // tokens. The boost stage must return candidates byte-identical
+        // (and rank-stable) — no scores changed, no order swap.
+        let a = Memory::new("u", "Alice mentioned hiking");
+        let b = Memory::new("u", "Bob loves climbing");
+
+        let candidates = boost_candidates(&[(a.clone(), 0.90), (b.clone(), 0.50)]);
+        let cfg = RetrieveConfig::default();
+        let boosted = apply_question_signal_boosts("what", candidates, &cfg);
+
+        assert_eq!(boosted.len(), 2);
+        assert_eq!(boosted[0].0.id, a.id);
+        assert!((boosted[0].1 - 0.90).abs() < 1e-9, "score must be unchanged");
+        assert_eq!(boosted[1].0.id, b.id);
+        assert!((boosted[1].1 - 0.50).abs() < 1e-9, "score must be unchanged");
+    }
+
+    #[test]
+    fn extract_proper_nouns_filters_not_names() {
+        // Cap-words on the NOT_NAMES list must NOT come out as proper
+        // nouns even though the regex matches them. Only "Alice" and
+        // "Tokyo" should survive from this stew.
+        let names = extract_proper_nouns("Recently Monday Alice flew to Tokyo");
+        assert!(names.contains("alice"));
+        assert!(names.contains("tokyo"));
+        assert!(!names.contains("recently"));
+        assert!(!names.contains("monday"));
+        assert_eq!(names.len(), 2);
+    }
+
+    #[test]
+    fn extract_quoted_phrases_returns_inner_text() {
+        // Both ASCII and curly quotes are recognised. Output is
+        // lowercased and trimmed of empty matches.
+        let q = extract_quoted_phrases(r#"Did she say "Hello" or "World"?"#);
+        assert_eq!(q.len(), 2);
+        assert!(q.contains(&"hello".to_string()));
+        assert!(q.contains(&"world".to_string()));
+
+        // No quotes ⇒ empty list.
+        assert!(extract_quoted_phrases("no quotes here").is_empty());
     }
 }
