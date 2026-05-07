@@ -44,6 +44,31 @@ pub enum StorageError {
 /// Convenience alias for `Result<T, StorageError>`.
 pub type Result<T> = std::result::Result<T, StorageError>;
 
+/// Scope-prefix marker for the per-scope persistent profile row written by
+/// [`Storage::set_profile`] and read by [`Storage::get_profile`].
+///
+/// Letta-style "core memory": one mutable rolling-summary row per scope
+/// that the agent rewrites on every `consolidate()` and that the
+/// retrieve path injects at rank 1 (see
+/// `RetrieveConfig::include_profile`). Storing it under a reserved
+/// scope prefix keeps it out of normal `retrieve()` results — callers
+/// querying `scope="user:alice"` don't see the row living at
+/// `scope="__profile__:user:alice"` unless they ask for it explicitly
+/// via the profile-aware path.
+pub const PROFILE_SCOPE_PREFIX: &str = "__profile__:";
+
+/// Tag stamped on every row [`Storage::set_profile`] writes. Lets callers
+/// distinguish profile rows from other memories at a glance and gives the
+/// future scored sweep a hook for special-casing them.
+pub const PROFILE_TAG: &str = "agentgc/profile";
+
+/// Build the reserved profile scope key for a caller-facing scope. Used by
+/// both [`Storage::set_profile`] and [`Storage::get_profile`] so the
+/// translation lives in exactly one place — adapters never reproduce it.
+pub fn profile_scope(scope: &str) -> String {
+    format!("{PROFILE_SCOPE_PREFIX}{scope}")
+}
+
 /// Knobs for [`Storage::sweep`] — the periodic GC pass that decides
 /// which memories survive based on a 6-component weighted score.
 ///
@@ -241,6 +266,103 @@ pub trait Storage: Send + Sync {
             };
             let rows = self.query(&q).await?;
             Ok(rows.into_iter().find(|m| m.content_hash == hash))
+        }
+    }
+
+    /// Idempotently store a per-scope profile row — Letta-style "core
+    /// memory": one rolling-summary row per scope, rewritten in place
+    /// every time `consolidate()` runs.
+    ///
+    /// Behaviour:
+    /// - Looks up an existing profile via [`get_profile`].
+    /// - If found, archives the prior row (preserving the audit chain)
+    ///   and saves a new row with `version = old.version + 1` and the
+    ///   inherited `lineage_id`.
+    /// - If absent, saves a fresh row at version 1.
+    /// - Profile rows live under [`profile_scope`]`(scope)` and carry
+    ///   the [`PROFILE_TAG`] tag, so they never co-mingle with normal
+    ///   memories in a `retrieve(scope, …)` call.
+    ///
+    /// Default impl is built on the existing `query` / `archive` /
+    /// `save` primitives so every adapter inherits it for free; bespoke
+    /// adapters with a faster path may override.
+    ///
+    /// `content` is the YAML state document (or any caller-chosen
+    /// payload) to store as the durable profile.
+    ///
+    /// [`get_profile`]: Self::get_profile
+    fn set_profile(
+        &self,
+        scope: &str,
+        content: &str,
+    ) -> impl Future<Output = Result<Memory>> + Send {
+        let scope = scope.to_string();
+        let content = content.to_string();
+        async move {
+            let storage_scope = profile_scope(&scope);
+
+            // Read the existing profile (if any) so we can chain
+            // version + lineage_id and archive the prior row. We use
+            // the public `query` path with an Active-only filter so
+            // accidental Archived rows from prior versions are ignored.
+            let existing = self.get_profile(&scope).await?;
+
+            let (version, lineage_id) = match &existing {
+                Some(prior) => (prior.version.saturating_add(1), prior.lineage_id),
+                None => (1, Uuid::nil()), // patched below from row.id
+            };
+
+            let mut next = Memory::new(&storage_scope, content);
+            next.tags.push(PROFILE_TAG.to_string());
+            next.version = version;
+            next.lineage_id = if lineage_id == Uuid::nil() {
+                next.id
+            } else {
+                lineage_id
+            };
+            // Profile rows are pinned context — boost importance so any
+            // policy that scores against `relevance` keeps them around.
+            next.importance = 1.0;
+
+            if let Some(prior) = existing {
+                self.archive(prior.id).await?;
+            }
+            self.save(next.clone()).await?;
+            Ok(next)
+        }
+    }
+
+    /// Read the most-recent active profile row for `scope`. Returns
+    /// `None` when no profile has ever been written.
+    ///
+    /// Default impl uses the public `query` path filtered to the
+    /// reserved profile scope, picking the row with the highest
+    /// `version`. Adapters that benefit from an indexed point lookup
+    /// may override.
+    fn get_profile(
+        &self,
+        scope: &str,
+    ) -> impl Future<Output = Result<Option<Memory>>> + Send {
+        let scope = scope.to_string();
+        async move {
+            let storage_scope = profile_scope(&scope);
+            let q = Query {
+                scope: storage_scope,
+                limit: usize::MAX,
+                offset: 0,
+                tags: Vec::new(),
+                text: None,
+                vector: None,
+                include_archived: false,
+                session_date_after: None,
+                session_date_before: None,
+            };
+            let mut rows = self.query(&q).await?;
+            // `query` sorts by importance / created_at; for profiles we
+            // want the highest `version`. Cheap to sort here — there is
+            // never more than one Active row per profile lineage.
+            rows.sort_by_key(|m| std::cmp::Reverse(m.version));
+            Ok(rows.into_iter().next())
         }
     }
 

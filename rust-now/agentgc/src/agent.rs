@@ -375,6 +375,18 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
 
     /// Compress a noisy agent log into a structured `AgentState` snapshot.
     /// Gated by the governor when one is attached.
+    ///
+    /// Side effect — profile persistence (Fix #7): on success, the
+    /// generated YAML state document is written via
+    /// [`Storage::set_profile`] under `agent_id` as the scope, so the
+    /// next `retrieve_hybrid()` on the same scope can splice it in at
+    /// rank 1. Profile-write failures are *swallowed* — consolidation
+    /// already succeeded, the caller has the YAML, and a transient
+    /// storage hiccup must not roll the operation back to an error.
+    /// The audit log records the consolidate op only; profile writes
+    /// are a derived optimization, not a separate user-facing op.
+    ///
+    /// [`Storage::set_profile`]: crate::storage::Storage::set_profile
     pub async fn consolidate(
         &self,
         agent_id: &str,
@@ -386,7 +398,18 @@ impl<S: Storage, L: LlmClient> AgentGC<S, L> {
         let err = result.as_ref().err().map(|e| e.to_string());
         self.record_audit("consolidate", agent_id, started, result.is_ok(), err)
             .await;
-        Ok(result?)
+        let state = result?;
+
+        // Persist the YAML snapshot as the scope's rolling profile.
+        // Best-effort: serialization or storage errors are logged via
+        // the swallowed `_` — they must not break a successful
+        // consolidation. The write is idempotent (set_profile archives
+        // the prior version and chains the new row's lineage).
+        if let Ok(yaml) = serde_yml::to_string(&state) {
+            let _ = self.storage.set_profile(agent_id, &yaml).await;
+        }
+
+        Ok(state)
     }
 
     /// Run one GC pass against the underlying storage. **Not gated** — the
@@ -769,5 +792,111 @@ learned_rules:
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].op, "sweep");
         assert_eq!(entries[0].scope_or_id, "<all>");
+    }
+
+    // ----------------------------------------------------------------
+    // Fix #7 — persistent profile (Letta-style "core memory") tests
+    // ----------------------------------------------------------------
+
+    /// `consolidate()` must write the generated YAML state document
+    /// through `Storage::set_profile`, producing one row in the
+    /// reserved profile scope tagged with `PROFILE_TAG`. The user-
+    /// facing scope must remain untouched.
+    #[tokio::test]
+    async fn consolidate_persists_profile() {
+        use crate::storage::{PROFILE_TAG, profile_scope};
+
+        let canonical = r#"
+id: "main"
+last_gc_timestamp: "2026-05-04T08:00:00Z"
+learned_rules:
+  - "user prefers blue"
+"#;
+        let storage = InMemoryStorage::new();
+        let gc = AgentGC::new(
+            storage,
+            MockLlmClient::with_response(canonical),
+            "test-model",
+        );
+        gc.consolidate("main", "noisy log").await.unwrap();
+
+        // Profile row exists under the reserved scope, tagged.
+        let profile = gc.storage().get_profile("main").await.unwrap();
+        let profile = profile.expect("set_profile must persist a row");
+        assert_eq!(profile.scope, profile_scope("main"));
+        assert!(profile.tags.iter().any(|t| t == PROFILE_TAG));
+        assert!(
+            profile.content.contains("user prefers blue"),
+            "profile content must carry the YAML payload"
+        );
+        assert_eq!(profile.version, 1);
+        assert_eq!(profile.lineage_id, profile.id, "v1 lineage = own id");
+
+        // The user-facing scope `main` stays empty — the profile lives
+        // in the reserved scope `__profile__:main`, isolated from
+        // normal `retrieve()` results. (Only `retrieve_hybrid` with
+        // `include_profile = true` splices it back in.)
+        let user_rows = gc.retrieve("main", "", 10).await.unwrap();
+        assert!(
+            user_rows.is_empty(),
+            "non-hybrid retrieve on user scope must not see profile rows"
+        );
+        // Sanity: the profile row sits under the reserved scope.
+        assert_eq!(profile.scope, profile_scope("main"));
+    }
+
+    /// Calling `consolidate()` twice for the same scope must replace
+    /// the prior profile in-place: the prior row archives, the new row
+    /// inherits its `lineage_id`, and `get_profile` returns only the
+    /// latest version.
+    #[tokio::test]
+    async fn consolidate_replaces_old_profile() {
+        let v1 = r#"
+id: "main"
+last_gc_timestamp: "2026-05-04T08:00:00Z"
+learned_rules:
+  - "user prefers blue"
+"#;
+        let v2 = r#"
+id: "main"
+last_gc_timestamp: "2026-05-05T08:00:00Z"
+learned_rules:
+  - "user prefers green"
+"#;
+        let storage = InMemoryStorage::new();
+        let gc = AgentGC::new(
+            storage,
+            MockLlmClient::new(vec![v1.into(), v2.into()]),
+            "test-model",
+        );
+
+        gc.consolidate("main", "log 1").await.unwrap();
+        let first = gc.storage().get_profile("main").await.unwrap().unwrap();
+        let lineage = first.lineage_id;
+        assert_eq!(first.version, 1);
+        assert!(first.content.contains("blue"));
+
+        gc.consolidate("main", "log 2").await.unwrap();
+        let second = gc.storage().get_profile("main").await.unwrap().unwrap();
+        assert_eq!(second.version, 2, "second consolidate increments version");
+        assert_eq!(
+            second.lineage_id, lineage,
+            "lineage_id is preserved across versions"
+        );
+        assert!(
+            second.content.contains("green"),
+            "latest content reflects the new YAML"
+        );
+        assert_ne!(
+            second.id, first.id,
+            "each version is its own row (audit chain)"
+        );
+
+        // Active query for the profile scope returns exactly one row —
+        // the prior version is archived, not deleted.
+        let history = gc.history(lineage).await.unwrap();
+        assert_eq!(history.len(), 2, "full chain is two versions");
+        assert_eq!(history[0].version, 1);
+        assert_eq!(history[1].version, 2);
     }
 }

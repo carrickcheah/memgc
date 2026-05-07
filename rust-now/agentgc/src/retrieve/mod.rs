@@ -197,6 +197,19 @@ pub struct RetrieveConfig {
     /// enough overlap to find rows scoring on both signals. Default 3
     /// matches MemOS's reference implementation.
     pub candidate_multiplier: usize,
+    /// When `true` (default), [`retrieve_hybrid`] looks up the
+    /// scope's persistent profile via [`Storage::get_profile`] and
+    /// prepends it as the first result with a synthetic top score.
+    /// The profile is the rolling-summary row written by
+    /// [`AgentGC::consolidate`] — Letta-style "core memory" that the
+    /// agent re-ingests on every retrieval.
+    ///
+    /// Set to `false` for benchmarks that need the raw fusion ranking
+    /// uncontaminated by the always-on profile.
+    ///
+    /// [`Storage::get_profile`]: crate::storage::Storage::get_profile
+    /// [`AgentGC::consolidate`]: crate::agent::AgentGC::consolidate
+    pub include_profile: bool,
 }
 
 impl Default for RetrieveConfig {
@@ -207,6 +220,7 @@ impl Default for RetrieveConfig {
             rrf_weight: 0.7,
             cosine_weight: 0.3,
             candidate_multiplier: 3,
+            include_profile: true,
         }
     }
 }
@@ -307,7 +321,33 @@ where
     // an entity-matching memory can climb above a higher-RRF rival that
     // doesn't address the question.
     let boosted = apply_question_signal_boosts(&sanitized, merged, &tuned);
-    let limited: Vec<(Memory, f64)> = boosted.into_iter().take(tuned.limit).collect();
+    let top: Vec<(Memory, f64)> = boosted.into_iter().take(tuned.limit).collect();
+
+    // Fix #7 — profile injection. Letta-style "core memory" prepended at
+    // rank 1 with a synthetic top score (1.0), regardless of fusion
+    // ordering. The profile lives in a reserved scope (see
+    // `PROFILE_SCOPE_PREFIX`) so it never surfaced in the search
+    // channels above; we splice it in *after* the trim and bump one row
+    // off the tail so the caller's `limit` is preserved exactly.
+    let limited: Vec<(Memory, f64)> = if tuned.include_profile {
+        let profile = storage.get_profile(scope).await.unwrap_or(None);
+        match profile {
+            Some(profile) => {
+                let mut out: Vec<(Memory, f64)> = Vec::with_capacity(tuned.limit.max(1));
+                let head_id = profile.id;
+                out.push((profile, 1.0));
+                out.extend(
+                    top.into_iter()
+                        .filter(|(m, _)| m.id != head_id)
+                        .take(tuned.limit.saturating_sub(1)),
+                );
+                out
+            }
+            None => top,
+        }
+    } else {
+        top
+    };
 
     // Touch every returned row — same recall-frequency contract as
     // `retrieve()`. Failures here are best-effort, not correctness.
@@ -1479,5 +1519,124 @@ mod tests {
 
         // No quotes ⇒ empty list.
         assert!(extract_quoted_phrases("no quotes here").is_empty());
+    }
+
+    // ----------------------------------------------------------------
+    // Fix #7 — profile injection in retrieve_hybrid.
+    // ----------------------------------------------------------------
+
+    /// When a profile exists for the queried scope, `retrieve_hybrid`
+    /// must prepend it as the first result regardless of fusion score.
+    #[tokio::test]
+    async fn retrieve_injects_profile_first() {
+        use crate::llm::MockEmbedder;
+
+        let storage = InMemoryStorage::new();
+        // A normal memory that would otherwise rank first on the
+        // lexical channel.
+        storage
+            .save(Memory::new("u", "blue car parked outside"))
+            .await
+            .unwrap();
+        // The profile row — written through the trait's default impl,
+        // which the InMemoryStorage inherits.
+        storage
+            .set_profile("u", "rolling state document for user u")
+            .await
+            .unwrap();
+
+        let embedder = MockEmbedder::new(vec![vec![0.1_f32; 8]], 8);
+        let cfg = RetrieveConfig {
+            limit: 5,
+            ..RetrieveConfig::default()
+        };
+        let results = retrieve_hybrid(&storage, &embedder, "u", "blue", &cfg)
+            .await
+            .unwrap();
+
+        assert!(!results.is_empty());
+        assert!(
+            results[0].0.content.contains("rolling state document"),
+            "profile must come first; got rank 1 = {:?}",
+            results[0].0.content
+        );
+        assert!(
+            results[0].0.tags.iter().any(|t| t == crate::storage::PROFILE_TAG),
+            "rank 1 should carry the profile tag"
+        );
+        // The merged-channel hit still shows up after the profile.
+        assert!(
+            results.iter().any(|(m, _)| m.content.contains("blue car")),
+            "non-profile match must still appear, just after the profile"
+        );
+    }
+
+    /// `retrieve_hybrid` with no profile written must behave exactly
+    /// like the pre-Fix-7 path: pure RRF + cosine fusion ordering.
+    #[tokio::test]
+    async fn retrieve_without_profile_works_normally() {
+        use crate::llm::MockEmbedder;
+
+        let storage = InMemoryStorage::new();
+        seed(
+            &storage,
+            "u",
+            &["blue car parked outside", "azure vehicle", "pasta is good"],
+        )
+        .await;
+
+        // No set_profile() call.
+        let embedder = MockEmbedder::new(vec![vec![0.0_f32; 4]], 4);
+        let cfg = RetrieveConfig {
+            limit: 3,
+            ..RetrieveConfig::default()
+        };
+        let results = retrieve_hybrid(&storage, &embedder, "u", "blue", &cfg)
+            .await
+            .unwrap();
+
+        // No profile tag anywhere in the results.
+        assert!(
+            results
+                .iter()
+                .all(|(m, _)| !m.tags.iter().any(|t| t == crate::storage::PROFILE_TAG)),
+            "no profile written → no profile in results"
+        );
+        // Lexical match for "blue" still surfaces.
+        assert!(results.iter().any(|(m, _)| m.content.contains("blue car")));
+    }
+
+    /// `include_profile = false` skips injection even when one exists,
+    /// for benchmarks that need the raw fusion ranking.
+    #[tokio::test]
+    async fn retrieve_can_disable_profile_injection() {
+        use crate::llm::MockEmbedder;
+
+        let storage = InMemoryStorage::new();
+        storage
+            .save(Memory::new("u", "blue car parked outside"))
+            .await
+            .unwrap();
+        storage
+            .set_profile("u", "I am the profile, ignore me")
+            .await
+            .unwrap();
+
+        let embedder = MockEmbedder::new(vec![vec![0.1_f32; 4]], 4);
+        let cfg = RetrieveConfig {
+            limit: 5,
+            include_profile: false,
+            ..RetrieveConfig::default()
+        };
+        let results = retrieve_hybrid(&storage, &embedder, "u", "blue", &cfg)
+            .await
+            .unwrap();
+
+        assert!(
+            results
+                .iter()
+                .all(|(m, _)| !m.tags.iter().any(|t| t == crate::storage::PROFILE_TAG)),
+            "include_profile=false must suppress the profile"
+        );
     }
 }
