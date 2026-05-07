@@ -60,12 +60,12 @@ so cache-busting is one find/replace away when content changes.
 
 ## Domain
 
-Default OG / canonical URLs use `https://docs.goagentgc.com` —
+Default OG / canonical URLs use `https://docs.memgc.dev` —
 placeholder until a real domain is wired up. To rebrand:
 
 ```bash
 cd webpages
-grep -rl docs.goagentgc.com . | xargs sed -i '' 's|docs.goagentgc.com|docs.<your-domain>|g'
+grep -rl docs.memgc.dev . | xargs sed -i '' 's|docs.memgc.dev|docs.<your-domain>|g'
 ```
 
 ## Theming

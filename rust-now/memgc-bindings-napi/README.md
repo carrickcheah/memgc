@@ -54,4 +54,4 @@ try {
 }
 ```
 
-Full docs: <https://goagentgc.com> · Source: <https://github.com/carrickcheah/agentgc>
+Full docs: <https://memgc.dev> · Source: <https://github.com/carrickcheah/memgc>

@@ -2,7 +2,7 @@
 
 Generated: 2026-05-05
 Wheel source: PyPI `memgc` v0.0.1
-PyPI publish run: [25358409793](https://github.com/carrickcheah/agentgc/actions/runs/25358409793)
+PyPI publish run: [25358409793](https://github.com/carrickcheah/memgc/actions/runs/25358409793)
 
 The headline check the M9 bundle done-definition asks for: a fresh
 `uv` project, `uv add memgc`, `import memgc` round-trips. Done.
@@ -115,7 +115,7 @@ Windows` is closed.
   upload token from the GitHub Actions OIDC provider on the publish
   run.
 - **Build pipeline:** wheels were produced by run
-  [25355525064](https://github.com/carrickcheah/agentgc/actions/runs/25355525064)
+  [25355525064](https://github.com/carrickcheah/memgc/actions/runs/25355525064)
   of `build-python-wheels.yml` and downloaded as the `wheels-*`
   artifacts by the publish workflow's `collect` job.
 - **TestPyPI staging:** intentionally skipped per maintainer choice

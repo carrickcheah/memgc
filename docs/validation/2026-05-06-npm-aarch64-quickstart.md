@@ -48,9 +48,9 @@ Three iterations to reach green:
 
 | Run | Symptom | Root cause |
 |---|---|---|
-| [25423357412](https://github.com/carrickcheah/agentgc/actions/runs/25423357412) | `ring/include/ring-core/asm_base.h:73 #error "ARM assembler must define __ARM_ARCH"` | Cross GCC didn't define `__ARM_ARCH` for ring's ARM .S files. |
-| [25423613610](https://github.com/carrickcheah/agentgc/actions/runs/25423613610) | `bits/libc-header-start.h: No such file or directory` | `libc6-dev-arm64-cross` not actually installed (`dpkg -l <pkg>` returns 0 even for uninstalled-but-known packages); cross GCC's default include search omits `/usr/aarch64-linux-gnu/include`. |
-| [25424008200](https://github.com/carrickcheah/agentgc/actions/runs/25424008200) | All four jobs green | Always-run `apt-get install` (idempotent), positive existence check for `bits/libc-header-start.h`, and `--sysroot=/usr/aarch64-linux-gnu` in CFLAGS to force GCC to search the cross sysroot. |
+| [25423357412](https://github.com/carrickcheah/memgc/actions/runs/25423357412) | `ring/include/ring-core/asm_base.h:73 #error "ARM assembler must define __ARM_ARCH"` | Cross GCC didn't define `__ARM_ARCH` for ring's ARM .S files. |
+| [25423613610](https://github.com/carrickcheah/memgc/actions/runs/25423613610) | `bits/libc-header-start.h: No such file or directory` | `libc6-dev-arm64-cross` not actually installed (`dpkg -l <pkg>` returns 0 even for uninstalled-but-known packages); cross GCC's default include search omits `/usr/aarch64-linux-gnu/include`. |
+| [25424008200](https://github.com/carrickcheah/memgc/actions/runs/25424008200) | All four jobs green | Always-run `apt-get install` (idempotent), positive existence check for `bits/libc-header-start.h`, and `--sysroot=/usr/aarch64-linux-gnu` in CFLAGS to force GCC to search the cross sysroot. |
 
 Smoke test: the freshly-built `.node` is loaded inside an arm64
 `node:24-slim` container under QEMU userspace emulation

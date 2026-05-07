@@ -308,13 +308,13 @@ fn main() {
     "garbage-collection",
     "memgc"
   ],
-  "homepage": "https://goagentgc.com",
+  "homepage": "https://memgc.dev",
   "bugs": {
-    "url": "https://github.com/carrickcheah/agentgc/issues"
+    "url": "https://github.com/carrickcheah/memgc/issues"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/carrickcheah/agentgc.git",
+    "url": "https://github.com/carrickcheah/memgc.git",
     "directory": "rust-now/memgc-bindings-napi"
   },
   "license": "Apache-2.0",
@@ -730,7 +730,7 @@ Errors throw with a `[CODE]` prefix in the message: `[INIT]`, `[GOVERNOR]`,
 `[EXTRACT]`, `[RETRIEVE]`, `[CONSOLIDATE]`, `[STORAGE]`. Same six codes the
 Python `MemGCError` exposes.
 
-Full docs: <https://goagentgc.com> · Source: <https://github.com/carrickcheah/agentgc>
+Full docs: <https://memgc.dev> · Source: <https://github.com/carrickcheah/memgc>
 ```
 
 ### Step 4 — Build + test locally

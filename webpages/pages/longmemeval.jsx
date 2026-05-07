@@ -18,7 +18,7 @@ function LongMemEval() {
     https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/longmemeval_s_cleaned.json
 
 <span style="color:#7A6E63"># 2. Clone, set Azure embedding env vars, run the locked config</span>
-<span style="color:#A89B8E">$</span> git clone https://github.com/carrickcheah/agentgc <span style="color:#7A6E63">&amp;&amp;</span> <span style="color:oklch(0.62 0.14 45)">cd</span> agentgc/rust-now
+<span style="color:#A89B8E">$</span> git clone https://github.com/carrickcheah/memgc <span style="color:#7A6E63">&amp;&amp;</span> <span style="color:oklch(0.62 0.14 45)">cd</span> memgc/rust-now
 
 <span style="color:#A89B8E">$</span> <span style="color:oklch(0.62 0.14 45)">AZURE_EMBEDDING_API_KEY</span>=&lt;your-key&gt; \\
   <span style="color:oklch(0.62 0.14 45)">AZURE_EMBEDDING_ENDPOINT</span>=https://&lt;resource&gt;.cognitiveservices.azure.com \\
@@ -36,7 +36,7 @@ $ curl -fsSL -o /tmp/longmemeval-data/longmemeval_s_cleaned.json \\
     https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/longmemeval_s_cleaned.json
 
 # 2. Clone, set Azure embedding env vars, run the locked config
-$ git clone https://github.com/carrickcheah/agentgc && cd agentgc/rust-now
+$ git clone https://github.com/carrickcheah/memgc && cd memgc/rust-now
 
 $ AZURE_EMBEDDING_API_KEY=<your-key> \\
   AZURE_EMBEDDING_ENDPOINT=https://<resource>.cognitiveservices.azure.com \\

@@ -165,8 +165,8 @@ function License() {
 
           <p style={{marginTop:32, color:'var(--ink-3)', fontSize:14}}>
             Full license text:{' '}
-            <a className="inline" href="https://github.com/carrickcheah/agentgc/blob/main/LICENSE" target="_blank" rel="noreferrer">
-              github.com/carrickcheah/agentgc/blob/main/LICENSE
+            <a className="inline" href="https://github.com/carrickcheah/memgc/blob/main/LICENSE" target="_blank" rel="noreferrer">
+              github.com/carrickcheah/memgc/blob/main/LICENSE
             </a>
             . Or the canonical Apache 2.0 text at{' '}
             <a className="inline" href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noreferrer">

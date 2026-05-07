@@ -31,12 +31,12 @@ The musl `.node` is produced inside the
 Linux self-hosted runner that builds the gnu binary. Bare `apt
 install musl-tools` does not work — the system `/usr/bin/ld` cannot
 resolve `libgcc_s.so.1` from `musl-gcc`'s restricted lib path (run
-[25407698585](https://github.com/carrickcheah/agentgc/actions/runs/25407698585)
+[25407698585](https://github.com/carrickcheah/memgc/actions/runs/25407698585)
 confirmed this). The Docker image has a proper musl sysroot that
 solves the libgcc_s problem.
 
 First green build run on the new path:
-[25408610219](https://github.com/carrickcheah/agentgc/actions/runs/25408610219).
+[25408610219](https://github.com/carrickcheah/memgc/actions/runs/25408610219).
 
 ---
 
@@ -83,7 +83,7 @@ musl-Node runtime.
 
 ## Post-publish: `npm install memgc@0.1.1` on Alpine
 
-`memgc@0.1.1` shipped via run [25408987541](https://github.com/carrickcheah/agentgc/actions/runs/25408987541)
+`memgc@0.1.1` shipped via run [25408987541](https://github.com/carrickcheah/memgc/actions/runs/25408987541)
 (2026-05-06T00:14Z). 7 files / 29 MB unpacked. Registry now serves
 the umbrella with `os: ["linux", "win32"]`, `cpu: ["x64"]`.
 

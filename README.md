@@ -358,7 +358,7 @@ Side-by-side capability matrix. Detailed analysis at [`docs/validation/competito
 
 ## Quick Start
 
-> 📖 **Full docs:** [docs.goagentgc.com](https://docs.goagentgc.com) — quickstart, API reference, the LongMemEval benchmark, audit & lineage.
+> 📖 **Full docs:** [docs.memgc.dev](https://docs.memgc.dev) — quickstart, API reference, the LongMemEval benchmark, audit & lineage.
 
 ### Installation (current state)
 
@@ -523,4 +523,4 @@ Your data, your storage, your infrastructure — our algorithms.
 
 ⭐ **Star us on GitHub** — and never give your users' data to a third party again.
 
-[GitHub](https://github.com/carrickcheah/agentgc) · [Plans](docs/plans/) · [ADRs](docs/decisions/) · [Validation](docs/validation/)
+[GitHub](https://github.com/carrickcheah/memgc) · [Plans](docs/plans/) · [ADRs](docs/decisions/) · [Validation](docs/validation/)

@@ -60,7 +60,7 @@ function Topbar({ onSearch, theme, setTheme, section, onMenuToggle }) {
     { id: 'docs', label: 'Documentation', href: 'index.html' },
     { id: 'api', label: 'API Reference', href: 'api.html' },
     { id: 'benchmark', label: 'Benchmark', href: 'longmemeval.html' },
-    { id: 'github', label: 'GitHub', href: 'https://github.com/carrickcheah/agentgc' },
+    { id: 'github', label: 'GitHub', href: 'https://github.com/carrickcheah/memgc' },
   ];
   return (
     <header className="topbar">
@@ -145,7 +145,7 @@ const NAV = [
     title: 'Project',
     items: [
       { label: 'License (Apache 2.0)', href: 'license.html', id: 'license' },
-      { label: 'GitHub', href: 'https://github.com/carrickcheah/agentgc', id: 'github' },
+      { label: 'GitHub', href: 'https://github.com/carrickcheah/memgc', id: 'github' },
       { label: 'PyPI', href: 'https://pypi.org/project/memgc/', id: 'pypi' },
     ]
   },
@@ -442,7 +442,7 @@ const SEARCH_INDEX = [
 
   // Project
   { group: 'Project', title: 'License — Apache 2.0 (with patent grant)', path: '/license', href: 'license.html', icon: 'leaf' },
-  { group: 'Project', title: 'GitHub — github.com/carrickcheah/agentgc', path: '/github', href: 'https://github.com/carrickcheah/agentgc', icon: 'ext' },
+  { group: 'Project', title: 'GitHub — github.com/carrickcheah/memgc', path: '/github', href: 'https://github.com/carrickcheah/memgc', icon: 'ext' },
   { group: 'Project', title: 'PyPI — pypi.org/project/memgc', path: '/pypi', href: 'https://pypi.org/project/memgc/', icon: 'ext' },
 ];
 

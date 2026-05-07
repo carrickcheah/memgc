@@ -227,7 +227,7 @@ function Home() {
               <p>Per-row version chains plus the opt-in operations log. SOC 2 / GDPR / forensic-ready.</p>
               <span className="arr"><Icon name="arrowR" size={14} stroke={2}/></span>
             </a>
-            <a className="card" href="https://github.com/carrickcheah/agentgc" target="_blank" rel="noreferrer">
+            <a className="card" href="https://github.com/carrickcheah/memgc" target="_blank" rel="noreferrer">
               <div className="card-ico"><Icon name="ext" size={16}/></div>
               <h3>GitHub</h3>
               <p>Read the source, file an issue, send a PR. Apache 2.0 across the workspace.</p>

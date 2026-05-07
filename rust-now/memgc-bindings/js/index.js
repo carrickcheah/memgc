@@ -11,8 +11,8 @@
 // Coming in M9b: native TypeScript bindings via uniffi-rs.
 // Subscribe to releases on GitHub if you need a heads-up.
 //
-//   https://goagentgc.com
-//   https://github.com/carrickcheah/agentgc
+//   https://memgc.dev
+//   https://github.com/carrickcheah/memgc
 //   https://pypi.org/project/memgc/
 
 const MESSAGE = [
@@ -23,9 +23,9 @@ const MESSAGE = [
   '    uv pip install memgc    (one-off in any venv)',
   '',
   'Or drive the Rust crate directly:',
-  '    cargo add memgc --git https://github.com/carrickcheah/agentgc',
+  '    cargo add memgc --git https://github.com/carrickcheah/memgc',
   '',
-  'Follow https://github.com/carrickcheah/agentgc for the TypeScript release.',
+  'Follow https://github.com/carrickcheah/memgc for the TypeScript release.',
 ].join('\n');
 
 class MemGCBindingsNotShipped extends Error {

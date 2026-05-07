@@ -37,7 +37,7 @@ function NotFound() {
                 <strong style={{fontSize:14}}>LongMemEval R@5 = 0.984</strong>
                 <span style={{fontSize:13, color:'var(--ink-3)', display:'block', marginTop:2}}>The benchmark numbers</span>
               </a>
-              <a href="https://github.com/carrickcheah/agentgc" target="_blank" rel="noreferrer" className="card" style={{padding:'14px 18px'}}>
+              <a href="https://github.com/carrickcheah/memgc" target="_blank" rel="noreferrer" className="card" style={{padding:'14px 18px'}}>
                 <strong style={{fontSize:14}}>GitHub</strong>
                 <span style={{fontSize:13, color:'var(--ink-3)', display:'block', marginTop:2}}>Source, issues, PRs</span>
               </a>

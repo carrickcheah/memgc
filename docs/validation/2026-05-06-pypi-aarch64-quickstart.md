@@ -35,9 +35,9 @@ image internally. Two iterations to reach green:
 
 | Run | Symptom | Root cause |
 |---|---|---|
-| [25420647174](https://github.com/carrickcheah/agentgc/actions/runs/25420647174) | `ring/include/ring-core/asm_base.h:73 #error "ARM assembler must define __ARM_ARCH"` | Cross GCC didn't define `__ARM_ARCH` for the target. |
-| [25421005996](https://github.com/carrickcheah/agentgc/actions/runs/25421005996) | Same error after adding `-march=armv8-a` | GCC's C frontend defines `__ARM_ARCH` with `-march=armv8-a`, but the asm-via-cpp frontend doesn't always. |
-| [25421126914](https://github.com/carrickcheah/agentgc/actions/runs/25421126914) | All four jobs green | Explicit `-D__ARM_ARCH=8` in `CFLAGS_aarch64_unknown_linux_gnu`. |
+| [25420647174](https://github.com/carrickcheah/memgc/actions/runs/25420647174) | `ring/include/ring-core/asm_base.h:73 #error "ARM assembler must define __ARM_ARCH"` | Cross GCC didn't define `__ARM_ARCH` for the target. |
+| [25421005996](https://github.com/carrickcheah/memgc/actions/runs/25421005996) | Same error after adding `-march=armv8-a` | GCC's C frontend defines `__ARM_ARCH` with `-march=armv8-a`, but the asm-via-cpp frontend doesn't always. |
+| [25421126914](https://github.com/carrickcheah/memgc/actions/runs/25421126914) | All four jobs green | Explicit `-D__ARM_ARCH=8` in `CFLAGS_aarch64_unknown_linux_gnu`. |
 
 The fix lives in `before-script-linux:` of the maturin-action invocation:
 

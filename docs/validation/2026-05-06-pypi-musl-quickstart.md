@@ -17,13 +17,13 @@ Each commit on origin/main targets exactly one of them:
 
 | Run | Symptom | Root cause |
 |---|---|---|
-| [25409555349](https://github.com/carrickcheah/agentgc/actions/runs/25409555349) | `OSError: libgcc_s-f685abf1.so.1: No such file` | Maturin's internal repair renamed libgcc_s but didn't bundle it. |
-| [25410205797](https://github.com/carrickcheah/agentgc/actions/runs/25410205797) | `ImportError: cannot import name 'MemGc'` | `--zig` workaround sidestepped repair but skipped uniffi-bindgen. |
-| [25418069658](https://github.com/carrickcheah/agentgc/actions/runs/25418069658) | `auditwheel: argument --plat: invalid choice` | auditwheel only exposes musllinux_* on a musl-linked Python host. |
-| [25418371224](https://github.com/carrickcheah/agentgc/actions/runs/25418371224) | `ValueError: Cannot repair wheel, ... "libc.so" could not be located` | Alpine doesn't ship `/usr/lib/libc.so` symlink unless `musl-dev` is installed. |
-| [25418697462](https://github.com/carrickcheah/agentgc/actions/runs/25418697462) | green; `__version__` reported `0.0.2` | Hardcoded version in `python/memgc/__init__.py` not bumped. |
+| [25409555349](https://github.com/carrickcheah/memgc/actions/runs/25409555349) | `OSError: libgcc_s-f685abf1.so.1: No such file` | Maturin's internal repair renamed libgcc_s but didn't bundle it. |
+| [25410205797](https://github.com/carrickcheah/memgc/actions/runs/25410205797) | `ImportError: cannot import name 'MemGc'` | `--zig` workaround sidestepped repair but skipped uniffi-bindgen. |
+| [25418069658](https://github.com/carrickcheah/memgc/actions/runs/25418069658) | `auditwheel: argument --plat: invalid choice` | auditwheel only exposes musllinux_* on a musl-linked Python host. |
+| [25418371224](https://github.com/carrickcheah/memgc/actions/runs/25418371224) | `ValueError: Cannot repair wheel, ... "libc.so" could not be located` | Alpine doesn't ship `/usr/lib/libc.so` symlink unless `musl-dev` is installed. |
+| [25418697462](https://github.com/carrickcheah/memgc/actions/runs/25418697462) | green; `__version__` reported `0.0.2` | Hardcoded version in `python/memgc/__init__.py` not bumped. |
 
-The working pipeline (run [25418928264](https://github.com/carrickcheah/agentgc/actions/runs/25418928264)) does:
+The working pipeline (run [25418928264](https://github.com/carrickcheah/memgc/actions/runs/25418928264)) does:
 
 1. `maturin build --auditwheel=skip` produces a raw wheel (uniffi-bindgen runs normally; maturin doesn't pre-mangle).
 2. Inside Alpine 3.19 + musl-dev, run `auditwheel repair --plat musllinux_1_2_x86_64` to bundle libgcc_s correctly.
@@ -73,7 +73,7 @@ Successfully installed memgc-0.0.3
 Name: memgc
 Version: 0.0.3
 Summary: Stateless memory-compression layer for autonomous AI agents
-Home-page: https://github.com/carrickcheah/agentgc
+Home-page: https://github.com/carrickcheah/memgc
 Author-email: Carrick Cheah <carrick.cheah@green-methods.com>
 License: Apache-2.0
 

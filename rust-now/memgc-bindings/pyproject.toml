@@ -30,9 +30,9 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/carrickcheah/agentgc"
-Repository = "https://github.com/carrickcheah/agentgc"
-Issues = "https://github.com/carrickcheah/agentgc/issues"
+Homepage = "https://github.com/carrickcheah/memgc"
+Repository = "https://github.com/carrickcheah/memgc"
+Issues = "https://github.com/carrickcheah/memgc/issues"
 
 [tool.maturin]
 bindings = "uniffi"

@@ -9,7 +9,7 @@ uniffi-generated names use camelCase-to-snake-case naming and emit the
 top-level type as `MemGc` (one capital). We alias to `MemGC` to
 keep the public Python API consistent with the Rust crate name.
 
-See https://github.com/carrickcheah/agentgc for documentation.
+See https://github.com/carrickcheah/memgc for documentation.
 """
 
 from .memgc import MemGc as MemGC

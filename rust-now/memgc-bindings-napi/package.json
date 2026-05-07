@@ -13,13 +13,13 @@
     "garbage-collection",
     "memgc"
   ],
-  "homepage": "https://goagentgc.com",
+  "homepage": "https://memgc.dev",
   "bugs": {
-    "url": "https://github.com/carrickcheah/agentgc/issues"
+    "url": "https://github.com/carrickcheah/memgc/issues"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/carrickcheah/agentgc.git",
+    "url": "https://github.com/carrickcheah/memgc.git",
     "directory": "rust-now/memgc-bindings-napi"
   },
   "license": "Apache-2.0",

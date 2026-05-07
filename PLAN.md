@@ -434,7 +434,7 @@ The riskiest part of M3. Cannot be answered up front — needs iteration on a re
 
 ## Explicitly out of scope (deferred or never)
 
-- Cloud API service (the hosted `api.agentgc.com` mode)
+- Cloud API service (the hosted `api.memgc.dev` mode)
 - Web UI / dashboard / memory observability
 - TypeScript bindings (Python via uniffi first; TS comes after Python is stable)
 - License-key issuance and payment integration (M5 is just *validation*)

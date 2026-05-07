@@ -4,7 +4,7 @@ version = "0.0.2"
 edition = "2024"
 license = "Apache-2.0"
 description = "MemGC Rust core — stateless memory-compression layer for autonomous AI agents."
-repository = "https://github.com/carrickcheah/agentgc"
+repository = "https://github.com/carrickcheah/memgc"
 rust-version = "1.95.0"
 
 [dependencies]
