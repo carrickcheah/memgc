@@ -161,6 +161,64 @@ impl Storage for SqliteStorage {
         Ok(filter_sort_paginate(memories, query))
     }
 
+    /// In-Rust cosine vector search. SQLite has no native vector index,
+    /// so we load every active embedding in `scope`, score it against
+    /// `vector`, and return the top-`limit`. This is O(n) per query but
+    /// fine up to ~10K rows; swap in `sqlite-vec` if memgc grows past
+    /// that. Memories with no embedding, with a wrong-dimension
+    /// embedding, or in another scope are excluded. Returns rows paired
+    /// with their cosine *similarity* in `[-1, 1]`, sorted descending.
+    async fn search_by_embedding(
+        &self,
+        scope: &str,
+        vector: &[f32],
+        limit: usize,
+    ) -> Result<Vec<(Memory, f64)>> {
+        if vector.is_empty() || limit == 0 {
+            return Ok(Vec::new());
+        }
+        let q_norm: f64 = vector.iter().map(|x| (*x as f64) * (*x as f64)).sum::<f64>().sqrt();
+        if q_norm == 0.0 {
+            return Ok(Vec::new());
+        }
+
+        let sql = format!(
+            "SELECT {MEMORY_COLUMNS} FROM memgc_memories \
+             WHERE scope = ? AND status = 'active' AND embedding IS NOT NULL"
+        );
+        let rows = sqlx::query(&sql)
+            .bind(scope)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(sqlx_err)?;
+
+        let mut scored: Vec<(Memory, f64)> = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let mem = row_to_memory(row)?;
+            let emb = match &mem.embedding {
+                Some(e) if e.len() == vector.len() => e,
+                _ => continue,
+            };
+            let mut dot = 0.0_f64;
+            let mut m_norm = 0.0_f64;
+            for (a, b) in emb.iter().zip(vector.iter()) {
+                let af = *a as f64;
+                let bf = *b as f64;
+                dot += af * bf;
+                m_norm += af * af;
+            }
+            let m_norm = m_norm.sqrt();
+            if m_norm == 0.0 {
+                continue;
+            }
+            let cos = dot / (m_norm * q_norm);
+            scored.push((mem, cos));
+        }
+        scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        scored.truncate(limit);
+        Ok(scored)
+    }
+
     async fn delete(&self, id: Uuid) -> Result<()> {
         sqlx::query("DELETE FROM memgc_memories WHERE id = ?")
             .bind(id.to_string())
