@@ -19,8 +19,10 @@ pub use expansion::{expand_query, sanitize_expansion_output, sanitize_query_for_
 pub use intent::{QueryIntent, classify};
 
 use crate::llm::{EmbedError, Embedder, LlmClient};
-use crate::memory::{Memory, Query};
+use crate::memory::Memory;
 use crate::storage::{Storage, StorageError};
+#[cfg(test)]
+use crate::memory::Query;
 use chrono::Utc;
 use futures::future::join_all;
 use regex::Regex;
@@ -130,7 +132,8 @@ fn trailing_sentence_ending_at(text: &str, end: usize) -> Option<String> {
 /// Side effect: every returned memory has its `last_accessed` updated to
 /// "now" via `Storage::touch`. This is the recall-frequency signal — M5's
 /// governor and the future PromotedMemory tier rely on it.
-pub async fn retrieve<S: Storage>(
+#[cfg(test)]
+pub(crate) async fn retrieve<S: Storage>(
     storage: &S,
     scope: &str,
     query_text: &str,
@@ -277,7 +280,8 @@ fn tune_for_intent(base: &RetrieveConfig, intent: QueryIntent) -> RetrieveConfig
 /// `last_accessed` is updated for every returned memory (recall-
 /// frequency signal). Storage failures from `touch()` are swallowed
 /// the same way `retrieve()` swallows them.
-pub async fn retrieve_hybrid<S, E>(
+#[cfg(test)]
+pub(crate) async fn retrieve_hybrid<S, E>(
     storage: &S,
     embedder: &E,
     scope: &str,
@@ -397,10 +401,7 @@ fn merge_by_id(
         entry.1 += rrf;
     }
 
-    let max_rrf = by_id
-        .values()
-        .map(|(_, r, _)| *r)
-        .fold(0.0_f64, f64::max);
+    let max_rrf = by_id.values().map(|(_, r, _)| *r).fold(0.0_f64, f64::max);
 
     let mut combined: Vec<(Memory, f64)> = by_id
         .into_values()
@@ -438,7 +439,7 @@ fn merge_by_id(
 ///    in, so a memory that consistently ranks in the top of *any*
 ///    rewrite's results outranks one that scores high in only one.
 /// 5. Touch every returned row (recall-frequency signal).
-pub async fn retrieve_hybrid_expanded<S, E, L>(
+pub async fn recall<S, E, L>(
     storage: &S,
     embedder: &E,
     llm: &L,
@@ -482,7 +483,7 @@ where
 }
 
 /// Hybrid retrieval that returns the ranked memory list without
-/// touching `last_accessed`. Used by [`retrieve_hybrid_expanded`]:
+/// touching `last_accessed`. Used by [`recall`]:
 /// the multi-query caller touches the *fused* top-k once, not the
 /// unioned candidate pool from every rewrite.
 ///
@@ -540,10 +541,7 @@ where
 /// whole point of multi-query expansion: a memory that's relevant
 /// to every phrasing of the question is more likely to be the
 /// answer than one that surfaces for only one rewrite.
-pub fn merge_by_id_n(
-    per_query: Vec<Vec<(Memory, f64)>>,
-    config: &RetrieveConfig,
-) -> Vec<Memory> {
+pub fn merge_by_id_n(per_query: Vec<Vec<(Memory, f64)>>, config: &RetrieveConfig) -> Vec<Memory> {
     let mut by_id: HashMap<Uuid, (Memory, f64)> = HashMap::new();
 
     for list in per_query {
@@ -687,10 +685,10 @@ const NOT_NAMES: &[&str] = &[
 const STOP_WORDS: &[&str] = &[
     "the", "a", "an", "is", "are", "was", "were", "be", "been", "being", "have", "has", "had",
     "do", "does", "did", "will", "would", "shall", "should", "may", "might", "must", "can",
-    "could", "of", "to", "in", "on", "at", "by", "for", "with", "about", "from", "as", "and",
-    "or", "but", "if", "then", "so", "what", "when", "where", "who", "whom", "whose", "which",
-    "why", "how", "this", "that", "these", "those", "i", "you", "he", "she", "it", "we", "they",
-    "me", "him", "her", "us", "them", "my", "your", "his", "its", "our", "their", "there", "here",
+    "could", "of", "to", "in", "on", "at", "by", "for", "with", "about", "from", "as", "and", "or",
+    "but", "if", "then", "so", "what", "when", "where", "who", "whom", "whose", "which", "why",
+    "how", "this", "that", "these", "those", "i", "you", "he", "she", "it", "we", "they", "me",
+    "him", "her", "us", "them", "my", "your", "his", "its", "our", "their", "there", "here",
 ];
 
 /// Extract proper-noun candidates from `text`. Matches Title-Case
@@ -1161,7 +1159,11 @@ mod tests {
     #[test]
     fn tune_for_intent_non_temporal_passes_through() {
         let base = RetrieveConfig::default();
-        for intent in [QueryIntent::Entity, QueryIntent::Event, QueryIntent::General] {
+        for intent in [
+            QueryIntent::Entity,
+            QueryIntent::Event,
+            QueryIntent::General,
+        ] {
             let tuned = tune_for_intent(&base, intent);
             assert!((tuned.rrf_weight - base.rrf_weight).abs() < 1e-9);
             assert!((tuned.cosine_weight - base.cosine_weight).abs() < 1e-9);
@@ -1225,7 +1227,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn retrieve_hybrid_expanded_round_trips_with_mock_llm_and_embedder() {
+    async fn recall_round_trips_with_mock_llm_and_embedder() {
         use crate::llm::{MockEmbedder, MockLlmClient};
 
         let storage = InMemoryStorage::new();
@@ -1239,20 +1241,16 @@ mod tests {
         }
 
         // LLM emits 2 rewrites for "What color is the car?".
-        let llm =
-            MockLlmClient::with_response("blue automobile colour\nvehicle paint shade owned");
+        let llm = MockLlmClient::with_response("blue automobile colour\nvehicle paint shade owned");
         // 3 query embeddings will be requested (original + 2
         // rewrites). MockEmbedder returns canned vectors in order.
-        let embedder = MockEmbedder::new(
-            vec![vec![0.1; 8], vec![0.2; 8], vec![0.3; 8]],
-            8,
-        );
+        let embedder = MockEmbedder::new(vec![vec![0.1; 8], vec![0.2; 8], vec![0.3; 8]], 8);
         let cfg = RetrieveConfig {
             limit: 3,
             ..RetrieveConfig::default()
         };
 
-        let results = retrieve_hybrid_expanded(
+        let results = recall(
             &storage,
             &embedder,
             &llm,
@@ -1273,11 +1271,15 @@ mod tests {
             results.iter().map(|m| &m.content).collect::<Vec<_>>()
         );
         // One LLM call (the rewrite) — not one per rewrite.
-        assert_eq!(llm.call_count(), 1, "expansion should make exactly one LLM call");
+        assert_eq!(
+            llm.call_count(),
+            1,
+            "expansion should make exactly one LLM call"
+        );
     }
 
     #[tokio::test]
-    async fn retrieve_hybrid_expanded_falls_back_when_llm_errors() {
+    async fn recall_falls_back_when_llm_errors() {
         // Empty response queue → MockLlmClient errors → expand_query
         // falls back to [original]. The expanded retrieve still
         // returns results because the fallback path runs the hybrid
@@ -1294,8 +1296,14 @@ mod tests {
         let embedder = MockEmbedder::new(vec![vec![0.0_f32; 4]], 4);
         let cfg = RetrieveConfig::default();
 
-        let results = retrieve_hybrid_expanded(
-            &storage, &embedder, &llm, "test-model", "u", "blue car", &cfg,
+        let results = recall(
+            &storage,
+            &embedder,
+            &llm,
+            "test-model",
+            "u",
+            "blue car",
+            &cfg,
         )
         .await
         .unwrap();
@@ -1304,7 +1312,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn retrieve_hybrid_expanded_touches_returned_rows() {
+    async fn recall_touches_returned_rows() {
         use crate::llm::{MockEmbedder, MockLlmClient};
 
         let storage = InMemoryStorage::new();
@@ -1319,11 +1327,9 @@ mod tests {
         let embedder = MockEmbedder::new(vec![vec![0.0_f32; 4]], 4);
         let cfg = RetrieveConfig::default();
 
-        let results = retrieve_hybrid_expanded(
-            &storage, &embedder, &llm, "test-model", "u", "blue", &cfg,
-        )
-        .await
-        .unwrap();
+        let results = recall(&storage, &embedder, &llm, "test-model", "u", "blue", &cfg)
+            .await
+            .unwrap();
         assert_eq!(results.len(), 1);
 
         let after = storage.query(&Query::for_scope("u")).await.unwrap();
@@ -1334,7 +1340,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn retrieve_hybrid_expanded_propagates_embed_errors() {
+    async fn recall_propagates_embed_errors() {
         // The embedder runs out of canned vectors after 1 call but
         // expansion produced 3 queries → second hybrid call fails on
         // empty embedding. The error must surface, not be swallowed.
@@ -1348,7 +1354,7 @@ mod tests {
         let embedder = MockEmbedder::new(vec![vec![0.1_f32; 4]], 4);
         let cfg = RetrieveConfig::default();
 
-        let result = retrieve_hybrid_expanded(
+        let result = recall(
             &storage,
             &embedder,
             &llm,
@@ -1452,10 +1458,8 @@ mod tests {
         let shared_keywords = Memory::new("u", "user prefers spicy ramen with extra garlic");
         let neutral = Memory::new("u", "weather is mild and the train is on time");
 
-        let candidates = boost_candidates(&[
-            (neutral.clone(), 0.85),
-            (shared_keywords.clone(), 0.65),
-        ]);
+        let candidates =
+            boost_candidates(&[(neutral.clone(), 0.85), (shared_keywords.clone(), 0.65)]);
 
         let cfg = RetrieveConfig::default();
         let boosted = apply_question_signal_boosts(
@@ -1490,9 +1494,15 @@ mod tests {
 
         assert_eq!(boosted.len(), 2);
         assert_eq!(boosted[0].0.id, a.id);
-        assert!((boosted[0].1 - 0.90).abs() < 1e-9, "score must be unchanged");
+        assert!(
+            (boosted[0].1 - 0.90).abs() < 1e-9,
+            "score must be unchanged"
+        );
         assert_eq!(boosted[1].0.id, b.id);
-        assert!((boosted[1].1 - 0.50).abs() < 1e-9, "score must be unchanged");
+        assert!(
+            (boosted[1].1 - 0.50).abs() < 1e-9,
+            "score must be unchanged"
+        );
     }
 
     #[test]
@@ -1561,7 +1571,11 @@ mod tests {
             results[0].0.content
         );
         assert!(
-            results[0].0.tags.iter().any(|t| t == crate::storage::PROFILE_TAG),
+            results[0]
+                .0
+                .tags
+                .iter()
+                .any(|t| t == crate::storage::PROFILE_TAG),
             "rank 1 should carry the profile tag"
         );
         // The merged-channel hit still shows up after the profile.

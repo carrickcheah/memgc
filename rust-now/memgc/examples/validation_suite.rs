@@ -14,11 +14,11 @@
 //!
 //! Writes a markdown report to `target/validation_<timestamp>.md`.
 
+use chrono::Utc;
 use memgc::MemGC;
 use memgc::llm::AzureOpenAIClient;
 use memgc::storage::SqliteStorage;
 use memgc::tokenize::count_tokens;
-use chrono::Utc;
 use std::time::Instant;
 
 /// gpt-5.5 pricing per million tokens. Sourced from OpenAI's published

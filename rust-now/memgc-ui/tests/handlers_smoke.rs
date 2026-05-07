@@ -5,8 +5,8 @@
 //! responses must round-trip JSON without panicking and the
 //! status codes must match the documented contract.
 
-use memgc::storage::SqliteStorage;
 use axum_test::TestServer;
+use memgc::storage::SqliteStorage;
 use std::sync::Arc;
 
 // We can't easily import the binary's modules from an integration

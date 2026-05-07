@@ -34,7 +34,8 @@ use std::time::Instant;
 
 const DB_PATH: &str = "/Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/.memgc-bench-dbs/locomo_1_rust_v1.db";
 const SCOPE: &str = "locomo_1_rust_v1";
-const DATASET: &str = "/Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/datasets/locomo/locomo10.json";
+const DATASET: &str =
+    "/Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/datasets/locomo/locomo10.json";
 const CONV_INDEX: usize = 1;
 
 #[derive(Deserialize)]
@@ -69,8 +70,7 @@ fn parse_session_date(s: &str) -> Option<DateTime<Utc>> {
         .or_else(|_| NaiveDate::parse_from_str(&cleaned, "%d %B %Y"))
         .ok()?;
 
-    Utc.from_local_datetime(&NaiveDateTime::new(d, t))
-        .single()
+    Utc.from_local_datetime(&NaiveDateTime::new(d, t)).single()
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -83,8 +83,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         env::var("AZURE_OPENAI_API_VERSION").unwrap_or_else(|_| "2025-04-01-preview".into());
     let deployment = env::var("AZURE_OPENAI_DEPLOYMENT").unwrap_or_else(|_| "gpt-5.5".into());
 
-    let embed_endpoint =
-        env::var("AZURE_EMBEDDING_BASE_URL").unwrap_or_else(|_| endpoint.clone());
+    let embed_endpoint = env::var("AZURE_EMBEDDING_BASE_URL").unwrap_or_else(|_| endpoint.clone());
     let embed_api_version =
         env::var("AZURE_EMBEDDING_API_VERSION").unwrap_or_else(|_| "2023-05-15".into());
     let embed_deployment = env::var("AZURE_EMBEDDING_DEPLOYMENT")
@@ -126,7 +125,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     let total_msgs: usize = sessions.iter().map(|(_, _, m)| m.len()).sum();
-    eprintln!("Sessions: {} | total messages: {total_msgs}", sessions.len());
+    eprintln!(
+        "Sessions: {} | total messages: {total_msgs}",
+        sessions.len()
+    );
 
     // -------- Open storage + LLM --------
     let url = format!("sqlite://{DB_PATH}?mode=rwc");

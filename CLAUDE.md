@@ -4,6 +4,27 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Hard rules — do not violate
 
+### One public method per category — no variants, no choices
+
+memgc exposes exactly **one** public method per primitive. No `*_basic` / `*_advanced` / `*_v2` variants. No "pick the right one for your use case" branching. The library is a sharpened weapon, not a toolbox.
+
+| Category | The one public method |
+| --- | --- |
+| Recall (read memories) | `recall()` |
+| Extract (write memory) | `extract()` (use `extract_with_session_date` internally; consolidate the surface) |
+| Compress (snapshot) | `consolidate()` |
+| Garbage collect | `sweep()` |
+
+**Why:** focus optimization. Three retrieve variants split engineering effort three ways and each ended up mediocre. One method gets every tuning knob, every prompt iteration, every benchmark, every regression test. The goal for each is **best-in-world for its category**, not "configurable."
+
+**How to apply:**
+- Adding a new public method? First ask: does an existing method already cover this? If yes, fold the new functionality in (or expose via a config struct), don't add a sibling.
+- Internal helpers and crate-private functions are fine — `pub(crate)` is allowed for testing scaffolding. The rule is about the *public* API surface.
+- When optimizing, every change goes into the one public method. Never branch into "fast path / slow path" public methods — make the one method handle the trade-off internally.
+- Removing a method is not a breaking change to avoid; we'll bump major version when needed. Sharpening trumps backwards-compat.
+
+This is why `retrieve_hybrid_expanded` was renamed to `recall` and the lexical/hybrid public functions were deleted in commit a1667f7+. Future categories (e.g. a future `summarize`) follow the same rule.
+
 ### Long-running monitoring: single-pane dashboard, never split views
 
 For any long-running process (benchmark, ingestion, training, build), the user must see **progress + score/metric tally + errors in ONE refreshing screen**. Never tell the user to tail two files at once or watch the bench in one window and `ls` results in another.

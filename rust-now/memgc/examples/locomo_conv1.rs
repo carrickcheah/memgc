@@ -23,9 +23,11 @@
 //! Required env vars: `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_BASE_URL`,
 //! `AZURE_OPENAI_API_VERSION`, `AZURE_OPENAI_DEPLOYMENT`.
 
-use memgc::llm::{AzureOpenAIClient, AzureOpenAIEmbedder, CompletionRequest, LlmClient, Message, Role};
+use memgc::llm::{
+    AzureOpenAIClient, AzureOpenAIEmbedder, CompletionRequest, LlmClient, Message, Role,
+};
 use memgc::memory::Memory;
-use memgc::retrieve::{RetrieveConfig, retrieve, retrieve_hybrid, retrieve_hybrid_expanded};
+use memgc::retrieve::{RetrieveConfig, recall};
 use memgc::storage::SqliteStorage;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -34,36 +36,16 @@ use std::error::Error;
 use std::fs;
 use std::time::Instant;
 
-#[derive(Copy, Clone, Debug)]
-enum Mode {
-    Plain,
-    Hybrid,
-    Expanded,
-}
-
-impl Mode {
-    fn parse(s: &str) -> Result<Self, String> {
-        match s {
-            "plain" => Ok(Mode::Plain),
-            "hybrid" => Ok(Mode::Hybrid),
-            "expanded" => Ok(Mode::Expanded),
-            _ => Err(format!("unknown mode {s:?} — expected plain|hybrid|expanded")),
-        }
-    }
-    fn label(&self) -> &'static str {
-        match self {
-            Mode::Plain => "plain",
-            Mode::Hybrid => "hybrid",
-            Mode::Expanded => "expanded",
-        }
-    }
-}
+// memgc now has a single public retrieval entry point: `recall`.
+// Multi-query hybrid (BM25 + vector cosine + LLM query expansion)
+// fused via N-list RRF.
 
 // Defaults to the Rust-side ingest (locomo_ingest example); override with
 // MEMGC_DB_URL / MEMGC_SCOPE env vars to point at a Python-bench DB.
 const DEFAULT_DB_URL: &str = "sqlite:///Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/.memgc-bench-dbs/locomo_1_rust_v1.db";
 const DEFAULT_SCOPE: &str = "locomo_1_rust_v1";
-const DATASET: &str = "/Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/datasets/locomo/locomo10.json";
+const DATASET: &str =
+    "/Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/datasets/locomo/locomo10.json";
 const TOP_K: usize = 30;
 const CONV_INDEX: usize = 1;
 
@@ -100,32 +82,21 @@ fn answer_str(v: &serde_json::Value) -> String {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn Error>> {
-    // CLI: `cargo run --release --example locomo_conv1 -- --mode <plain|hybrid|expanded>`
-    let mut mode = Mode::Plain;
-    let args: Vec<String> = env::args().collect();
-    let mut iter = args.iter().skip(1);
-    while let Some(a) = iter.next() {
-        if a == "--mode" {
-            let v = iter.next().ok_or("--mode needs a value")?;
-            mode = Mode::parse(v).map_err(|e| Box::<dyn Error>::from(e))?;
-        }
-    }
-
+    // No CLI flags — `recall` is the single retrieval method.
     let api_key = env::var("AZURE_OPENAI_API_KEY")
         .expect("AZURE_OPENAI_API_KEY missing — did you `source rust-now/.env`?");
     let endpoint = env::var("AZURE_OPENAI_BASE_URL")
         .expect("AZURE_OPENAI_BASE_URL missing — did you `source rust-now/.env`?");
-    let api_version = env::var("AZURE_OPENAI_API_VERSION")
-        .unwrap_or_else(|_| "2025-04-01-preview".into());
+    let api_version =
+        env::var("AZURE_OPENAI_API_VERSION").unwrap_or_else(|_| "2025-04-01-preview".into());
     let deployment = env::var("AZURE_OPENAI_DEPLOYMENT").unwrap_or_else(|_| "gpt-5.5".into());
     let db_url = env::var("MEMGC_DB_URL").unwrap_or_else(|_| DEFAULT_DB_URL.into());
     let scope = env::var("MEMGC_SCOPE").unwrap_or_else(|_| DEFAULT_SCOPE.into());
 
     // Embedding config (only used by hybrid + expanded modes)
-    let embed_endpoint = env::var("AZURE_EMBEDDING_BASE_URL")
-        .unwrap_or_else(|_| endpoint.clone());
-    let embed_api_version = env::var("AZURE_EMBEDDING_API_VERSION")
-        .unwrap_or_else(|_| "2023-05-15".into());
+    let embed_endpoint = env::var("AZURE_EMBEDDING_BASE_URL").unwrap_or_else(|_| endpoint.clone());
+    let embed_api_version =
+        env::var("AZURE_EMBEDDING_API_VERSION").unwrap_or_else(|_| "2023-05-15".into());
     let embed_deployment = env::var("AZURE_EMBEDDING_DEPLOYMENT")
         .or_else(|_| env::var("OPENAI_EMBEDDING_MODEL"))
         .unwrap_or_else(|_| "text-embedding-3-large".into());
@@ -134,14 +105,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .and_then(|s| s.parse().ok())
         .unwrap_or(3072); // text-embedding-3-large default
 
-    eprintln!("=== LoCoMo conv {CONV_INDEX} — Rust harness ===");
-    eprintln!("Mode: {}", mode.label());
+    eprintln!("=== LoCoMo conv {CONV_INDEX} — Rust harness (recall) ===");
     eprintln!("DB: {db_url}");
     eprintln!("Scope: {scope}");
     eprintln!("Chat deployment: {deployment}");
-    if matches!(mode, Mode::Hybrid | Mode::Expanded) {
-        eprintln!("Embed deployment: {embed_deployment} (dims={embed_dims})");
-    }
+    eprintln!("Embed deployment: {embed_deployment} (dims={embed_dims})");
     eprintln!();
 
     // -------- Load conv 1 questions --------
@@ -158,17 +126,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // -------- Open storage + chat client (+ embedder if needed) --------
     let storage = SqliteStorage::open(&db_url).await?;
     let chat = AzureOpenAIClient::new(&api_key, &endpoint, &deployment, &api_version);
-    let embedder = matches!(mode, Mode::Hybrid | Mode::Expanded).then(|| {
-        AzureOpenAIEmbedder::new(
-            &api_key,
-            &embed_endpoint,
-            &embed_deployment,
-            &embed_api_version,
-            embed_dims,
-        )
-    });
-    let mut retrieve_cfg = RetrieveConfig::default();
-    retrieve_cfg.limit = TOP_K;
+    let embedder = AzureOpenAIEmbedder::new(
+        &api_key,
+        &embed_endpoint,
+        &embed_deployment,
+        &embed_api_version,
+        embed_dims,
+    );
+    let retrieve_cfg = RetrieveConfig {
+        limit: TOP_K,
+        ..RetrieveConfig::default()
+    };
 
     // -------- Per-question loop --------
     let mut total_correct = 0usize;
@@ -183,45 +151,24 @@ async fn main() -> Result<(), Box<dyn Error>> {
             None => continue, // shouldn't hit (cat 5 filtered) but be safe
         };
 
-        // Retrieve top-K memories per mode (graceful: log + empty Vec on
-        // any retrieve error so a single Azure hiccup doesn't kill the run).
-        let memories: Vec<Memory> = match mode {
-            Mode::Plain => match retrieve(&storage, &scope, &q.question, TOP_K).await {
-                Ok(m) => m,
-                Err(e) => {
-                    eprintln!("[retrieve SKIP {}/{}] {e}", i + 1, qs.len());
-                    Vec::new()
-                }
-            },
-            Mode::Hybrid => {
-                let emb = embedder.as_ref().expect("embedder built for hybrid");
-                match retrieve_hybrid(&storage, emb, &scope, &q.question, &retrieve_cfg).await {
-                    Ok(pairs) => pairs.into_iter().map(|(m, _)| m).collect(),
-                    Err(e) => {
-                        eprintln!("[retrieve SKIP {}/{}] {e}", i + 1, qs.len());
-                        Vec::new()
-                    }
-                }
-            }
-            Mode::Expanded => {
-                let emb = embedder.as_ref().expect("embedder built for expanded");
-                match retrieve_hybrid_expanded(
-                    &storage,
-                    emb,
-                    &chat,
-                    &deployment,
-                    &scope,
-                    &q.question,
-                    &retrieve_cfg,
-                )
-                .await
-                {
-                    Ok(m) => m,
-                    Err(e) => {
-                        eprintln!("[retrieve SKIP {}/{}] {e}", i + 1, qs.len());
-                        Vec::new()
-                    }
-                }
+        // Retrieve top-K memories via the single `recall` entry point.
+        // Graceful: log + empty Vec on any retrieve error so a single
+        // Azure hiccup doesn't kill the run.
+        let memories: Vec<Memory> = match recall(
+            &storage,
+            &embedder,
+            &chat,
+            &deployment,
+            &scope,
+            &q.question,
+            &retrieve_cfg,
+        )
+        .await
+        {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("[recall SKIP {}/{}] {e}", i + 1, qs.len());
+                Vec::new()
             }
         };
         let mem_block: String = if memories.is_empty() {

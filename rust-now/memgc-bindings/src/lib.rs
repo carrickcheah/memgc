@@ -9,17 +9,14 @@
 //! Build the Python wheel with `maturin build --release` from this
 //! crate's directory. See README.md for the full toolchain.
 
+use chrono::DateTime;
 use memgc::llm::AzureOpenAIClient;
 use memgc::llm::embedder::AzureOpenAIEmbedder;
 use memgc::memory::Memory;
-use memgc::retrieve::{
-    retrieve_hybrid as core_retrieve_hybrid,
-    retrieve_hybrid_expanded as core_retrieve_hybrid_expanded, RetrieveConfig,
-};
+use memgc::retrieve::{RetrieveConfig, recall as core_recall};
 use memgc::schema::{ActiveTask, AgentState, Artifact, ContextEntry, TaskStatus};
 use memgc::storage::SqliteStorage;
 use memgc::{AgentError as CoreAgentError, MemGC as CoreMemGC};
-use chrono::DateTime;
 
 /// FFI-friendly error envelope. Variants intentionally flat — Python
 /// users get a clean `try/except MemGCError.GOVERNOR` shape.
@@ -333,100 +330,28 @@ impl MemGC {
         .await
     }
 
-    pub async fn retrieve(
+    /// Recall — the single retrieval entry point. Multi-query hybrid:
+    /// BM25 + vector cosine + LLM query expansion, RRF-fused. Requires
+    /// an embedder (open via `open_with_embedder`); falls back to plain
+    /// lexical search when no embedder is configured so adapters never
+    /// have to branch.
+    pub async fn recall(
         &self,
         scope: String,
         query_text: String,
         limit: u32,
     ) -> Result<Vec<MemoryRow>, AgentError> {
         async_compat::Compat::new(async move {
-            let rows = self
-                .inner
-                .retrieve(&scope, &query_text, limit as usize)
-                .await?;
-            Ok(rows.into_iter().map(MemoryRow::from).collect())
-        })
-        .await
-    }
-
-    /// Hybrid retrieve: vector cosine + BM25, ID-merged. Requires the
-    /// handle to have been opened via `open_with_embedder`. Without an
-    /// embedder, falls back to plain lexical `retrieve` so callers
-    /// don't have to branch.
-    ///
-    /// Each surfaced row carries its real fused recall score in the
-    /// `score` field. Lexical-only fallback rows have `score = None`
-    /// because the RRF + cosine blend doesn't run there; the order is
-    /// what the lexical channel produced.
-    pub async fn retrieve_hybrid(
-        &self,
-        scope: String,
-        query_text: String,
-        limit: u32,
-    ) -> Result<Vec<MemoryRow>, AgentError> {
-        async_compat::Compat::new(async move {
-            let Some(embedder) = self.embedder.as_ref() else {
-                // No embedder — fall back to lexical-only retrieve so
-                // benchmark code can call retrieve_hybrid uniformly.
-                let rows = self
-                    .inner
-                    .retrieve(&scope, &query_text, limit as usize)
-                    .await?;
-                return Ok(rows.into_iter().map(MemoryRow::from).collect());
-            };
+            let embedder = self.embedder.as_ref().ok_or_else(|| {
+                AgentError::Retrieve(
+                    "recall requires an embedder; open the handle via open_with_embedder".into(),
+                )
+            })?;
             let config = RetrieveConfig {
                 limit: limit as usize,
                 ..RetrieveConfig::default()
             };
-            let rows = core_retrieve_hybrid(
-                self.inner.storage(),
-                embedder,
-                &scope,
-                &query_text,
-                &config,
-            )
-            .await
-            .map_err(|e| AgentError::Retrieve(format!("hybrid: {e}")))?;
-            Ok(rows
-                .into_iter()
-                .map(|(m, score)| MemoryRow::with_score(m, score))
-                .collect())
-        })
-        .await
-    }
-
-    /// Multi-query hybrid retrieve (Phase 4 / Fix #5: CoT expansion).
-    ///
-    /// LLM rewrites the user query into 2-3 angles, runs `retrieve_hybrid`
-    /// against each concurrently, then fuses the per-query result lists
-    /// via N-list RRF. Use when recall matters more than latency — adds
-    /// one expansion round-trip plus N-1 extra hybrid retrievals per call.
-    ///
-    /// Falls back to plain lexical `retrieve` when the handle was opened
-    /// without an embedder (mirrors `retrieve_hybrid` so adapters can
-    /// branch on a single `open_with_embedder` flag).
-    pub async fn retrieve_hybrid_expanded(
-        &self,
-        scope: String,
-        query_text: String,
-        limit: u32,
-    ) -> Result<Vec<MemoryRow>, AgentError> {
-        async_compat::Compat::new(async move {
-            let Some(embedder) = self.embedder.as_ref() else {
-                // No embedder — fall back to lexical-only retrieve so
-                // benchmark code can call retrieve_hybrid_expanded
-                // uniformly without an `if embedder is None` branch.
-                let rows = self
-                    .inner
-                    .retrieve(&scope, &query_text, limit as usize)
-                    .await?;
-                return Ok(rows.into_iter().map(MemoryRow::from).collect());
-            };
-            let config = RetrieveConfig {
-                limit: limit as usize,
-                ..RetrieveConfig::default()
-            };
-            let rows = core_retrieve_hybrid_expanded(
+            let rows = core_recall(
                 self.inner.storage(),
                 embedder,
                 self.inner.llm(),
@@ -436,7 +361,7 @@ impl MemGC {
                 &config,
             )
             .await
-            .map_err(|e| AgentError::Retrieve(format!("hybrid_expanded: {e}")))?;
+            .map_err(|e| AgentError::Retrieve(format!("recall: {e}")))?;
             Ok(rows.into_iter().map(MemoryRow::from).collect())
         })
         .await

@@ -325,9 +325,11 @@ impl<S: Storage, L: LlmClient> MemGC<S, L> {
         Ok(result?)
     }
 
-    /// Find up to `limit` memories in `scope` whose content matches
-    /// `query_text`. **Not gated** — retrieve is a read-only operation.
-    pub async fn retrieve(
+    /// Crate-internal lexical retrieve — kept for in-crate tests.
+    /// Public callers must use [`MemGC::recall`].
+    #[doc(hidden)]
+    #[cfg(test)]
+    pub(crate) async fn retrieve(
         &self,
         scope: &str,
         query_text: &str,
@@ -341,23 +343,11 @@ impl<S: Storage, L: LlmClient> MemGC<S, L> {
         Ok(result?)
     }
 
-    /// Hybrid recall — vector cosine + BM25 lexical, ID-merged. Uses
-    /// the supplied `embedder` to produce the query vector once, then
-    /// runs the two storage channels concurrently. **Not gated** —
-    /// like `retrieve`, this is read-only. See [`retrieve_hybrid`] for
-    /// the scoring contract.
-    ///
-    /// Each result is paired with its final fused score (the same
-    /// scalar that drove the rank order). Bindings layers surface
-    /// this as the row's `score` field; callers that only need the
-    /// ordering can drop it.
-    ///
-    /// The embedder is passed per-call rather than stored on the
-    /// handle so the same `MemGC` instance can serve multiple
-    /// retrieval embedder configurations (M9's BYO contract).
-    ///
-    /// [`retrieve_hybrid`]: crate::retrieve::retrieve_hybrid
-    pub async fn retrieve_hybrid<E: crate::llm::Embedder>(
+    /// Crate-internal hybrid retrieve — kept for in-crate tests. Public
+    /// callers must use [`MemGC::recall`].
+    #[doc(hidden)]
+    #[cfg(test)]
+    pub(crate) async fn retrieve_hybrid<E: crate::llm::Embedder>(
         &self,
         embedder: &E,
         scope: &str,
@@ -369,6 +359,35 @@ impl<S: Storage, L: LlmClient> MemGC<S, L> {
             retrieve::retrieve_hybrid(&self.storage, embedder, scope, query_text, config).await;
         let err = result.as_ref().err().map(|e| e.to_string());
         self.record_audit("retrieve_hybrid", scope, started, result.is_ok(), err)
+            .await;
+        Ok(result?)
+    }
+
+    /// Recall — the single public retrieval entry point. Multi-query
+    /// hybrid: BM25 + vector cosine + LLM query expansion, RRF-fused.
+    /// **Not gated** — retrieval is read-only. Uses the LLM stored on
+    /// this `MemGC` handle for query expansion (same one that powers
+    /// extract / consolidate).
+    pub async fn recall<E: crate::llm::Embedder>(
+        &self,
+        embedder: &E,
+        scope: &str,
+        query_text: &str,
+        config: &crate::retrieve::RetrieveConfig,
+    ) -> Result<Vec<Memory>, AgentError> {
+        let started = Instant::now();
+        let result = retrieve::recall(
+            &self.storage,
+            embedder,
+            &self.llm,
+            &self.model,
+            scope,
+            query_text,
+            config,
+        )
+        .await;
+        let err = result.as_ref().err().map(|e| e.to_string());
+        self.record_audit("recall", scope, started, result.is_ok(), err)
             .await;
         Ok(result?)
     }
@@ -634,8 +653,7 @@ learned_rules:
     async fn audit_log_records_retrieve() {
         let storage = InMemoryStorage::new();
         storage.save(Memory::new("u", "x")).await.unwrap();
-        let gc =
-            MemGC::new(storage, MockLlmClient::new(vec![]), "test-model").with_audit_log(100);
+        let gc = MemGC::new(storage, MockLlmClient::new(vec![]), "test-model").with_audit_log(100);
 
         let _ = gc.retrieve("u", "", 10).await.unwrap();
 

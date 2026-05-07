@@ -17,13 +17,13 @@ pub mod tokenize;
 // Top-level re-exports — the recommended public API for MemGC users.
 // The `MemGC` handle is the entry point for almost all callers; the
 // free functions below are kept for fine-grained / advanced use.
-pub use agent::{AgentError, MemGC, AuditEntry};
+pub use agent::{AgentError, AuditEntry, MemGC};
 pub use consolidate::consolidate;
 pub use extract::{extract, extract_multi, extract_window, extract_with_session_date};
 pub use governor::{Decision, Governor, GovernorConfig, GovernorError};
 pub use llm::{EmbedError, Embedder};
 pub use memory::{Memory, MemoryStatus, ScoreBreakdown, TagFrequency};
-pub use retrieve::{RetrieveConfig, retrieve, retrieve_hybrid, retrieve_hybrid_expanded};
+pub use retrieve::{RetrieveConfig, recall};
 pub use schema::AgentState;
 pub use storage::{DrySweepRow, SweepAction, SweepConfig, SweepStats};
 pub use tokenize::count_tokens;

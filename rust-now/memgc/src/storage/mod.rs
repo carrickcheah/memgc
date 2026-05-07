@@ -339,10 +339,7 @@ pub trait Storage: Send + Sync {
     /// reserved profile scope, picking the row with the highest
     /// `version`. Adapters that benefit from an indexed point lookup
     /// may override.
-    fn get_profile(
-        &self,
-        scope: &str,
-    ) -> impl Future<Output = Result<Option<Memory>>> + Send {
+    fn get_profile(&self, scope: &str) -> impl Future<Output = Result<Option<Memory>>> + Send {
         let scope = scope.to_string();
         async move {
             let storage_scope = profile_scope(&scope);

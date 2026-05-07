@@ -155,10 +155,7 @@ pub fn sanitize_expansion_output(raw: &[String]) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::with_capacity(2);
     for entry in raw {
-        let cleaned: String = entry
-            .chars()
-            .filter(|c| !is_ascii_control(*c))
-            .collect();
+        let cleaned: String = entry.chars().filter(|c| !is_ascii_control(*c)).collect();
         let trimmed = cleaned.trim();
         if trimmed.is_empty() {
             continue;
@@ -200,11 +197,7 @@ pub fn sanitize_expansion_output(raw: &[String]) -> Vec<String> {
 /// The original query stays at index 0 byte-identical so the caller
 /// can rely on it for citation / provenance — it never goes through
 /// the sanitizer.
-pub async fn expand_query<L: LlmClient>(
-    llm: &L,
-    model: &str,
-    query: &str,
-) -> Vec<String> {
+pub async fn expand_query<L: LlmClient>(llm: &L, model: &str, query: &str) -> Vec<String> {
     let trivial = vec![query.to_string()];
 
     if word_count(query) < MIN_WORDS {
@@ -232,11 +225,7 @@ pub async fn expand_query<L: LlmClient>(
         Err(_) => return trivial,
     };
 
-    let raw_rewrites: Vec<String> = response
-        .text
-        .lines()
-        .map(|l| l.to_string())
-        .collect();
+    let raw_rewrites: Vec<String> = response.text.lines().map(|l| l.to_string()).collect();
     let rewrites = sanitize_expansion_output(&raw_rewrites);
 
     let lowered_original = query.to_lowercase();
@@ -284,7 +273,11 @@ fn strip_code_fences(s: &str) -> String {
                 j += 1;
             }
             // Skip past the closing fence if found, otherwise eat the rest.
-            i = if j + 3 <= bytes.len() { j + 3 } else { bytes.len() };
+            i = if j + 3 <= bytes.len() {
+                j + 3
+            } else {
+                bytes.len()
+            };
             out.push(' ');
         } else {
             // Walk one char at a time to stay UTF-8 safe.
@@ -552,9 +545,8 @@ mod tests {
 
     #[tokio::test]
     async fn expand_returns_original_plus_rewrites() {
-        let llm = MockLlmClient::with_response(
-            "Alice's last day at Google\nAlice departure from Google",
-        );
+        let llm =
+            MockLlmClient::with_response("Alice's last day at Google\nAlice departure from Google");
         let out = expand_query(&llm, "test-model", "When did Alice leave Google?").await;
         assert_eq!(out.len(), 3, "original + 2 rewrites; got: {out:?}");
         assert_eq!(out[0], "When did Alice leave Google?");

@@ -52,24 +52,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    // ---------------------------------------------------------------
-    // 2. retrieve — query by keyword
-    // ---------------------------------------------------------------
-    println!("\n{banner}");
-    println!("RETRIEVE — query by keyword");
-    println!("{banner}");
-
-    for query in ["dark", "birthday", "thai food"] {
-        let hits = gc.retrieve(scope, query, 10).await?;
-        println!("\n  query  : {query:?}");
-        println!("  hits   : {}", hits.len());
-        for hit in hits {
-            println!("           - {}", hit.content);
-        }
-    }
+    // The recall step is exercised in `locomo_conv1` (which builds an
+    // Azure embedder + LLM and runs the full pipeline). The smoke test
+    // intentionally stays narrow on extract + consolidate to keep the
+    // failure surface small for quick CI runs.
 
     // ---------------------------------------------------------------
-    // 3. consolidate — compress a noisy agent log into AgentState
+    // 2. consolidate — compress a noisy agent log into AgentState
     // ---------------------------------------------------------------
     println!("\n{banner}");
     println!("CONSOLIDATE — compress noisy log → dense YAML");

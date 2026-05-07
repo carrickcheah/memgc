@@ -1056,10 +1056,7 @@ mod tests {
         let req = llm.last_request().unwrap();
         assert_eq!(req.model, "test-model");
         assert!(
-            req.system
-                .as_deref()
-                .unwrap()
-                .contains("MemGC's extractor"),
+            req.system.as_deref().unwrap().contains("MemGC's extractor"),
             "system prompt must establish the extractor role"
         );
         assert!(
@@ -1104,10 +1101,7 @@ mod tests {
         }
 
         // All three must actually be in storage.
-        let stored = storage
-            .query(&Query::for_scope("user:jon"))
-            .await
-            .unwrap();
+        let stored = storage.query(&Query::for_scope("user:jon")).await.unwrap();
         assert_eq!(stored.len(), 3);
     }
 
@@ -1244,7 +1238,11 @@ mod tests {
         // Storage must hold exactly 3 distinct rows: dark mode, Linux,
         // Berlin. Not 4, not 2.
         let stored = storage.query(&Query::for_scope("u")).await.unwrap();
-        assert_eq!(stored.len(), 3, "cross-call dedup must hold storage at 3 rows");
+        assert_eq!(
+            stored.len(),
+            3,
+            "cross-call dedup must hold storage at 3 rows"
+        );
     }
 
     #[tokio::test]

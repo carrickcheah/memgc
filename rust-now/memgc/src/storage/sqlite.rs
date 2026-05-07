@@ -177,7 +177,11 @@ impl Storage for SqliteStorage {
         if vector.is_empty() || limit == 0 {
             return Ok(Vec::new());
         }
-        let q_norm: f64 = vector.iter().map(|x| (*x as f64) * (*x as f64)).sum::<f64>().sqrt();
+        let q_norm: f64 = vector
+            .iter()
+            .map(|x| (*x as f64) * (*x as f64))
+            .sum::<f64>()
+            .sqrt();
         if q_norm == 0.0 {
             return Ok(Vec::new());
         }

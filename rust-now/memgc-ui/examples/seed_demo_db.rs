@@ -10,10 +10,10 @@
 //! `user:alice`, `user:bob`) with a mix of fresh / aged / archived /
 //! lineage-chained rows so every view in the UI exercises real data.
 
-use memgc::memory::{Memory, MemoryStatus};
-use memgc::storage::{SqliteStorage, Storage};
 use chrono::{Duration, Utc};
 use clap::Parser;
+use memgc::memory::{Memory, MemoryStatus};
+use memgc::storage::{SqliteStorage, Storage};
 use std::path::PathBuf;
 use uuid::Uuid;
 

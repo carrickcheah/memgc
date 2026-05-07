@@ -109,7 +109,10 @@ mod tests {
 
     #[test]
     fn temporal_when_questions() {
-        assert_eq!(classify("when did Jon lose his job?"), QueryIntent::Temporal);
+        assert_eq!(
+            classify("when did Jon lose his job?"),
+            QueryIntent::Temporal
+        );
         assert_eq!(classify("When was the meeting?"), QueryIntent::Temporal);
     }
 
@@ -151,19 +154,13 @@ mod tests {
     fn entity_who_questions() {
         assert_eq!(classify("who attended?"), QueryIntent::Entity);
         assert_eq!(classify("Whose laptop is this?"), QueryIntent::Entity);
-        assert_eq!(
-            classify("which person bought the car"),
-            QueryIntent::Entity
-        );
+        assert_eq!(classify("which person bought the car"), QueryIntent::Entity);
     }
 
     #[test]
     fn event_questions() {
         assert_eq!(classify("what happened at the party"), QueryIntent::Event);
-        assert_eq!(
-            classify("which event did Alice attend"),
-            QueryIntent::Event
-        );
+        assert_eq!(classify("which event did Alice attend"), QueryIntent::Event);
     }
 
     #[test]
@@ -174,7 +171,11 @@ mod tests {
             "the dog is brown",
             "",
         ] {
-            assert_eq!(classify(q), QueryIntent::General, "expected General for: {q}");
+            assert_eq!(
+                classify(q),
+                QueryIntent::General,
+                "expected General for: {q}"
+            );
         }
     }
 

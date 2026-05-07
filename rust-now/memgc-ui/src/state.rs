@@ -4,11 +4,11 @@
 //! SQLite or Postgres at runtime without exposing the storage trait
 //! object indirection (which AFIT-using traits don't support cleanly).
 
+use chrono::{DateTime, Utc};
 use memgc::storage::{
     DrySweepRow, InMemoryStorage, PostgresStorage, SqliteStorage, Storage, SweepConfig, SweepStats,
 };
 use memgc::{Memory, MemoryStatus};
-use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 /// Open the right backend based on the URL scheme. Matches the
