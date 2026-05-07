@@ -12,14 +12,17 @@
 //!   score on a comparable [0, 1] scale.
 
 pub mod bm25;
+pub mod expansion;
 pub mod intent;
 pub use bm25::{Bm25Scorer, CorpusStats, bm25_sigmoid, tokenize};
+pub use expansion::{expand_query, sanitize_expansion_output, sanitize_query_for_prompt};
 pub use intent::{QueryIntent, classify};
 
-use crate::llm::{EmbedError, Embedder};
+use crate::llm::{EmbedError, Embedder, LlmClient};
 use crate::memory::{Memory, Query};
 use crate::storage::{Storage, StorageError};
 use chrono::Utc;
+use futures::future::join_all;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -315,10 +318,125 @@ fn merge_by_id(
     bm25_results: Vec<(Memory, f64)>,
     config: &RetrieveConfig,
 ) -> Vec<Memory> {
-    // Map id → (memory, summed_rrf, cosine). Cosine is captured from
-    // vec_results only; BM25-only hits leave it at 0. Rank is 0-based
-    // in the input lists; the RRF formula uses 1-based rank, so we add
-    // 1 inside the denominator.
+    merge_by_id_with_scores(vec_results, bm25_results, config)
+        .into_iter()
+        .map(|(m, _)| m)
+        .collect()
+}
+
+/// Multi-query hybrid recall (Phase 4).
+///
+/// Generates 2-3 query rewrites via the LLM (see
+/// [`expansion::expand_query`]), runs [`retrieve_hybrid`] against each
+/// concurrently, and fuses every result list via N-list RRF
+/// ([`merge_by_id_n`]) before returning the top-k.
+///
+/// **Opt-in slow path.** Each call adds 500 ms - 2 s of LLM latency
+/// (one expansion round-trip) plus the cost of N-1 extra hybrid
+/// retrievals. Use this when recall matters more than latency
+/// (LongMemEval, exhaustive search). For the fast path, call
+/// [`retrieve_hybrid`] directly — it is unchanged.
+///
+/// Pipeline:
+/// 1. Sanitize the user's query for the LLM call.
+/// 2. Ask the LLM for 2 rewrites (graceful fallback to original-only
+///    if the LLM errors or the query is too short).
+/// 3. Dispatch all hybrid retrievals concurrently via
+///    `futures::future::join_all`.
+/// 4. Fuse the per-query result lists with N-list RRF: each memory
+///    accumulates `1 / (rrf_k + rank)` across every list it appears
+///    in, so a memory that consistently ranks in the top of *any*
+///    rewrite's results outranks one that scores high in only one.
+/// 5. Touch every returned row (recall-frequency signal).
+pub async fn retrieve_hybrid_expanded<S, E, L>(
+    storage: &S,
+    embedder: &E,
+    llm: &L,
+    model: &str,
+    scope: &str,
+    query_text: &str,
+    config: &RetrieveConfig,
+) -> Result<Vec<Memory>>
+where
+    S: Storage,
+    E: Embedder,
+    L: LlmClient,
+{
+    let queries = expand_query(llm, model, query_text).await;
+
+    // Dispatch every hybrid call concurrently. Each one runs the
+    // existing intent-tuned + RRF + cosine-rerank pipeline. Errors
+    // bubble up — the caller may want to retry with a smaller
+    // candidate pool, and silently swallowing them would mask
+    // network failures during the LLM-heavy expanded path.
+    let hybrid_calls = queries
+        .iter()
+        .map(|q| retrieve_hybrid_ranked(storage, embedder, scope, q, config));
+    let per_query: Vec<Vec<Memory>> = join_all(hybrid_calls)
+        .await
+        .into_iter()
+        .collect::<Result<Vec<_>>>()?;
+
+    let merged = merge_by_id_n(per_query, config);
+    let limited: Vec<Memory> = merged.into_iter().take(config.limit).collect();
+
+    // Same recall-frequency contract as `retrieve_hybrid`. Failures
+    // here are best-effort, not correctness — see the comment on
+    // `Storage::touch`.
+    let now = Utc::now();
+    for memory in &limited {
+        let _ = storage.touch(memory.id, now).await;
+    }
+
+    Ok(limited)
+}
+
+/// Hybrid retrieval that returns the ranked memory list without
+/// touching `last_accessed`. Used by [`retrieve_hybrid_expanded`]:
+/// the multi-query caller touches the *fused* top-k once, not the
+/// unioned candidate pool from every rewrite.
+///
+/// Identical to the body of [`retrieve_hybrid`] sans the `touch()`
+/// loop and the trim to `config.limit` (the fuser does the trim
+/// across all lists).
+async fn retrieve_hybrid_ranked<S, E>(
+    storage: &S,
+    embedder: &E,
+    scope: &str,
+    query_text: &str,
+    config: &RetrieveConfig,
+) -> Result<Vec<Memory>>
+where
+    S: Storage,
+    E: Embedder,
+{
+    let sanitized = sanitize_query(query_text);
+    let intent = classify(&sanitized);
+    let tuned = tune_for_intent(config, intent);
+
+    let mut q_embeds = embedder.embed(vec![sanitized.clone().into_owned()]).await?;
+    let q_embed = q_embeds.pop().ok_or(RetrieveError::EmptyEmbedding)?;
+
+    let candidate_n = tuned
+        .limit
+        .saturating_mul(tuned.candidate_multiplier)
+        .max(1);
+
+    let vec_fut = storage.search_by_embedding(scope, &q_embed, candidate_n);
+    let bm25_fut = storage.search_by_text(scope, &sanitized, candidate_n);
+    let (vec_results, bm25_results) = tokio::join!(vec_fut, bm25_fut);
+
+    Ok(merge_by_id(vec_results?, bm25_results?, &tuned))
+}
+
+/// Inner merge that returns scored memories. Same logic as
+/// [`merge_by_id`] but yields `(Memory, score)` — the public
+/// [`merge_by_id`] simply discards the score after the sort.
+fn merge_by_id_with_scores(
+    vec_results: Vec<(Memory, f64)>,
+    bm25_results: Vec<(Memory, f64)>,
+    config: &RetrieveConfig,
+) -> Vec<(Memory, f64)> {
     let mut by_id: HashMap<Uuid, (Memory, f64, f64)> = HashMap::new();
 
     for (rank, (m, cosine)) in vec_results.into_iter().enumerate() {
@@ -334,10 +452,6 @@ fn merge_by_id(
         entry.1 += rrf;
     }
 
-    // Normalize summed RRF to [0, 1] so the post-fusion blend with raw
-    // cosine has comparable scales. With K=60 and ~30 candidates per
-    // channel, the largest possible sum ≈ 0.033 — without
-    // normalization the cosine term would dominate.
     let max_rrf = by_id
         .values()
         .map(|(_, r, _)| *r)
@@ -351,6 +465,41 @@ fn merge_by_id(
             (m, score)
         })
         .collect();
+    combined.sort_by(|a, b| b.1.total_cmp(&a.1));
+    combined
+}
+
+/// Fuse N ranked result lists via Reciprocal Rank Fusion.
+///
+/// Each input list is treated as one channel: a memory accumulates
+/// `1 / (rrf_k + rank)` for every list it appears in, where `rank`
+/// is its 1-based position within that list. The summed RRF is the
+/// final ordering signal; lists are fused in descending order.
+///
+/// Per-list scores are deliberately discarded (the input is
+/// `Vec<Memory>`, not `Vec<(Memory, f64)>`). Each list arrives
+/// already-reranked from [`retrieve_hybrid_ranked`] — its rank
+/// ordering already incorporates the cosine signal for that
+/// particular query phrasing. Re-applying cosine across lists would
+/// double-count it, and cosine scores from different rewrites use
+/// different query embeddings so they aren't directly comparable.
+///
+/// Memories that surface in *more* lists rank higher — that's the
+/// whole point of multi-query expansion: a memory that's relevant
+/// to every phrasing of the question is more likely to be the
+/// answer than one that surfaces for only one rewrite.
+pub fn merge_by_id_n(per_query: Vec<Vec<Memory>>, config: &RetrieveConfig) -> Vec<Memory> {
+    let mut by_id: HashMap<Uuid, (Memory, f64)> = HashMap::new();
+
+    for list in per_query {
+        for (rank, m) in list.into_iter().enumerate() {
+            let rrf = 1.0 / (config.rrf_k + (rank + 1) as f64);
+            let entry = by_id.entry(m.id).or_insert_with(|| (m.clone(), 0.0));
+            entry.1 += rrf;
+        }
+    }
+
+    let mut combined: Vec<(Memory, f64)> = by_id.into_values().collect();
     combined.sort_by(|a, b| b.1.total_cmp(&a.1));
     combined.into_iter().map(|(m, _)| m).collect()
 }
@@ -692,5 +841,200 @@ mod tests {
         base.candidate_multiplier = 10;
         let tuned = tune_for_intent(&base, QueryIntent::Temporal);
         assert_eq!(tuned.candidate_multiplier, 10);
+    }
+
+    // ── Phase 4: multi-query expansion + N-list RRF ────────────────
+
+    #[test]
+    fn merge_by_id_n_promotes_memory_appearing_in_multiple_lists() {
+        // A memory that ranks well in every rewrite's results should
+        // outrank a memory that only surfaces in one — that's the
+        // whole point of multi-query expansion. Place the same memory
+        // at the top of two of three rewrites.
+        let in_all = Memory::new("u", "Alice last day at Google");
+        let only_in_first = Memory::new("u", "Bob's tenure at Microsoft");
+        let only_in_third = Memory::new("u", "Carol promoted at Amazon");
+
+        let list_a = vec![in_all.clone(), only_in_first.clone()];
+        let list_b = vec![in_all.clone()];
+        let list_c = vec![in_all.clone(), only_in_third.clone()];
+
+        let merged = merge_by_id_n(vec![list_a, list_b, list_c], &RetrieveConfig::default());
+        assert_eq!(merged.len(), 3);
+        assert_eq!(
+            merged[0].id, in_all.id,
+            "memory in all 3 lists must win the fusion"
+        );
+    }
+
+    #[test]
+    fn merge_by_id_n_handles_empty_input() {
+        let merged = merge_by_id_n(Vec::new(), &RetrieveConfig::default());
+        assert!(merged.is_empty());
+    }
+
+    #[test]
+    fn merge_by_id_n_handles_single_list() {
+        // Degenerate case: one rewrite (or expansion fell back). The
+        // output preserves the original ranking — no re-shuffling.
+        let a = Memory::new("u", "first");
+        let b = Memory::new("u", "second");
+        let c = Memory::new("u", "third");
+        let list = vec![a.clone(), b.clone(), c.clone()];
+        let merged = merge_by_id_n(vec![list], &RetrieveConfig::default());
+        assert_eq!(merged.len(), 3);
+        assert_eq!(merged[0].id, a.id);
+        assert_eq!(merged[1].id, b.id);
+        assert_eq!(merged[2].id, c.id);
+    }
+
+    #[tokio::test]
+    async fn retrieve_hybrid_expanded_round_trips_with_mock_llm_and_embedder() {
+        use crate::llm::{MockEmbedder, MockLlmClient};
+
+        let storage = InMemoryStorage::new();
+        let docs = [
+            "Owner drives a blue car",
+            "The vehicle is azure-coloured",
+            "Pasta tastes great",
+        ];
+        for content in docs {
+            storage.save(Memory::new("u", content)).await.unwrap();
+        }
+
+        // LLM emits 2 rewrites for "What color is the car?".
+        let llm =
+            MockLlmClient::with_response("blue automobile colour\nvehicle paint shade owned");
+        // 3 query embeddings will be requested (original + 2
+        // rewrites). MockEmbedder returns canned vectors in order.
+        let embedder = MockEmbedder::new(
+            vec![vec![0.1; 8], vec![0.2; 8], vec![0.3; 8]],
+            8,
+        );
+        let cfg = RetrieveConfig {
+            limit: 3,
+            ..RetrieveConfig::default()
+        };
+
+        let results = retrieve_hybrid_expanded(
+            &storage,
+            &embedder,
+            &llm,
+            "test-model",
+            "u",
+            "What color is the car?",
+            &cfg,
+        )
+        .await
+        .unwrap();
+
+        assert!(!results.is_empty(), "expanded retrieve must surface hits");
+        assert!(
+            results
+                .iter()
+                .any(|m| m.content == "Owner drives a blue car"),
+            "exact-keyword match should appear in the fused top-k; got: {:?}",
+            results.iter().map(|m| &m.content).collect::<Vec<_>>()
+        );
+        // One LLM call (the rewrite) — not one per rewrite.
+        assert_eq!(llm.call_count(), 1, "expansion should make exactly one LLM call");
+    }
+
+    #[tokio::test]
+    async fn retrieve_hybrid_expanded_falls_back_when_llm_errors() {
+        // Empty response queue → MockLlmClient errors → expand_query
+        // falls back to [original]. The expanded retrieve still
+        // returns results because the fallback path runs the hybrid
+        // call exactly once against the original query.
+        use crate::llm::{MockEmbedder, MockLlmClient};
+
+        let storage = InMemoryStorage::new();
+        storage
+            .save(Memory::new("u", "blue car parked outside"))
+            .await
+            .unwrap();
+
+        let llm = MockLlmClient::new(vec![]);
+        let embedder = MockEmbedder::new(vec![vec![0.0_f32; 4]], 4);
+        let cfg = RetrieveConfig::default();
+
+        let results = retrieve_hybrid_expanded(
+            &storage, &embedder, &llm, "test-model", "u", "blue car", &cfg,
+        )
+        .await
+        .unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].content, "blue car parked outside");
+    }
+
+    #[tokio::test]
+    async fn retrieve_hybrid_expanded_touches_returned_rows() {
+        use crate::llm::{MockEmbedder, MockLlmClient};
+
+        let storage = InMemoryStorage::new();
+        storage
+            .save(Memory::new("u", "blue car parked outside"))
+            .await
+            .unwrap();
+
+        // Short query → expand_query skips the LLM and returns
+        // [original] only, which means one embedder call.
+        let llm = MockLlmClient::new(vec![]);
+        let embedder = MockEmbedder::new(vec![vec![0.0_f32; 4]], 4);
+        let cfg = RetrieveConfig::default();
+
+        let results = retrieve_hybrid_expanded(
+            &storage, &embedder, &llm, "test-model", "u", "blue", &cfg,
+        )
+        .await
+        .unwrap();
+        assert_eq!(results.len(), 1);
+
+        let after = storage.query(&Query::for_scope("u")).await.unwrap();
+        assert!(
+            after[0].last_accessed.is_some(),
+            "expanded recall must touch fused returned rows"
+        );
+    }
+
+    #[tokio::test]
+    async fn retrieve_hybrid_expanded_propagates_embed_errors() {
+        // The embedder runs out of canned vectors after 1 call but
+        // expansion produced 3 queries → second hybrid call fails on
+        // empty embedding. The error must surface, not be swallowed.
+        use crate::llm::{MockEmbedder, MockLlmClient};
+
+        let storage = InMemoryStorage::new();
+        storage.save(Memory::new("u", "anything")).await.unwrap();
+
+        let llm = MockLlmClient::with_response("rewrite one\nrewrite two");
+        // Only 1 vector for 3 expected calls.
+        let embedder = MockEmbedder::new(vec![vec![0.1_f32; 4]], 4);
+        let cfg = RetrieveConfig::default();
+
+        let result = retrieve_hybrid_expanded(
+            &storage,
+            &embedder,
+            &llm,
+            "test-model",
+            "u",
+            "What is the meaning of life today?",
+            &cfg,
+        )
+        .await;
+        assert!(result.is_err(), "embedder shortage must propagate");
+    }
+
+    #[test]
+    fn original_merge_by_id_signature_unchanged() {
+        // Phase 1 callers depend on `merge_by_id(vec, bm25, cfg) ->
+        // Vec<Memory>`. Lock the surface so future refactors can't
+        // silently break it.
+        let m = Memory::new("u", "x");
+        let _: Vec<Memory> = merge_by_id(
+            vec![(m.clone(), 0.5)],
+            vec![(m.clone(), 1.0)],
+            &RetrieveConfig::default(),
+        );
     }
 }

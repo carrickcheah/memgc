@@ -23,7 +23,7 @@ pub use extract::{extract, extract_with_session_date};
 pub use governor::{Decision, Governor, GovernorConfig, GovernorError};
 pub use llm::{EmbedError, Embedder};
 pub use memory::{Memory, MemoryStatus, ScoreBreakdown, TagFrequency};
-pub use retrieve::{RetrieveConfig, retrieve, retrieve_hybrid};
+pub use retrieve::{RetrieveConfig, retrieve, retrieve_hybrid, retrieve_hybrid_expanded};
 pub use schema::AgentState;
 pub use storage::{DrySweepRow, SweepAction, SweepConfig, SweepStats};
 pub use tokenize::count_tokens;

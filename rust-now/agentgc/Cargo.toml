@@ -44,6 +44,13 @@ hex = "0.4"
 # needs the macro. sqlx already pulls tokio transitively via the
 # `runtime-tokio` feature; this declaration makes the dep explicit.
 tokio = { version = "1", default-features = false, features = ["macros"] }
+# Phase 4 (multi-query expansion) — `retrieve_hybrid_expanded` fans out
+# the hybrid call once per LLM-generated rewrite. The number of rewrites
+# is variable (1-4), so `tokio::join!` (which is fixed-arity) doesn't
+# fit. `futures::future::join_all` gives us variable-N concurrent await
+# without spawning, keeping the crate runtime-agnostic in the same
+# spirit as the rest of `retrieve_hybrid`. Already transitive via sqlx.
+futures = { version = "0.3", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "macros"] }
