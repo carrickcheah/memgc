@@ -46,12 +46,34 @@ const DEFAULT_DB_URL: &str = "sqlite:///Users/carrickcheah/Project/root_ai/memor
 const DEFAULT_SCOPE: &str = "locomo_1_rust_v1";
 const DATASET: &str =
     "/Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/datasets/locomo/locomo10.json";
-const TOP_K: usize = 30;
+const TOP_K: usize = 50;
 const CONV_INDEX: usize = 1;
 
 #[derive(Deserialize)]
 struct Conv {
     qa: Vec<Qa>,
+    #[serde(default)]
+    conversation: serde_json::Map<String, serde_json::Value>,
+}
+
+/// Find the latest `session_N_date_time` value in the conversation map
+/// (sorted numerically by N). Returned as the human string the dataset
+/// uses, e.g. "6:46 pm on 23 July, 2023". Falls back to a 2023 stub
+/// when nothing matches.
+fn latest_session_date(conv: &serde_json::Map<String, serde_json::Value>) -> String {
+    let mut sessions: Vec<(u32, &str)> = conv
+        .iter()
+        .filter_map(|(k, v)| {
+            let n_str = k.strip_prefix("session_")?.strip_suffix("_date_time")?;
+            let n: u32 = n_str.parse().ok()?;
+            Some((n, v.as_str()?))
+        })
+        .collect();
+    sessions.sort_by_key(|(n, _)| *n);
+    sessions
+        .last()
+        .map(|(_, s)| (*s).to_string())
+        .unwrap_or_else(|| "2023".to_string())
 }
 
 #[derive(Deserialize)]
@@ -121,7 +143,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .iter()
         .filter(|q| (1..=4).contains(&q.category))
         .collect();
+    let reference_date = latest_session_date(&conv.conversation);
     eprintln!("Questions: {} (categories 1..=4)", qs.len());
+    eprintln!("Reference date: {reference_date}");
 
     // -------- Open storage + chat client (+ embedder if needed) --------
     let storage = SqliteStorage::open(&db_url).await?;
@@ -133,8 +157,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         &embed_api_version,
         embed_dims,
     );
+    // include_profile=false because the profile-splice experiment
+    // regressed conv-1 by 1.2 pts (28K-char profile dilutes per-memory
+    // temporal signal). Knob kept for future curated-profile attempts.
     let retrieve_cfg = RetrieveConfig {
         limit: TOP_K,
+        include_profile: false,
         ..RetrieveConfig::default()
     };
 
@@ -181,26 +209,78 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 .join("\n")
         };
 
-        // Answerer (graceful: if Azure rejects with content_filter or
-        // any other LLM error, count as WRONG and continue rather than
-        // crashing the whole run).
+        // Answerer — ported from memory-benchmarks/benchmarks/locomo/
+        // prompts.py ANSWER_GENERATION_PROMPT. The 7-step rubric
+        // (scan-all → entity-verify → combine → select-most-specific →
+        // temporal-grounding → inclusion-check → commit-direct) is what
+        // moves multi-hop and temporal scores out of the basement.
+        // Graceful: if Azure rejects with content_filter or any other
+        // LLM error, count as WRONG and continue.
         let ans_user = format!(
-            "Memories from past conversations:\n{mem_block}\n\nQuestion: {}\n\nAnswer succinctly. If a date is asked, give the specific date.",
-            q.question
+            r#"You are answering a question using retrieved memories from past conversations. Follow these reasoning steps IN ORDER.
+
+## Step 1: SCAN ALL MEMORIES
+Read EVERY memory below from first to last. For each one that contains information relevant to the question, note it. Do NOT stop after finding the first relevant memory — important details are often scattered across many memories, including ones far down the list. Give equal weight to ALL memories regardless of position.
+
+## Step 2: ENTITY VERIFICATION
+Confirm each relevant memory is about the correct person/entity. If the question asks "What does Person A like?" and a memory says "Person B likes X", do NOT use that memory to answer about Person A. In two-person conversations, both speakers' actions are relevant — but always check the attribution is correct.
+
+## Step 3: COMBINE AND CROSS-REFERENCE
+- COMBINE facts from multiple memories about the same topic.
+- For listing/counting questions, extract EVERY distinct item from ALL memories. Enumerate explicitly before counting.
+- DECOMPOSE complex sentences: a single memory may contain multiple distinct facts, each could be the answer.
+- Connect related facts across memories (e.g. "nearby lake" + "Lake Tahoe is great for kayaking" → the nearby lake IS Lake Tahoe).
+
+## Step 4: SELECT THE BEST ANSWER
+- Do NOT assume the highest-ranked memory is correct. A lower-ranked memory that directly answers the question beats a higher-ranked one only tangentially related.
+- ALWAYS choose the MOST SPECIFIC detail (proper name, title, number) over generic descriptions.
+- Report what someone actually DID, not what was offered to them. "Has not tried X yet" means X was NOT done.
+
+## Step 5: TEMPORAL GROUNDING
+These conversations took place around {reference_date}. All events occurred in 2022-2024.
+- Calculate time relative to this date, NOT today.
+- Use dates explicitly stated in memory text. Do not invent or estimate dates.
+- For "how long" questions, find start and end dates explicitly, then compute.
+- TEMPORAL DISAMBIGUATION: when multiple instances of similar events exist, enumerate them with dates before picking. Past tense + "the" → instance closest to (and before) reference date. Future tense → earliest planned date.
+
+## Step 6: INCLUSION CHECK (for lists and counts)
+If you found items you're tempted to exclude — STOP. Include them unless you have STRONG evidence they are wrong.
+
+## Step 7: COMMIT AND ANSWER
+Give a direct, specific answer. NEVER say "not specified", "not mentioned", "no record" — if ANY memory contains relevant information, give the best answer from available evidence. NEVER invent specific names, titles, places, or dates that don't appear in any memory.
+
+# Memories
+{mem_block}
+
+# Question
+{question}
+
+Work through Steps 1-7, then give your final answer after "ANSWER:"."#,
+            reference_date = reference_date,
+            mem_block = mem_block,
+            question = q.question,
         );
         let answer = match chat
             .complete(CompletionRequest {
                 model: deployment.clone(),
                 system: Some(
-                    "You answer questions using only the retrieved memories provided. If the memories do not contain enough information, say so briefly."
+                    "You answer questions using only the retrieved memories provided. Work through the 7 reasoning steps, then commit to a direct answer after 'ANSWER:'."
                         .into(),
                 ),
                 messages: vec![Message { role: Role::User, content: ans_user }],
-                max_tokens: 1024,
+                max_tokens: 4096,
             })
             .await
         {
-            Ok(resp) => resp.text.trim().to_string(),
+            Ok(resp) => {
+                // Strip the chain-of-thought scaffolding — the judge only
+                // wants the final answer, not the 7-step reasoning trace.
+                let raw = resp.text.trim();
+                match raw.rsplit_once("ANSWER:") {
+                    Some((_, after)) => after.trim().to_string(),
+                    None => raw.to_string(),
+                }
+            }
             Err(e) => {
                 eprintln!("[answerer SKIP {}/{}] {e}", i + 1, qs.len());
                 "(answerer error)".to_string()

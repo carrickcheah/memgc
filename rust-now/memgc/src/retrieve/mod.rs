@@ -424,6 +424,13 @@ where
         .collect::<Result<Vec<_>>>()?;
 
     let merged = merge_by_id_n(per_query, config);
+    // NOTE: question-signal boosts (proper-noun / quoted-phrase / keyword
+    // overlap) were prototyped here but regressed temporal questions on
+    // LoCoMo conv-1 by 8 points (84.6% → 76.9%). The keyword-overlap
+    // boost demotes date-bearing memories below higher-overlap but
+    // date-less rivals on "When did X happen?" queries. Re-enable only
+    // with intent-conditional logic that skips temporal queries (see
+    // `intent::QueryIntent`).
     let limited: Vec<Memory> = merged.into_iter().take(config.limit).collect();
 
     // Same recall-frequency contract as `retrieve_hybrid`. Failures

@@ -4,6 +4,27 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Hard rules — do not violate
 
+### No dead code — wire it or delete it
+
+If a function, constant, prompt, or feature exists in the source tree but is not exercised by the public API or by an active test, it is dead. Dead code is forbidden:
+
+- **Wire it** — if a measurable benchmark / regression test demonstrates a lift, fold the feature into the relevant single-method-per-category surface (e.g. into `recall` / `extract` / `consolidate` / `sweep`) unconditionally or behind a config knob.
+- **Delete it** — if no test demonstrates a lift, or if a benchmark proves it regresses scores, remove it. Including its helpers, its constants, and its tests.
+
+A single `#[allow(dead_code)]` is a code smell. A `#[cfg(test)] pub(crate)` test scaffolding wrapper that exists only because tests need it is fine; an unused production function with `#[doc(hidden)]` is not. The library is a sharpened weapon, not a museum of half-finished ideas.
+
+When in doubt: bench it. If it doesn't move the needle, delete it.
+
+### Every test run gets a live-monitor command
+
+When the assistant kicks off any long-running test, benchmark, or background job, the SAME response that announces the launch must include the exact command to tail the live log. Format:
+
+```sh
+tail -f <absolute log path>
+```
+
+No extra ceremony. The user must never have to ask "what's the path?" — it's part of every launch announcement, every time.
+
 ### One public method per category — no variants, no choices
 
 memgc exposes exactly **one** public method per primitive. No `*_basic` / `*_advanced` / `*_v2` variants. No "pick the right one for your use case" branching. The library is a sharpened weapon, not a toolbox.
