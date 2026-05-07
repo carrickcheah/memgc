@@ -41,8 +41,11 @@ The differentiation lives in five capabilities none of Mem0 / MemPalace
 5. **One Rust binary** — single self-contained executable, your data
    never leaves your network.
 
-Validated on **LongMemEval R@5 = 0.984** on the 450-question held-out
-split. See the [validation doc](https://github.com/carrickcheah/memgc/blob/main/docs/validation/2026-05-05-longmemeval-held-out.md).
+LongMemEval benchmark — **pending re-run**. A previously published R@5 = 0.984
+was retracted on 2026-05-07 after the validation doc was found unreproducible
+against the current `RetrieveConfig` and an independent re-measurement
+returned R@5 ≈ 0.20. See the [retraction notice](https://github.com/carrickcheah/memgc/blob/main/docs/validation/2026-05-05-longmemeval-held-out.md);
+a corrected number will land after a re-run against the current RRF-based pipeline.
 
 ## When TypeScript bindings ship
 

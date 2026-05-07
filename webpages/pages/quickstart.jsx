@@ -254,8 +254,8 @@ print(state.context_history) # [{summary, relevance}]`,
             </a>
             <a className="card" href="longmemeval.html">
               <div className="card-ico"><Icon name="sparkle" size={16}/></div>
-              <h3>See the benchmark</h3>
-              <p>R@5 = 0.984 on LongMemEval-S held-out 450. Methodology + reproduction recipe.</p>
+              <h3>Benchmark — retracted</h3>
+              <p>R@5 = 0.984 retracted 2026-05-07; the validation doc was unreproducible against the current pipeline. Pending re-run.</p>
               <span className="arr"><Icon name="arrowR" size={14} stroke={2}/></span>
             </a>
           </div>

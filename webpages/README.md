@@ -11,7 +11,7 @@ webpages/
 ├── index.html              ← introduction (loads pages/home.jsx)
 ├── quickstart.html         ← getting started (loads pages/quickstart.jsx)
 ├── api.html                ← API reference (loads pages/api.jsx)
-├── longmemeval.html        ← R@5 = 0.984 benchmark page
+├── longmemeval.html        ← LongMemEval benchmark page (R@5 = 0.984 retracted 2026-05-07)
 ├── audit.html              ← audit & lineage explainer
 ├── license.html            ← Apache 2.0 explanation
 ├── 404.html                ← not-found page

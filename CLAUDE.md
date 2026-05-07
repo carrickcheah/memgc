@@ -68,9 +68,14 @@ function is the spearhead — it takes a noisy 8k-token agent log and
 returns a dense ~140-token YAML state document.
 
 Current state: **v0.0.1 shipped on PyPI** (2026-05-05). M1 through M9
-+ Local UI all green. LongMemEval R@5 = 0.984 on the 450-question
-held-out split. License: Apache 2.0 across the workspace. See
-[`PLAN.md`](PLAN.md) for the milestone history,
++ Local UI all green. The previously claimed LongMemEval R@5 = 0.984
+was **retracted on 2026-05-07** after a config-schema drift made the
+validation doc unreproducible and an independent re-measurement
+returned R@5 ≈ 0.20; a corrected number is pending a re-run against
+the current RRF-based `RetrieveConfig`. See
+[`docs/validation/2026-05-05-longmemeval-held-out.md`](docs/validation/2026-05-05-longmemeval-held-out.md)
+for the retraction notice. License: Apache 2.0 across the workspace.
+See [`PLAN.md`](PLAN.md) for the milestone history,
 [`ROADMAP_PROGRESS.md`](ROADMAP_PROGRESS.md) for the current bundle
 state, and [`docs/decisions/`](docs/decisions/) for ADRs.
 

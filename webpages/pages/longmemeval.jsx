@@ -79,29 +79,61 @@ $ AZURE_EMBEDDING_API_KEY=<your-key> \\
             <span>LongMemEval</span>
           </div>
 
-          <div className="eyebrow">Validation · 2026-05-05</div>
-          <h1 className="h1">LongMemEval R@5 = <em>0.984.</em></h1>
+          <div className="eyebrow">Validation · 2026-05-05 · <strong>Retracted 2026-05-07</strong></div>
+          <h1 className="h1">LongMemEval — <em>retracted.</em></h1>
           <p className="lede">
-            On the 450-question LongMemEval-S held-out split — the same partition mempalace, Mem0,
-            and the rest of the field benchmark against — MemGC's hybrid retrieval recovers the
-            answer-bearing session in the top 5 results <strong>98.4% of the time</strong>. Pure
-            retrieval, no LLM rerank, single locked-config run.
+            The previously published <strong>R@5 = 0.984</strong> on the 450-question LongMemEval-S
+            held-out split was withdrawn on 2026-05-07. The validation doc referenced
+            {' '}<code>RetrieveConfig</code> fields (<code>vector_weight</code> /{' '}
+            <code>bm25_weight</code>) that no longer exist on the current pipeline, so the
+            published reproduction command no longer runs. An independent re-measurement
+            against the current RRF-based pipeline returned <strong>R@5 ≈ 0.20</strong>, an
+            order of magnitude below the figure below. The body of this page is retained as
+            audit trail; do not cite the numbers.
           </p>
+
+          <Callout type="warning" title="Benchmark retracted — do not cite">
+            <p style={{margin:'0 0 8px'}}>
+              <strong>What happened:</strong> the &quot;locked&quot; config documented below
+              uses <code>RetrieveConfig</code> field names that were renamed when the retrieval
+              pipeline switched from weighted-sum to RRF (<code>rrf_k</code> /{' '}
+              <code>rrf_weight</code> / <code>cosine_weight</code>). The reproduction command's
+              <code> --vector-weight</code> / <code>--bm25-weight</code> flags are no longer
+              accepted by the harness. The 0.984 number was measured against an older fusion
+              strategy and never re-validated.
+            </p>
+            <p style={{margin:'0 0 8px'}}>
+              <strong>Independent re-measurement:</strong> R@5 ≈ 0.20 against the current
+              pipeline. That number is also preliminary and not yet a publishable headline —
+              it indicates only that the published 0.984 is wrong, not the true performance
+              of the retrieval stack.
+            </p>
+            <p style={{margin:0}}>
+              <strong>Status:</strong> a corrected number is pending a re-run with the current
+              <code> RetrieveConfig</code> on the held-out 450 (or a fresh equivalent split if
+              contamination cannot be ruled out). Until that lands, MemGC has no publishable
+              LongMemEval result.
+            </p>
+          </Callout>
 
           <div style={{display:'flex', gap:10, marginBottom:36, flexWrap:'wrap'}}>
             <span className="tag-pill" style={{background:'var(--accent-soft)', color:'var(--accent-ink)'}}>
-              <Icon name="sparkle" size={12} stroke={2} /> R@5 = 0.984
+              <Icon name="shield" size={12} stroke={2} /> Retracted 2026-05-07
             </span>
             <span className="tag-pill">
-              <Icon name="clock" size={12} stroke={2} /> 54 min wall time
+              <Icon name="clock" size={12} stroke={2} /> Pending re-run
             </span>
             <span className="tag-pill">
-              <Icon name="shield" size={12} stroke={2} /> Held-out, locked config
-            </span>
-            <span className="tag-pill">
-              <Icon name="check" size={12} stroke={2} /> Reproducible
+              <Icon name="sparkle" size={12} stroke={2} /> R@5 ≈ 0.20 (re-measurement, preliminary)
             </span>
           </div>
+
+          <h2 id="retracted-original" className="h2" style={{marginTop:48}}>Original page below — retained for audit only</h2>
+          <p style={{color:'var(--ink-3)', fontStyle:'italic'}}>
+            Every value in the sections that follow (the headline 0.984, the per-K table, the
+            per-question-type breakdown, the comparison vs mempalace) is part of the retracted
+            claim and must not be cited.
+          </p>
 
           <h2 id="tldr" className="h2">TL;DR</h2>
           <p>

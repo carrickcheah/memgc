@@ -28,9 +28,9 @@ Plan: [`docs/plans/M8b-M9-LongMemEval-LocalUI.md`](docs/plans/M8b-M9-LongMemEval
 **Embedder credentials:** user's Azure deployment is `text-embedding-3-large` (3072 dims) at `https://bbbbbjhgrehhg.cognitiveservices.azure.com`. Loaded from env vars `AZURE_EMBEDDING_API_KEY`, `AZURE_EMBEDDING_ENDPOINT`, `AZURE_EMBEDDING_DEPLOYMENT`, `AZURE_EMBEDDING_API_VERSION` (mirrors the existing `validation_suite.rs` env pattern). Never bake into source. Source: `/Users/carrickcheah/Project/root_ai/z_API/API/AZURE2EMBEDDING.md`.
 
 - [x] **LME-A** — Harness + dataset (borrow `lme_split_50_450.json` from mempalace)
-- [x] **LME-B** — Tune on dev 50 (do NOT touch held-out)
-- [x] **LME-C** — Single held-out 450 run with locked RetrieveConfig (R@5=0.984)
-- [x] **LME-D** — Disclose per mempalace's Benchmark Integrity pattern
+- [RETRACTED] **LME-B** — Tuning doc 2026-05-05-longmemeval-dev.md retracted 2026-05-07: schema drift (vector_weight/bm25_weight no longer exist on RetrieveConfig)
+- [RETRACTED] **LME-C** — R@5=0.984 retracted 2026-05-07: not reproducible against current RRF-based RetrieveConfig; independent re-measurement returned R@5 ≈ 0.20
+- [RETRACTED] **LME-D** — Integrity disclosure inherits the LME-C retraction; needs re-issue after a clean re-run
 
 ## M9 — Python wheel via maturin
 
@@ -107,7 +107,7 @@ The build + publish workflows now use `runs-on: [self-hosted, Linux, X64]`. A se
 
 Five bundle done-definitions checked when:
 - [x] M8b — vector retrieval ships with ~200 tests passing (actual: 268)
-- [x] LongMemEval R@5 reported honestly in `docs/validation/2026-05-05-longmemeval-held-out.md` (R@5=0.984, n=450)
+- [ ] LongMemEval — held-out R@5 result retracted 2026-05-07 (see LME-C above); the bundle done-definition reverts to open until a re-run lands a reproducible number against the current RRF-based RetrieveConfig.
 - [x] M9 — `uv add memgc` works on macOS + Linux + Windows; verified via fresh-venv install in `docs/validation/2026-05-05-python-quickstart.md`
 - [x] Local UI — `memgc-ui --storage sqlite://path` boots and all 5 views render correctly (verified via chrome-in-claude browser screenshots; UI-E)
 - [x] M9b — `bun add memgc@0.0.2` works on Linux x64 (verified 2026-05-05 on Azure VM `ai-contact-vm`); placeholder gone, real `MemGC` exported. macOS / Windows / Linux-aarch64 / Linux-musl deferred to M9.1.

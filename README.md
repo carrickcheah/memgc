@@ -14,7 +14,7 @@ your own server.
 - 🛡️ **Injection-safe** — six prompt-injection defenses none of the field ships.
 - 💸 **Cost-aware** — measured 81.6× cheaper than naive on autonomous agent loops.
 - 🏠 **Bring your own** storage (SQLite / Postgres / in-memory), LLM (Anthropic / OpenAI / Azure / your own), embedder.
-- 📊 **LongMemEval R@5 = 0.984** on the 450-question held-out split — see [`docs/validation/2026-05-05-longmemeval-held-out.md`](docs/validation/2026-05-05-longmemeval-held-out.md).
+- 📊 **LongMemEval benchmark — pending re-run.** A previously published R@5 = 0.984 was retracted on 2026-05-07 after a configuration-schema drift made the validation doc unreproducible and an independent re-measurement returned R@5 ≈ 0.20. See [`docs/validation/2026-05-05-longmemeval-held-out.md`](docs/validation/2026-05-05-longmemeval-held-out.md) for the retraction notice. A corrected number will land after a re-run against the current RRF-based `RetrieveConfig`.
 - 🧪 **Production-grade** — 291 tests passing, 9 milestones shipped, MIT-or-equivalent freedom under Apache 2.0.
 
 ---
@@ -488,7 +488,7 @@ No token caps. No "pay per storage". You only pay for the memory intelligence or
 - [x] Cost validation harness (4 scenarios, live Azure gpt-5.5)
 - [x] M8b — vector retrieval (`PostgresStorage` + pgvector, BM25 hybrid recall, query-adaptive sigmoid)
 - [x] M9 — Python wheel via `maturin` shipped to PyPI; `uv add memgc` works on macOS + Linux x86_64 + Windows. npm publish deferred to M9b.
-- [x] LongMemEval benchmark run — **R@5 = 0.984** on the 450-question held-out split with M8b hybrid retrieval + Azure text-embedding-3-large (target was ≥ 80%). Methodology + reproduction in [`docs/validation/2026-05-05-longmemeval-held-out.md`](docs/validation/2026-05-05-longmemeval-held-out.md).
+- [ ] LongMemEval benchmark — **pending re-run.** Previously claimed R@5 = 0.984 retracted 2026-05-07 (config-schema drift made the validation doc unreproducible; independent re-measurement returned R@5 ≈ 0.20). Retraction notice in [`docs/validation/2026-05-05-longmemeval-held-out.md`](docs/validation/2026-05-05-longmemeval-held-out.md); a corrected number will land after a re-run against the current RRF-based `RetrieveConfig`.
 - [x] Local Web UI — read-only memory inspector with five views (scope explorer, row inspector, lineage timeline, sweep preview, recent activity). `cd rust-now/memgc-ui && ./build-and-run.sh`. Pure Rust binary; React SPA embedded via `rust-embed`.
 - [ ] Cloud API tier
 - [ ] Enterprise local (SSO, audit logs)

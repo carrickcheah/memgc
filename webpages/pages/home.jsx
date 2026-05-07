@@ -193,9 +193,11 @@ function Home() {
               but the trait is open and the bring-your-own path is documented.
             </li>
             <li>
-              <strong>LongMemEval R@5 = 0.984</strong> on the 450-question held-out split. Pure
-              retrieval, no LLM rerank, single locked-config run, full disclosure.{' '}
-              <a className="inline" href="longmemeval.html">See the methodology →</a>
+              <strong>LongMemEval — pending re-run.</strong> A previously published R@5 = 0.984
+              was retracted on 2026-05-07 after a configuration-schema drift made the validation
+              doc unreproducible; an independent re-measurement returned R@5 ≈ 0.20. A corrected
+              number is pending a re-run against the current RRF-based pipeline.{' '}
+              <a className="inline" href="longmemeval.html">See the retraction notice →</a>
             </li>
           </ul>
 
@@ -217,8 +219,8 @@ function Home() {
             </a>
             <a className="card" href="longmemeval.html">
               <div className="card-ico"><Icon name="sparkle" size={16}/></div>
-              <h3>LongMemEval R@5 = 0.984</h3>
-              <p>The benchmark numbers, what was tuned, what was measured, full reproduction recipe.</p>
+              <h3>LongMemEval (retracted)</h3>
+              <p>R@5 = 0.984 retracted 2026-05-07 — config-schema drift made it unreproducible. Retraction notice + path to a corrected number.</p>
               <span className="arr"><Icon name="arrowR" size={14} stroke={2}/></span>
             </a>
             <a className="card" href="audit.html">

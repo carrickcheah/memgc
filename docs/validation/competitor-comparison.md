@@ -23,7 +23,7 @@ different things** — see "What each benchmark actually measures" below.
 | Anthropic Claude memory | sub-task only (abstention 86–93%) | Filesystem-based, recently extended to Managed Agents. |
 | Google Gemini | not measured | Memory only in Code Assist (narrow scope). |
 | xAI Grok | not measured | Reviewers explicitly call out "lack of memory is a real handicap." |
-| **MemGC** | **98.4%** (R@5, M8b hybrid + Azure text-embedding-3-large, no LLM rerank) | See [`2026-05-05-longmemeval-held-out.md`](2026-05-05-longmemeval-held-out.md). Pure retrieval; tuned on dev-50, scored once on the 450-question held-out split (`lme_split_50_450.json`, copied verbatim from mempalace). Note: most competitor numbers above are answer-accuracy on the full QA pipeline (retrieval + LLM); MemGC's 98.4% measures retrieval recall@5 only. The numbers are not directly comparable in shape. |
+| **MemGC** | **— (retracted)** | The previously published R@5 = 0.984 was retracted on 2026-05-07 after the underlying validation doc was found to reference `RetrieveConfig` fields (`vector_weight` / `bm25_weight`) that no longer exist; an independent re-measurement returned R@5 ≈ 0.20, an order of magnitude lower. See [`2026-05-05-longmemeval-held-out.md`](2026-05-05-longmemeval-held-out.md) for the retraction notice and audit-only original. A corrected number is pending a re-run against the current RRF-based pipeline. |
 
 ## MemGC's measured numbers (the things our README claims)
 

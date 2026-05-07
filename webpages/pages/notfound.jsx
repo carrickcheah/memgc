@@ -34,8 +34,8 @@ function NotFound() {
                 <span style={{fontSize:13, color:'var(--ink-3)', display:'block', marginTop:2}}>The full public surface</span>
               </a>
               <a href="longmemeval.html" className="card" style={{padding:'14px 18px'}}>
-                <strong style={{fontSize:14}}>LongMemEval R@5 = 0.984</strong>
-                <span style={{fontSize:13, color:'var(--ink-3)', display:'block', marginTop:2}}>The benchmark numbers</span>
+                <strong style={{fontSize:14}}>LongMemEval (retracted)</strong>
+                <span style={{fontSize:13, color:'var(--ink-3)', display:'block', marginTop:2}}>R@5 = 0.984 retracted 2026-05-07; pending re-run</span>
               </a>
               <a href="https://github.com/carrickcheah/memgc" target="_blank" rel="noreferrer" className="card" style={{padding:'14px 18px'}}>
                 <strong style={{fontSize:14}}>GitHub</strong>

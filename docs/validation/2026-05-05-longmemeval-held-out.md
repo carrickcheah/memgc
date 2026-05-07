@@ -1,4 +1,34 @@
-# MemGC × LongMemEval — held-out 450 (LME-C)
+# MemGC × LongMemEval — held-out 450 (LME-C) — **RETRACTED 2026-05-07**
+
+> **⚠️ RETRACTED.** The headline `R@5 = 0.984` reported below is **not
+> reproducible** and is **withdrawn**. Two independent failures:
+>
+> 1. **Configuration schema drift.** The "locked" `RetrieveConfig`
+>    documented below uses fields `vector_weight` / `bm25_weight` —
+>    these no longer exist in `memgc::retrieve::RetrieveConfig`, which
+>    today exposes RRF-based fusion (`rrf_k`, `rrf_weight`,
+>    `cosine_weight`). The published reproduction command's flags
+>    `--vector-weight` / `--bm25-weight` are no longer accepted by the
+>    `examples/longmemeval` harness. The number was measured against an
+>    older fusion strategy and never re-validated when the retrieval
+>    pipeline switched to RRF.
+> 2. **Independent re-measurement.** A fresh run with the current
+>    pipeline produced R@5 ≈ `0.20`, an order of magnitude below the
+>    figure published here.
+>
+> The doc is preserved in-tree as audit trail. Every claim below
+> ("0.984", "443 of 450 correct", per-type breakdown, comparison vs
+> mempalace) **must not** be cited. Re-running the eval with the
+> current `RetrieveConfig` and producing a corrected, reproducible
+> number is tracked as follow-up work; until then, MemGC has no
+> publishable LongMemEval result.
+>
+> Sibling tuning doc: [`2026-05-05-longmemeval-dev.md`](./2026-05-05-longmemeval-dev.md)
+> is **also retracted** — it shares the same broken config schema.
+
+---
+
+## Original document below — retracted, retained for audit only
 
 Generated: 2026-05-05
 Embedder: Azure OpenAI `text-embedding-3-large` (3072-dim)

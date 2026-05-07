@@ -138,7 +138,7 @@ const NAV = [
   {
     title: 'Validation',
     items: [
-      { label: 'LongMemEval R@5 = 0.984', href: 'longmemeval.html', id: 'longmemeval', badge: 'new' },
+      { label: 'LongMemEval (retracted)', href: 'longmemeval.html', id: 'longmemeval', badge: 'retracted' },
     ]
   },
   {
@@ -437,8 +437,8 @@ const SEARCH_INDEX = [
   { group: 'Reference', title: 'AuditEntry — op, scope_or_id, at, duration_ms, ok', path: '/api/audit', href: 'audit.html#api', icon: 'list' },
 
   // Validation
-  { group: 'Validation', title: 'LongMemEval R@5 = 0.984 on 450-question held-out', path: '/longmemeval', href: 'longmemeval.html', icon: 'sparkle' },
-  { group: 'Validation', title: 'Benchmark integrity disclosure — what we tuned, what we measured', path: '/longmemeval#integrity', href: 'longmemeval.html#integrity', icon: 'shield' },
+  { group: 'Validation', title: 'LongMemEval — benchmark retracted, pending re-run', path: '/longmemeval', href: 'longmemeval.html', icon: 'sparkle' },
+  { group: 'Validation', title: 'Retraction notice — config-schema drift, R@0.984 withdrawn', path: '/longmemeval#integrity', href: 'longmemeval.html#integrity', icon: 'shield' },
 
   // Project
   { group: 'Project', title: 'License — Apache 2.0 (with patent grant)', path: '/license', href: 'license.html', icon: 'leaf' },

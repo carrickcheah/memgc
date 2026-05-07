@@ -1,4 +1,20 @@
-# MemGC × LongMemEval — dev-50 tuning
+# MemGC × LongMemEval — dev-50 tuning — **RETRACTED 2026-05-07**
+
+> **⚠️ RETRACTED.** The dev-50 results below were the parent of the
+> retracted held-out R@5 = 0.984
+> ([`2026-05-05-longmemeval-held-out.md`](./2026-05-05-longmemeval-held-out.md))
+> and use the same broken configuration schema (`vector_weight` /
+> `bm25_weight` — fields that no longer exist on the current
+> `RetrieveConfig`). The reported R@5 = 1.000 perfect dev score is
+> **withdrawn**. The doc is retained as audit trail only.
+>
+> Re-tuning on a fresh dev split with the current RRF-based
+> `RetrieveConfig` is required before any new headline number can be
+> published.
+
+---
+
+## Original document below — retracted, retained for audit only
 
 Generated: 2026-05-05
 Embedder: Azure OpenAI `text-embedding-3-large` (3072-dim)
