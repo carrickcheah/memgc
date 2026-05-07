@@ -1,18 +1,18 @@
 .PHONY: help down run up web build test typecheck clean
 
 # Local dev ports
-#   7676 — agentgc-ui Rust server (axum, serves /api + embedded SPA)
+#   7676 — memgc-ui Rust server (axum, serves /api + embedded SPA)
 #   5173 — Vite dev server (React hot reload, proxies /api → :7676)
 #   4000 — webpages/ static marketing site (in-browser Babel, no build step)
 RUST_PORT=7676
 VITE_PORT=5173
 WEB_PORT=4000
 
-DEMO_DB=/tmp/agentgc-demo.db
+DEMO_DB=/tmp/memgc-demo.db
 STORAGE=sqlite://$(DEMO_DB)?mode=rwc
 
 help:
-	@echo "agentgc — local dev commands"
+	@echo "memgc — local dev commands"
 	@echo ""
 	@echo "  make run         Bounce ports (down) then start Rust UI (:7676) + Vite (:5173). Ctrl+C stops both."
 	@echo "  make web         Serve webpages/ marketing site at http://127.0.0.1:4000"
@@ -37,14 +37,14 @@ web:
 up:
 	@echo ">>> rust-ui → http://127.0.0.1:$(RUST_PORT)  |  vite → http://127.0.0.1:$(VITE_PORT)  —  Ctrl+C stops both"
 	@trap 'kill 0 2>/dev/null' INT TERM EXIT; \
-	 (cd rust-now && cargo run --release -p agentgc-ui -- --storage "$(STORAGE)" --port $(RUST_PORT)) & \
-	 (cd rust-now/agentgc-ui/ui && bun run dev --port $(VITE_PORT)) & \
+	 (cd rust-now && cargo run --release -p memgc-ui -- --storage "$(STORAGE)" --port $(RUST_PORT)) & \
+	 (cd rust-now/memgc-ui/ui && bun run dev --port $(VITE_PORT)) & \
 	 wait
 
 run: down up
 
 build:
-	cd rust-now/agentgc-ui/ui && bun install && bun run build
+	cd rust-now/memgc-ui/ui && bun install && bun run build
 	cd rust-now && cargo build --release
 
 test:
@@ -52,9 +52,9 @@ test:
 
 typecheck:
 	cd rust-now && cargo check --all-targets
-	cd rust-now/agentgc-ui/ui && bun run tsc -b
+	cd rust-now/memgc-ui/ui && bun run tsc -b
 
 clean:
 	rm -f $(DEMO_DB)
-	rm -rf rust-now/agentgc-ui/static/assets
-	rm -rf rust-now/agentgc-ui/ui/node_modules
+	rm -rf rust-now/memgc-ui/static/assets
+	rm -rf rust-now/memgc-ui/ui/node_modules

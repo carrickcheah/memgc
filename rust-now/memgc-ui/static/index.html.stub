@@ -43,7 +43,7 @@ cargo run -p memgc-ui</pre>
 
 <p style="color: #888; font-size: 0.9rem;">
 MemGC v0.0.1 — local read-only inspector. Library docs:
-<a href="https://github.com/carrickcheah/agentgc">github.com/carrickcheah/agentgc</a>.
+<a href="https://github.com/carrickcheah/memgc">github.com/carrickcheah/memgc</a>.
 </p>
 </body>
 </html>
