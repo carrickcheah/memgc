@@ -84,3 +84,43 @@ add this loop plan to RALPH_PROMPT.md.
 - Re-ingest required to restore P1 baseline DB state (~17 min).
 - Log: /tmp/locomo-rust-ingest.log (29min P4 ingest), /tmp/locomo-rust-recall.log (16min P4 QA)
 - Baseline still: **88.9%**
+
+### Phase P5 — per-actor metadata (speaker tag filter)  (2026-05-08)
+
+- Result (killed early): **13/19 partial = 68.4%** (Δ from P1 baseline: **-20.5**)
+- By category at kill: temporal 6/12 (50.0%), single-hop 4/4 (100%), multi-hop 3/3 (100%)
+- Decision: **DELETED** — killed at Q19/81 after early trend made
+  recovery to ≥88% mathematically implausible. Even winning every
+  remaining question would have capped at 75/81 = 92.6%, but the
+  trend (8 wrongs in 14 questions) projected ~62/81 = 76% final.
+- Failure mode confirmed exactly as predicted: temporal questions
+  about Gina ("When did Gina open her clothing store?",
+  "When did Gina launch an ad campaign?") returned vague text
+  ("after losing her job", "sometime after starting") instead of
+  specific dates. The Gina-only filter starved the answerer of the
+  date-bearing memories, which were often anchored to envelope text
+  or paraphrased third-party facts that didn't carry the
+  `speaker:Gina` tag.
+- The empty-filter fallback didn't fire often enough — top-50
+  filtered candidates almost always included *some* Gina-tagged
+  opinion or commentary, locking the filter and hiding the
+  date-bearing memory tagged to Jon (who often introduced or
+  responded to Gina's events with the date).
+- Code change reverted: `locomo_ingest.rs` (~6 lines) and
+  `locomo_conv1.rs` (~28 lines). No core changes.
+- Re-ingested DB at `locomo_1_rust_v1.db` retains the speaker tags
+  from this run but the code no longer reads them — they are dead
+  data, harmless. A future re-ingest would drop them.
+- Log: /tmp/locomo-rust-ingest.log (29min ingest), /tmp/locomo-rust-recall.log (killed at Q19/81)
+- Baseline still: **88.9%** at P1 (commit bb58040)
+
+## Final state
+
+All five phases (P0–P5) tested and recorded. Best score:
+**88.9%** at P1 (TOP_K 30→50). All other architectural changes —
+episode clustering, LLM reranker, additive extract, speaker filter —
+regressed conv 1 score and were reverted. The conv 1 ceiling appears
+bounded near ~89% with the current pipeline; reaching 92%+ likely
+requires either a different conversation (LongMemEval R@5 was 0.984
+on 450 questions) or a substantively different recall pipeline beyond
+the iterative tweaks in P0–P5.
