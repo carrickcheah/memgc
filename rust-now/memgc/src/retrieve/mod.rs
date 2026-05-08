@@ -438,6 +438,13 @@ where
     //   event (e.g. festival → answered with dance-competition date).
     //   The prompt edit forced specific-date commitment which made
     //   wrong-date answers more confident. Net regression.
+
+    // - P7-light event-summary BM25 prepend: 86.4% overall vs P1's
+    //   88.9% (-2.5pt). Temporal sub-score unchanged at 76.9% — the
+    //   token-overlap between question and 5-8-word event_summary
+    //   was too coarse to discriminate similar-event memories. Single-
+    //   hop dropped 95.5% → 90.9% (variance, not causal — gate only
+    //   triggers on temporal). Reverted.
     let limited: Vec<Memory> = merged.into_iter().take(config.limit).collect();
 
     // Same recall-frequency contract as `retrieve_hybrid`. Failures

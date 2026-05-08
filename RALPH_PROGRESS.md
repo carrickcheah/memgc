@@ -155,19 +155,62 @@ add this loop plan to RALPH_PROMPT.md.
 - Log: /tmp/locomo-rust-recall.log (killed at Q10/81)
 - **Final baseline: 88.9% at P1** (commit bb58040)
 
+### Phase P7-light — event-summary BM25 prepend  (2026-05-08)
+
+- Result: **70/81 = 86.4%** (Δ from P1 baseline: -2.5)
+- By category: multi-hop 10/11 (90.9%, =), single-hop 40/44 (90.9%, **-4.6**), temporal 20/26 (76.9%, =)
+- Decision: **DELETED**. The hypothesis was that pairing each
+  date-anchored memory with an LLM-extracted `event_summary` (verb
+  phrase, no date) would let recall match the *right* date-bearing
+  memory for "When did X..." questions — addressing P6's failure
+  where the partition surfaced *a* date-bearing memory but for the
+  wrong event. Result: temporal sub-score unchanged at 76.9% — the
+  token-overlap between question and 5-8-word event summary was too
+  coarse to discriminate similar events. Single-hop dropped 4.6pt
+  but the gate triggers ONLY on temporal queries — that drop is
+  variance, not causal.
+- Components attempted:
+  1. New binary `examples/locomo_extract_summaries.rs` — 47 LLM
+     calls, ~125s total, populated `metadata.event_summary` for
+     every memory that already had `metadata.event_date`.
+  2. Recall change: for "When..." queries, BM25-token-overlap-score
+     each event_summary against the question, prepend top 3 to the
+     hybrid candidate list (deduped by id).
+- Lesson: the event_summary phrasing diverged from question
+  phrasing too often for raw token overlap to help. e.g. question
+  "When did Gina launch an ad campaign for her store?" but the
+  matching memory's event_summary was "made limited edition line
+  from own collection" (LLM extracted the wrong noun phrase) — no
+  overlap, no prepend. Plus: the BM25 needs full IDF weighting +
+  semantic rerank to be useful at this scale, which is a much
+  bigger code change than P7-light scope allowed.
+- Code change reverted: `is_temporal_query` helper deleted, BM25-
+  prepend block removed from `recall()`, `Query` import returned to
+  `#[cfg(test)]`, `examples/locomo_extract_summaries.rs` deleted.
+- Re-ingested DB at `locomo_1_rust_v1.db` retains both
+  `metadata.event_date` (47 memories from P6 regex) AND
+  `metadata.event_summary` (47 memories from this P7-light run) —
+  dead data, harmless.
+- Log: /tmp/locomo-rust-recall.log (1071s = 17.8 min)
+- **Final baseline: 88.9% at P1** (commit bb58040)
+
 ## Final state
 
-All planned phases (P0–P6) tested and recorded. Best score:
-**88.9%** at P1 (TOP_K 30→50). Six attempts at architectural
-improvements all regressed or stalled:
+All planned phases (P0–P6) plus off-script P7-light tested and
+recorded. Best score: **88.9%** at P1 (TOP_K 30→50). Seven attempts
+at architectural improvements all regressed or stalled:
 - P2 episode clustering: 85.2% (-3.7)
 - P3 LLM reranker: 83.3% partial + 5-6× latency
 - P4 additive extract: 87.7% (-1.2)
 - P5 speaker filter: 68.4% partial (-20.5)
 - P6 date partition + prompt: 60.0% partial (-28.9)
+- P7-light event-summary BM25 prepend: 86.4% (-2.5)
 
 Conv 1's 81-Q slice appears bounded near ~89% with the current
 `recall()` design. To reach 92% likely requires a Mem0^g-style
 **entity-graph triplet store** (subject-predicate-object extracted
-at ingest, traversed at query time) — which is a substantively
-larger architectural change than RALPH_PROMPT contemplated.
+at ingest, indexed in a real graph, traversed at query time with
+semantic-similarity scoring) — which is a substantively larger
+architectural change (estimated 4-8 hours, new schema, new extract
+prompt format, new Storage trait method) than the iterative tuning
+this loop attempted.
