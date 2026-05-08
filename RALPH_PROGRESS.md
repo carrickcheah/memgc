@@ -114,13 +114,60 @@ add this loop plan to RALPH_PROMPT.md.
 - Log: /tmp/locomo-rust-ingest.log (29min ingest), /tmp/locomo-rust-recall.log (killed at Q19/81)
 - Baseline still: **88.9%** at P1 (commit bb58040)
 
+### Phase P6 — structured event timeline + tightened answerer prompt  (2026-05-08)
+
+- Result (killed early at user's request): **6/10 = 60.0%**
+  (Δ from P1 baseline: -28.9 partial, well below variance band)
+- By category at kill: temporal 3/6 (50%), single-hop 2/2 (100%), multi-hop 1/2 (50%)
+- Decision: **DELETED** at user's request after Q10. Even though the
+  combined intervention was researched as +5 to +10pt theoretical lift
+  (prompt-edit audit + Mem0-style temporal-graph insight), the
+  implementation regressed.
+- Components attempted:
+  1. **Date-aware partition** in `recall()` — for "When..."
+     questions, float memories with `metadata.event_date` set to top.
+  2. **Enrichment binary** `examples/locomo_enrich_events.rs` —
+     regex over content to populate `metadata.event_date` for 47
+     of 365 memories (12.9% — the rest were conversational filler).
+  3. **Tightened answerer prompt** — added "DATE-SHAPED QUESTIONS
+     DEMAND DATE-SHAPED ANSWERS" rule + Step 5b examples.
+  4. **Deterministic tiebreaker** in `merge_by_id_n` — pure
+     correctness fix for HashMap iteration nondeterminism (KEPT,
+     no score impact expected).
+- Failure mode: the partition surfaced *a* date-bearing memory at
+  top, but the date often referred to a *different* event than the
+  question asked about (e.g. festival → answered with the
+  dance-competition date "May 3, 2023" instead of gold "February
+  2023"). The tightened prompt forced specific-date commitment,
+  which converted prior vague-but-wrong answers into
+  confident-but-wrong-date answers. Same wrong-question count, more
+  decisive errors.
+- Lesson: **partition by date-presence is too coarse**. The right
+  refinement would map (event-name → date) at extract time using
+  an LLM (Mem0^g triplet store), not regex over content. That's
+  P7 territory.
+- Code change reverted: prompt edit in `locomo_conv1.rs` (Step 5,
+  Step 5b removed); date-partition + `is_temporal_query` helper in
+  `retrieve/mod.rs`; enrichment binary deleted. Kept: deterministic
+  tiebreaker in `merge_by_id_n` (pure correctness fix).
+- Re-ingested DB at `locomo_1_rust_v1.db` retains the 47 enriched
+  `metadata.event_date` entries — dead data, harmless.
+- Log: /tmp/locomo-rust-recall.log (killed at Q10/81)
+- **Final baseline: 88.9% at P1** (commit bb58040)
+
 ## Final state
 
-All five phases (P0–P5) tested and recorded. Best score:
-**88.9%** at P1 (TOP_K 30→50). All other architectural changes —
-episode clustering, LLM reranker, additive extract, speaker filter —
-regressed conv 1 score and were reverted. The conv 1 ceiling appears
-bounded near ~89% with the current pipeline; reaching 92%+ likely
-requires either a different conversation (LongMemEval R@5 was 0.984
-on 450 questions) or a substantively different recall pipeline beyond
-the iterative tweaks in P0–P5.
+All planned phases (P0–P6) tested and recorded. Best score:
+**88.9%** at P1 (TOP_K 30→50). Six attempts at architectural
+improvements all regressed or stalled:
+- P2 episode clustering: 85.2% (-3.7)
+- P3 LLM reranker: 83.3% partial + 5-6× latency
+- P4 additive extract: 87.7% (-1.2)
+- P5 speaker filter: 68.4% partial (-20.5)
+- P6 date partition + prompt: 60.0% partial (-28.9)
+
+Conv 1's 81-Q slice appears bounded near ~89% with the current
+`recall()` design. To reach 92% likely requires a Mem0^g-style
+**entity-graph triplet store** (subject-predicate-object extracted
+at ingest, traversed at query time) — which is a substantively
+larger architectural change than RALPH_PROMPT contemplated.

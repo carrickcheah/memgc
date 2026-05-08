@@ -432,6 +432,12 @@ where
     // - LLM reranker: tracking 83.3% at Q42/81 (below +1pt
     //   threshold), AND adds 5-6× latency per query (~50s/Q vs
     //   ~10s/Q) — prohibitive for a "fastest in the world" goal.
+    // - P6 date-aware partition + tightened answerer prompt: 6/10 at
+    //   killed Q10 (vs P1's 7/10). Partition surfaced a date-bearing
+    //   memory at top, but the date often referred to a *different*
+    //   event (e.g. festival → answered with dance-competition date).
+    //   The prompt edit forced specific-date commitment which made
+    //   wrong-date answers more confident. Net regression.
     let limited: Vec<Memory> = merged.into_iter().take(config.limit).collect();
 
     // Same recall-frequency contract as `retrieve_hybrid`. Failures
@@ -516,7 +522,11 @@ pub fn merge_by_id_n(per_query: Vec<Vec<(Memory, f64)>>, config: &RetrieveConfig
     }
 
     let mut combined: Vec<(Memory, f64)> = by_id.into_values().collect();
-    combined.sort_by(|a, b| b.1.total_cmp(&a.1));
+    // Deterministic tiebreaker: HashMap iteration order is unspecified,
+    // so two memories with identical RRF scores would otherwise reorder
+    // run-to-run. Adding `then_with(|| a.0.id.cmp(&b.0.id))` pins the
+    // order on memory id when scores tie.
+    combined.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.id.cmp(&b.0.id)));
     combined.into_iter().map(|(m, _)| m).collect()
 }
 
