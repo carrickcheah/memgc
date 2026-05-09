@@ -442,6 +442,7 @@ The riskiest part of M3. Cannot be answered up front — needs iteration on a re
 - Vector embeddings for `retrieve()` (M4 is keyword-only; embeddings are a future stretch)
 - Docker images and `memgc serve` mode
 - LangChain / LlamaIndex / framework integrations
+- **`mc.answer_smart()` auto-router (memgc-py)** — defers the "easy → recall(), hard → answer()" routing decision to a heuristic / classifier / LLM. Held until Phase 5 baseline numbers exist. If PRISM `answer()` hits ≥92% on LoCoMo, revisit with cost-per-query data: a router only earns its keep if ≥70% of traffic is single-hop (then heuristic / confidence-threshold) or if accuracy gain from per-Q routing > +2pt (then LLM router). Decision input: token + latency stats from the Phase 5 bench. **Do not build before Phase 5 ships.**
 
 ---
 

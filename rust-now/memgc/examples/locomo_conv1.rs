@@ -34,6 +34,8 @@ use std::collections::BTreeMap;
 use std::env;
 use std::error::Error;
 use std::fs;
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::time::Instant;
 
 // memgc now has a single public retrieval entry point: `recall`.
@@ -99,6 +101,31 @@ fn answer_str(v: &serde_json::Value) -> String {
     match v {
         serde_json::Value::String(s) => s.clone(),
         other => other.to_string(),
+    }
+}
+
+fn debug_log(
+    run_id: &str,
+    hypothesis_id: &str,
+    location: &str,
+    message: &str,
+    data: serde_json::Value,
+) {
+    let payload = serde_json::json!({
+        "sessionId": "e6c5c4",
+        "runId": run_id,
+        "hypothesisId": hypothesis_id,
+        "location": location,
+        "message": message,
+        "data": data,
+        "timestamp": chrono::Utc::now().timestamp_millis(),
+    });
+    if let Ok(mut file) = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open("/Users/carrickcheah/Project/root_ai/.cursor/debug-e6c5c4.log")
+    {
+        let _ = writeln!(file, "{payload}");
     }
 }
 
@@ -171,6 +198,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut total_seen = 0usize;
     let mut by_cat: BTreeMap<&'static str, (usize, usize)> = BTreeMap::new();
     let start = Instant::now();
+    let run_id = format!("pre-fix-{}", chrono::Utc::now().timestamp_millis());
 
     for (i, q) in qs.iter().enumerate() {
         let cat = category_name(q.category);
@@ -199,12 +227,34 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 Vec::new()
             }
         };
+        // #region agent log
+        debug_log(
+            &run_id,
+            "H1",
+            "examples/locomo_conv1.rs:recall_result",
+            "Recall output shape for this question",
+            serde_json::json!({
+                "questionIndex": i + 1,
+                "category": cat,
+                "question": q.question,
+                "retrievedCount": memories.len(),
+                "topMemorySnippets": memories.iter().take(5).map(|m| m.content.chars().take(120).collect::<String>()).collect::<Vec<_>>(),
+                "topHasSessionDate": memories.iter().take(5).map(|m| m.session_date.map(|d| d.to_rfc3339())).collect::<Vec<_>>(),
+            }),
+        );
+        // #endregion
         let mem_block: String = if memories.is_empty() {
             "(no memories retrieved)".to_string()
         } else {
             memories
                 .iter()
-                .map(|m| format!("- {}", m.content))
+                .map(|m| {
+                    let date_prefix = m
+                        .session_date
+                        .map(|d| format!("[session_date:{}] ", d.format("%Y-%m-%d")))
+                        .unwrap_or_default();
+                    format!("- {}{}", date_prefix, m.content)
+                })
                 .collect::<Vec<_>>()
                 .join("\n")
         };
@@ -255,7 +305,7 @@ Give a direct, specific answer. NEVER say "not specified", "not mentioned", "no 
 # Question
 {question}
 
-Work through Steps 1-7, then give your final answer after "ANSWER:"."#,
+Work through Steps 1-8, then give your final answer after "ANSWER:". The answer must contain the verbatim span from your <evidence> block."#,
             reference_date = reference_date,
             mem_block = mem_block,
             question = q.question,
@@ -286,28 +336,48 @@ Work through Steps 1-7, then give your final answer after "ANSWER:"."#,
                 "(answerer error)".to_string()
             }
         };
+        // #region agent log
+        debug_log(
+            &run_id,
+            "H3",
+            "examples/locomo_conv1.rs:answer_generated",
+            "Answer produced for question",
+            serde_json::json!({
+                "questionIndex": i + 1,
+                "category": cat,
+                "question": q.question,
+                "answer": answer,
+                "gold": gold,
+            }),
+        );
+        // #endregion
 
-        // Judge — ported from memory-benchmarks/benchmarks/locomo/prompts.py.
-        // The bench's elaborate judge accepts paraphrases, partial credit,
-        // semantic overlap, date tolerance — addresses the strict-match
-        // failure mode (49% of our wrongs were format-only mismatches).
+        // Judge — STRICT mode (user request 2026-05-09). Removes the
+        // lenient PARTIAL CREDIT / DATE TOLERANCE / SEMANTIC OVERLAP /
+        // SAME REFERENT rules that produced false-positives like
+        // marking "around January" RIGHT against gold "February" or
+        // "February 8, 2023" RIGHT against gold "a few years ago".
+        // When in doubt, mark WRONG.
         let judge_user = format!(
-            "Label the generated answer as CORRECT or WRONG.\n\n## Rules\n\n\
-             1. **PARTIAL CREDIT**: If the generated answer includes AT LEAST ONE correct item from the gold answer's list, mark CORRECT. Getting 1 out of 2, 2 out of 4, etc. is always acceptable. Only mark WRONG if NONE of the gold answer items appear.\n\n\
-             2. **PARAPHRASES COUNT**: Same concept in different words is CORRECT. \"Chocolate raspberry tart\" = \"chocolate cake with raspberries\". Emotions in the same valence count as paraphrases: \"proud\" = \"fulfilled\" = \"accomplished\". Judge semantic meaning, not exact wording.\n\n\
-             3. **EXTRA DETAIL IS FINE**: A longer answer that includes the gold answer's key facts plus additional information is CORRECT. Never penalize for being more detailed or specific.\n\n\
-             4. **DATE TOLERANCE**: Dates within 14 days of each other are CORRECT. Different word order is CORRECT (\"May 10, 2023\" = \"10 May, 2023\"). A specific date (e.g., \"May 10, 2023\") that is consistent with a vague reference (e.g., \"May 2023\") is CORRECT. Durations within 50% are CORRECT (e.g., \"5 months\" matches \"six months\").\n\n\
-             5. **SEMANTIC OVERLAP**: Judge whether the generated answer addresses the same topic and captures the core idea of the gold. Different wording, phrasing, or level of detail should not result in WRONG if the underlying concept matches.\n\n\
-             6. **SAME REFERENT**: If the generated answer mentions the same named entity, character, person, or concept as the gold, mark CORRECT — even with different physical description or extra details.\n\n\
-             7. **FOCUS ON KNOWLEDGE, NOT WORDING**: Only mark WRONG when the generated answer demonstrates a genuinely different or incorrect understanding.\n\n\
-             ## ONLY mark WRONG if:\n\
-             - The generated answer contains ZERO correct items from the gold answer\n\
-             - The answer addresses a completely different topic\n\n\
+            "Label the generated answer as CORRECT or WRONG.\n\n## STRICT mode\n\n\
+             Mark CORRECT only when the generated answer carries the SAME factual content as the gold answer. Word order and minor formatting (\"May 10, 2023\" = \"10 May, 2023\") do not matter; the FACTS must match.\n\n\
+             ## Mark WRONG when ANY of these apply\n\n\
+             1. **DATE MISMATCH**: For temporal questions, the generated answer's date does not align with the gold's date.\n\
+                - WRONG: gold \"February, 2023\"        gen \"around January, 2023\"\n\
+                - WRONG: gold \"A few years ago\"       gen \"February 8, 2023\"\n\
+                - WRONG: gold \"19 January, 2023\"      gen \"January 2023\"  (gold has a specific day; generated dropped it)\n\
+                - CORRECT: gold \"19 January, 2023\"    gen \"January 19, 2023\"  (same date, different word order)\n\
+                - CORRECT: gold \"January, 2023\"       gen \"January 19, 2023\"  (specific is consistent with month-only gold)\n\n\
+             2. **WRONG ENTITY**: The generated answer names a different person, place, or thing than the gold.\n\n\
+             3. **VAGUE PROSE INSTEAD OF FACT**: For a factual question, the generated answer abstracts to a category or feeling rather than naming the specific fact in the gold (e.g. gold \"They lost their jobs and started businesses\" vs gen \"They share dreams\" — WRONG).\n\n\
+             4. **MISSING KEY FACT**: Gold lists a specific item that the generated answer does NOT contain.\n\n\
+             5. **DIFFERENT WORD WITH DIFFERENT MEANING**: Synonyms with similar valence may be acceptable, but if the gold uses a SPECIFIC word and the generated answer uses an unrelated word, mark WRONG (e.g. gold \"magical\" vs gen \"freedom\" — WRONG).\n\n\
+             ## When in doubt, mark WRONG.\n\n\
              ## Question\n\
              Question: {}\n\
              Gold answer: {gold}\n\
              Generated answer: {answer}\n\n\
-             Return JSON with \"reasoning\" (one sentence) and \"label\" (CORRECT or WRONG). Do NOT include both labels.",
+             Return JSON with \"reasoning\" (one sentence explaining the decision) and \"label\" (CORRECT or WRONG). Do NOT include both labels.",
             q.question
         );
         let verdict_raw = match chat
@@ -338,6 +408,22 @@ Work through Steps 1-7, then give your final answer after "ANSWER:"."#,
             Err(_) => verdict_raw.to_uppercase(),
         };
         let correct = label_upper.contains("CORRECT") && !label_upper.contains("WRONG");
+        // #region agent log
+        debug_log(
+            &run_id,
+            "H4",
+            "examples/locomo_conv1.rs:judge_verdict",
+            "Judge output and parsed verdict",
+            serde_json::json!({
+                "questionIndex": i + 1,
+                "category": cat,
+                "question": q.question,
+                "judgeRaw": verdict_raw,
+                "judgeLabelUpper": label_upper,
+                "correct": correct,
+            }),
+        );
+        // #endregion
 
         if correct {
             total_correct += 1;

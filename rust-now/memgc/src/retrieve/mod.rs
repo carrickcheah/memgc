@@ -26,8 +26,11 @@ use crate::storage::{Storage, StorageError};
 use chrono::Utc;
 use futures::future::join_all;
 use regex::Regex;
+use serde_json::json;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::sync::OnceLock;
 use uuid::Uuid;
 
@@ -64,6 +67,31 @@ pub enum RetrieveError {
 
 /// Convenience alias.
 pub type Result<T> = std::result::Result<T, RetrieveError>;
+
+fn debug_log(
+    run_id: &str,
+    hypothesis_id: &str,
+    location: &str,
+    message: &str,
+    data: serde_json::Value,
+) {
+    let payload = json!({
+        "sessionId": "e6c5c4",
+        "runId": run_id,
+        "hypothesisId": hypothesis_id,
+        "location": location,
+        "message": message,
+        "data": data,
+        "timestamp": Utc::now().timestamp_millis(),
+    });
+    if let Ok(mut file) = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open("/Users/carrickcheah/Project/root_ai/.cursor/debug-e6c5c4.log")
+    {
+        let _ = writeln!(file, "{payload}");
+    }
+}
 
 /// Strip prepended system-prompt noise from an over-long query.
 ///
@@ -408,7 +436,25 @@ where
     E: Embedder,
     L: LlmClient,
 {
+    let run_id = format!("pre-fix-{}", Utc::now().timestamp_millis());
     let queries = expand_query(llm, model, query_text).await;
+    let sanitized = sanitize_query(query_text).into_owned();
+    let intent = classify(&sanitized);
+    // #region agent log
+    debug_log(
+        &run_id,
+        "H5",
+        "src/retrieve/mod.rs:recall_intent",
+        "Intent classification and expansion summary",
+        json!({
+            "scope": scope,
+            "query": query_text,
+            "sanitizedQuery": sanitized,
+            "intent": format!("{intent:?}"),
+            "expandedQueries": queries,
+        }),
+    );
+    // #endregion
 
     // Dispatch every hybrid call concurrently. Each one runs the
     // existing intent-tuned + RRF + cosine-rerank pipeline. Errors
@@ -446,6 +492,25 @@ where
     //   hop dropped 95.5% → 90.9% (variance, not causal — gate only
     //   triggers on temporal). Reverted.
     let limited: Vec<Memory> = merged.into_iter().take(config.limit).collect();
+    // #region agent log
+    debug_log(
+        &run_id,
+        "H2",
+        "src/retrieve/mod.rs:recall_topk",
+        "Top-k memories selected by recall",
+        json!({
+            "scope": scope,
+            "query": query_text,
+            "limit": config.limit,
+            "selectedCount": limited.len(),
+            "top": limited.iter().take(8).map(|m| json!({
+                "id": m.id.to_string(),
+                "content": m.content.chars().take(180).collect::<String>(),
+                "sessionDate": m.session_date.map(|d| d.to_rfc3339()),
+            })).collect::<Vec<_>>(),
+        }),
+    );
+    // #endregion
 
     // Same recall-frequency contract as `retrieve_hybrid`. Failures
     // here are best-effort, not correctness — see the comment on

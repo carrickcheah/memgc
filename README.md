@@ -513,6 +513,26 @@ See [LICENSE](./LICENSE) for the full text.
 
 ---
 
+## How MemGC's `recall()` Compares to Other Memory Systems
+
+| Repo | Function | Method | Storage | Extras |
+|---|---|---|---|---|
+| **MemOS** | `TreeTextMemory.search()` | Goal-parse → graph + Vector + BM25 → reranker → reasoner | Neo4j + Qdrant/Milvus | LLM goal parsing, cross-encoder rerank, multi-tier memory |
+| **gbrain** | `hybridSearch()` | Vector + FTS → RRF → cosine blend (0.7/0.3) → backlink boost | PGLite/Postgres (FTS + pgvector) | LLM multi-query expansion, compiled-truth 2× boost, symbol walk |
+| **Letta** | `query_agent_passages_async` | Vector + FTS → RRF | Postgres (pgvector + FTS) or Turbopuffer | Tag filters, datetime range, lexical-only fallback |
+| **Mem0** | `Memory.search()` | Pure vector + threshold; optional reranker | 25 backends (Qdrant default) | Metadata filters (eq/ne/in/gt), Cohere/HF reranker |
+| **Mempalace** | `search_memories()` | Vector + optional BM25 → "closet" rank-boost → neighbor enrichment | ChromaDB (HNSW + FTS5) | Two-collection design (closets = topic-summary rerank signal) |
+| **Supermemory** | `searchMemories` (hosted API) | Hybrid chunk-level (opaque) | Hosted SaaS | `containerTags`, `informationToGet` query field |
+| **MemGC** (this lib) | `recall()` | LLM 2-rewrite expansion → per-rewrite (vector + BM25 RRF + cosine blend) → N-list RRF fusion → intent-tuned weights | SQLite (default) or Postgres + pgvector | Profile pin, query sanitizer, intent classifier, signal boosts |
+
+**Distinctive approaches:**
+- **MemOS** — graph + multi-stage agentic pipeline (heaviest, most LLM calls per recall)
+- **Mem0** — minimalist pure-vector; banks on 25-backend pluggability over algorithm depth
+- **Mempalace** — two-collection design (closets as rank signal, not as gate)
+- **MemGC** — stacks 3 signals (LLM expansion + RRF + intent weights) in one public method, no per-query reranker, no graph DB, no daemon
+
+---
+
 ## Built for Developers Who Care About Data Ownership
 
 > *"Memory that stays with you."*

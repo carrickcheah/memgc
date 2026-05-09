@@ -52,6 +52,25 @@ For any long-running process (benchmark, ingestion, training, build), the user m
 
 The repo's helper is `scripts/bench-watch <project_name>` — refreshes every 2s with progress line + score breakdown by category + extract-failure count + latest error. Extend it (don't replace it) when adding new bench types.
 
+### Bench output must report Tokens and Latency
+
+Every bench run's `=== FINAL ===` block MUST include total tokens used and per-question latency p50 alongside the score breakdown. Mirror Mem0's reporting format:
+
+```
+=== FINAL ===
+Overall: NN/81 (XX.X%)
+  multi-hop    N/11 (XX.X%)
+  single-hop   N/44 (XX.X%)
+  temporal     N/26 (XX.X%)
+Tokens (per Q):  in=XXXX  out=XXX  total=XXXX
+Latency (per Q): p50=X.XXs  p95=X.XXs
+Elapsed: XXXX.Xs
+```
+
+Why: comparing against Mem0 / MemMachine / Backboard requires apples-to-apples (their reports always include tokens and latency p50). A score number alone is meaningless without the cost per query.
+
+How: instrument the answerer + judge + recall LLM calls to count tokens (most provider responses include `usage` fields). Track per-question wall time. Print summary at end. Update `examples/locomo_conv1.rs` first; later bench scripts inherit the pattern.
+
 ### Default reply length: 1–2 sentences
 
 When the user asks a question, answer in **1 or 2 sentences**. Do not bullet, do not section, do not pre-amble. Only expand when the user explicitly asks for detail — e.g. "explain", "in detail", "walk me through", "why" with a follow-up like "in depth".
@@ -95,7 +114,10 @@ If asking would feel faster, ask yourself first whether the answer is on disk. I
 
 ### Other locked rules
 
-- **No Python source code in this repo.** The Python prototype was scrapped on the Rust-first pivot. The Python *bindings* will exist later as auto-generated `uniffi` output, but no hand-written Python lives in `src/` or anywhere else.
+- **Python is the active implementation. Rust is parked.** All new development goes into `memgc-py/`. Do not edit `rust-now/` source, do not run benches against it, do not extend its public API. The Rust workspace stays as historical reference; treat it as read-only.
+- **Python lives only under `memgc-py/`** (sibling to `rust-now/`). Use `uv` exclusively. Do not write Python anywhere else in the repo.
+- **Public API is 5 methods (Python primary):** `MemGC.open(path)`, `mc.extract(messages)`, `mc.consolidate(messages)`, `mc.sweep()`, `mc.answer(question) → Answer`. Retrieval is internal (`mc._recall()`); users get evidence via `answer.memories`. The `Answer` dataclass carries `text`, `memories`, `mode`, `elapsed_s`, `tokens` and has `__str__` so `str(answer)` returns the synthesized text.
+- **`mc.answer()` is the spearhead.** It auto-routes simple questions (Yes/No, single-fact) to a 1-LLM-call fast path and complex questions (multi-hop, "in common", "ideal") to the full PRISM loop (Analyzer + Selector⇔Adder×3 + Generator + Verifier ≈ 9 LLM calls). Default `mode="auto"`; bench scripts pass `mode="agentic"` for apples-to-apples comparisons.
 - **No framework integrations** in the README or first-party examples (LangChain, LlamaIndex, etc). MemGC is intentionally framework-agnostic; integrations belong as third-party PRs.
 - **No Docker, no `memgc serve` mode** unless explicitly asked. MemGC is a library that ships as a binary, not a hosted service.
 - **`consolidate()` is the spearhead.** When choosing what to demo, lead with `consolidate`. `extract` and `retrieve` are supporting cast. `sweep()` is the GC pass that makes the "memory decay" claim real — see `Storage::sweep` and `MemGC::sweep`. Plus (M7a, 2026-05-04): `extract()` rejects prompt-injection patterns, `consolidate()` wraps payloads in `<relevant-memories>` tags with closing-tag escape, `retrieve()` sanitizes over-long queries, and recall is tracked per-row for M7b's scored sweep. Plus (M8a, 2026-05-04): `extract()` dedups verbatim writes via SHA-1 hash, `consolidate()` middle-truncates oversized payloads, every `Memory` row carries `status` + `version` + `lineage_id` so updates archive-not-delete and `MemGC::history()` returns the full chain.
@@ -134,7 +156,9 @@ state, and [`docs/decisions/`](docs/decisions/) for ADRs.
 | --- | --- |
 | Core engine | **Rust** (closed-source binary). Workspace root: `rust-now/`. |
 | Toolchain | Rust **1.95.0**, edition **2024** (pinned via `rust-toolchain.toml`). |
-| Bindings | Generated via `uniffi-rs` later. Python (`uv add memgc`) and TypeScript (`npm install memgc`). |
+| Python (primary) | First-class agentic memory at `memgc-py/`. Install: `uv add memgc`. Public surface: 5 methods. `mc.answer()` is the PRISM agent spearhead. Returns `Answer` dataclass (text + evidence + telemetry). |
+| Rust core | **Parked.** `rust-now/memgc/` is unchanged historical reference. Not under active development. |
+| TypeScript bindings | Generated via `uniffi-rs` from `rust-now/memgc-bindings/` (parked alongside Rust). |
 | LLM strategy | **BYO** — caller passes their own LLM client. Three pre-built clients ship: `AnthropicClient`, `OpenAIClient`, `AzureOpenAIClient`. |
 | Memory model | Two types: `Memory` (atomic, stored) and `AgentState` (YAML snapshot, generated fresh by `consolidate()`, never persisted). |
 | Tokenization | `tiktoken-rs`. |
@@ -167,10 +191,10 @@ memgc/
 ├── docs/
 │   ├── images/                      # README assets
 │   └── decisions/                   # ADRs for substantive decisions (Q2 lives here)
-├── rust-now/                        # Cargo workspace root
+├── rust-now/                        # Cargo workspace root (unchanged)
 │   ├── Cargo.toml
 │   ├── rust-toolchain.toml
-│   └── memgc/                # the brain — closed-source target
+│   └── memgc/                       # the Rust brain — closed-source target
 │       ├── Cargo.toml
 │       ├── src/
 │       │   ├── lib.rs
@@ -184,7 +208,33 @@ memgc/
 │       └── migrations/
 │           ├── sqlite/001_init.sql
 │           └── postgres/001_init.sql
-└── crates/                          # currently empty — reserved for future workspace expansion
+├── memgc-py/                        # Python agentic implementation (PRISM)
+│   ├── pyproject.toml               # uv-managed
+│   ├── src/memgc/                   # importable: `from memgc import MemGC`
+│   │   ├── memgc.py                 # main class
+│   │   ├── storage.py               # sqlite-vec
+│   │   ├── extract.py / recall.py / consolidate.py / sweep.py
+│   │   ├── agent/prism.py           # PRISM (Analyzer + Selector + Adder + Generator)
+│   │   ├── llm/                     # azure_openai, openai, deepseek
+│   │   └── embedding/openai.py
+│   ├── tests/
+│   └── examples/locomo_conv1.py     # benchmark with tokens + latency
+└── crates/                          # reserved for future Rust workspace expansion
 ```
 
-`memgc-bindings` (uniffi) is **not** scaffolded yet. Comes in M6, when the core has a stable surface to bind.
+The Rust core (`rust-now/memgc/`) is unchanged and stable. The Python implementation (`memgc-py/`) is an independent codebase — both share the public API surface (`extract` / `recall` / `consolidate` / `sweep`) and brand. Python adds `answer()` as the agentic-RAG differentiator (PRISM-based: 4 prompted agents in a 3-iteration Selector⇔Adder loop). The deferred `rust-now/memgc-bindings/` (Rust→TS uniffi) is unrelated to `memgc-py/` and may be removed in a future cleanup if not used.
+
+## Python commands (memgc-py/)
+
+```bash
+cd memgc-py
+
+# Install (use uv only — pip is FORBIDDEN per global rule)
+uv sync
+
+# Run tests
+uv run pytest
+
+# Run LoCoMo benchmark
+uv run python examples/locomo_conv1.py
+```

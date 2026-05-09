@@ -17,15 +17,16 @@ target/
 .idea/
 .vscode/
 
-# Python (M9 maturin/uniffi build)
+# Python (memgc-py first-class implementation)
 .venv/
 __pycache__/
 *.pyc
 *.pyo
 *.egg-info/
-# uniffi generates these into the python source tree at `maturin develop`
-# time; they are build artifacts, not source.
-rust-now/memgc-bindings/python/memgc/memgc/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.uv-cache/
 
 # Node / React build artifacts (UI-B onwards)
 node_modules/
