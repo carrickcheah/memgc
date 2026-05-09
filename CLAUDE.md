@@ -71,6 +71,30 @@ Why: comparing against Mem0 / MemMachine / Backboard requires apples-to-apples (
 
 How: instrument the answerer + judge + recall LLM calls to count tokens (most provider responses include `usage` fields). Track per-question wall time. Print summary at end. Update `examples/locomo_conv1.rs` first; later bench scripts inherit the pattern.
 
+### Solution recommendations: power first, pricing later
+
+When suggesting code changes, model choices, agent architectures, prompt
+improvements, or any other lift to capability, **always recommend the most
+powerful and effective method first**. Ignore token cost, latency, and dollar
+pricing in your default suggestion. Do not lead with cheaper alternatives, do
+not pre-emptively gate ideas on cost, do not say "but this is expensive" as
+if that's a reason to deprioritize the strongest option.
+
+Examples of right defaults:
+
+- "Run majority vote across 8 generations" — right.
+  "Maybe 3 to save tokens" — wrong unless asked.
+- "Multi-query expansion with 8 variants per sub-Q" — right.
+  "3 variants to keep costs down" — wrong unless asked.
+- "Use GPT-5.5 for every step including bulk filtering" — right.
+  "GPT-4o-mini for cheap calls" — wrong unless asked.
+- "Knowledge graph + multi-hop traversal" — right when most-powerful matters.
+  "Skip — too expensive" — wrong unless asked.
+
+The user explicitly opts into cheaper variants when they want them. The
+default posture is: **maximize accuracy and capability; cost optimization is
+a separate, opt-in concern.**
+
 ### Default reply length: 1–2 sentences
 
 When the user asks a question, answer in **1 or 2 sentences**. Do not bullet, do not section, do not pre-amble. Only expand when the user explicitly asks for detail — e.g. "explain", "in detail", "walk me through", "why" with a follow-up like "in depth".
