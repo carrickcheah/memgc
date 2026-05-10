@@ -51,18 +51,36 @@ class Embedder:
 
         return cls(client=client, model=model)
 
+    # v0.3.7 P4: text-embedding-3-large hard-caps at 2048 inputs per request
+    # AND has a per-batch token-count ceiling. Use a conservative chunk
+    # size so large ingests don't 400 partway through.
+    _BATCH_LIMIT = 512
+
     def embed(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
-        response = self._client.embeddings.create(model=self._model, input=texts)
-        embeddings = [d.embedding for d in response.data]
-        for emb in embeddings:
-            if len(emb) != EMBEDDING_DIM:
+        embeddings: list[list[float]] = []
+        for start in range(0, len(texts), self._BATCH_LIMIT):
+            batch = texts[start : start + self._BATCH_LIMIT]
+            response = self._client.embeddings.create(model=self._model, input=batch)
+            batch_embeddings = [d.embedding for d in response.data]
+            if len(batch_embeddings) != len(batch):
                 raise ValueError(
-                    f"Expected {EMBEDDING_DIM}-dim embedding, got {len(emb)} "
-                    f"(model={self._model}). Update EMBEDDING_DIM or change model."
+                    f"Embedder returned {len(batch_embeddings)} embeddings "
+                    f"for {len(batch)} inputs (model={self._model})"
                 )
+            for emb in batch_embeddings:
+                if len(emb) != EMBEDDING_DIM:
+                    raise ValueError(
+                        f"Expected {EMBEDDING_DIM}-dim embedding, got {len(emb)} "
+                        f"(model={self._model}). Update EMBEDDING_DIM or change model."
+                    )
+            embeddings.extend(batch_embeddings)
         return embeddings
 
     def embed_one(self, text: str) -> list[float]:
+        # v0.3.7 P4: empty input silently 400s on some Azure deployments.
+        # Return zero vector so callers don't crash on empty queries.
+        if not text:
+            return [0.0] * EMBEDDING_DIM
         return self.embed([text])[0]

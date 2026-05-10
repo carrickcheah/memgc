@@ -10,6 +10,7 @@ For gpt-5+ / o-series we pass ``max_completion_tokens`` (older naming
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -76,13 +77,19 @@ class AzureOpenAIClient:
             "model": self._deployment,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
         }
-        # gpt-5+ / o-series only accept the default temperature (1) and reject
-        # `max_tokens`. They use `max_completion_tokens` and refuse non-default
-        # `temperature`. Older models accept everything.
-        if not self._is_reasoning_model():
+        # v0.3.7 P4: gpt-5+ / o-series reject `temperature != 1` and use
+        # `max_completion_tokens`; older models (gpt-4o etc.) reject
+        # `max_completion_tokens` and use `max_tokens`. Gate BOTH on
+        # _is_reasoning_model — previously max_completion_tokens was sent
+        # unconditionally, which 400'd on non-reasoning deployments.
+        is_reasoning = self._is_reasoning_model()
+        if not is_reasoning:
             kwargs["temperature"] = temperature
         if max_tokens is not None:
-            kwargs["max_completion_tokens"] = max_tokens
+            if is_reasoning:
+                kwargs["max_completion_tokens"] = max_tokens
+            else:
+                kwargs["max_tokens"] = max_tokens
         if response_format is not None:
             kwargs["response_format"] = response_format
 
@@ -102,6 +109,15 @@ class AzureOpenAIClient:
                 if usage is not None:
                     prompt_tokens = usage.prompt_tokens
                     completion_tokens = usage.completion_tokens
+            # v0.3.7 P4: warn loudly if Azure didn't honor include_usage
+            # (some pre-2024-12 API versions silently omit the usage chunk).
+            # Bench operators need to know the per-Q token total is wrong.
+            if prompt_tokens == 0 and content_parts:
+                print(
+                    "WARN: Azure streaming returned no usage chunk; "
+                    "token counts will read 0 (check stream_options support)",
+                    file=sys.stderr,
+                )
             return ChatResponse(
                 content="".join(content_parts),
                 input_tokens=prompt_tokens,
@@ -111,6 +127,11 @@ class AzureOpenAIClient:
         response = self._client.chat.completions.create(**kwargs)
         choice = response.choices[0]
         usage = response.usage
+        if usage is None:
+            print(
+                "WARN: Azure response had no usage; token counts read 0",
+                file=sys.stderr,
+            )
         return ChatResponse(
             content=choice.message.content or "",
             input_tokens=usage.prompt_tokens if usage else 0,
@@ -118,5 +139,14 @@ class AzureOpenAIClient:
         )
 
     def _is_reasoning_model(self) -> bool:
+        # v0.3.7 P4: explicit env override takes precedence — Azure deployment
+        # names are arbitrary strings (e.g. "prod-reasoning") that won't
+        # match a prefix check. Set MEMGC_REASONING_MODEL=true / false to
+        # force the gate; otherwise fall back to model-name prefix match.
+        override = os.environ.get("MEMGC_REASONING_MODEL", "").strip().lower()
+        if override in {"true", "1", "yes"}:
+            return True
+        if override in {"false", "0", "no"}:
+            return False
         name = self._deployment.lower()
-        return name.startswith(("gpt-5", "o1", "o3", "o4", "o5"))
+        return name.startswith(("gpt-5", "gpt-6", "o1", "o2", "o3", "o4", "o5", "o6"))

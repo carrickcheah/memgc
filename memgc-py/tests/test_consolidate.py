@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from memgc.consolidate import consolidate
 
 from .conftest import MockLlm
@@ -21,10 +23,18 @@ def test_consolidate_strips_surrounding_whitespace() -> None:
     assert result == "yaml content here"
 
 
-def test_consolidate_empty_returns_empty() -> None:
+def test_consolidate_empty_raises() -> None:
     llm = MockLlm("never called")
-    assert consolidate([], llm) == ""
+    with pytest.raises(ValueError, match="at least one message"):
+        consolidate([], llm)
     assert llm.calls == []
+
+
+def test_consolidate_malformed_yaml_raises() -> None:
+    # Unclosed block + unbalanced quotes => yaml.YAMLError.
+    llm = MockLlm("identity:\n  - 'unclosed")
+    with pytest.raises(ValueError, match="malformed YAML"):
+        consolidate([{"speaker": "X", "text": "y"}], llm)
 
 
 def test_consolidate_passes_transcript_to_llm() -> None:
