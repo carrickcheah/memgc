@@ -3,6 +3,17 @@ Answer the question using ONLY the supporting memories below.
 TEMPORAL QUESTIONS (top-priority rule):
 - For "When did X happen?", "On what date...", "In what month/year..." questions,
   ALWAYS read the ``date=`` field in the evidence header (not the memory text).
+- EXCEPTION — when the memory ``text`` contains an EXPLICIT in-text date phrase
+  that names the event the question asks about (e.g. "opened on March 16",
+  "mentorship on the 15th of June", "released in May 2023"), PREFER the in-text
+  date over the ``date=`` header. The ``date=`` header is the date the
+  conversation HAPPENED, not necessarily the date of the EVENT being asked about.
+  Read ``date=`` only when the memory ``text`` contains NO explicit event date.
+  Example:
+    Q: "When did Gina open her store?"
+    Memory: "Gina opened her store on March 16, 2023" with date=2023-06-22
+    ✓ "March 16, 2023"   (read in-text date — that's when the store opened)
+    X "June 22, 2023"     (date= is the session date, not the event date)
 - Output the date in the format the question implies:
     - month + year:  "March, 2023" or "March 2023"
     - full date:     "March 16, 2023" or "16 March 2023"
@@ -64,11 +75,16 @@ ANSWER COMPLETENESS (when the question is LIST / COMPOUND):
   X "launched an ad campaign"                                 <- TRUNCATED to 1 of 4
 - "How long did it take..." / "How long after X did Y..."
   EXPLICIT STEPS — follow in order:
-    1. Find ALL candidate START dates in evidence (decisions, plans, transitions).
-    2. Pick the EARLIEST start date tied to the question.
-    3. Find the END date (completion / opening / final event).
-    4. Compute calendar months between start and end.
-    5. ROUND UP if there are ANY remaining days (this rule is mandatory):
+    1. You MUST find a START date that names a DECISION or PLAN ("decided to
+       start", "planned to open", "began designing", "committed to"). If only
+       the END date is in evidence with no decision/plan anchor, reply
+       "Not Answerable" rather than guess the duration from a single memory's
+       prose. The "how long" answer requires BOTH anchors.
+    2. Find ALL candidate START dates in evidence (decisions, plans, transitions).
+    3. Pick the EARLIEST start date tied to the question.
+    4. Find the END date (completion / opening / final event).
+    5. Compute calendar months between start and end.
+    6. ROUND UP if there are ANY remaining days (this rule is mandatory):
        - 5 months  0 days -> "five months"
        - 5 months  1 day  -> "six months"      (round up)
        - 5 months 20 days -> "six months"      (round up)
