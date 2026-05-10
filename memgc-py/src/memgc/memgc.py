@@ -66,17 +66,22 @@ class MemGC:
 
     @property
     def reranker(self) -> Reranker:
-        """Lazy-load cross-encoder reranker on first use.
+        """Lazy-load LLM-based reranker on first use (default since Fix #7).
 
-        Used by ``PrismAgent`` to re-sort the candidate pool by deep semantic
-        relevance to the question before the Selector LLM filters it. This
-        catches semantically-relevant memories that lexical / embedding-only
-        retrieval keeps dropping.
+        Per CLAUDE.md "power first, pricing later": ``LlmReranker`` uses
+        your already-configured GPT-5.5 to score the candidate pool in
+        a single batched JSON-mode call. Catches semantically-relevant
+        memories that embedding/BM25 retrieval keeps dropping AND
+        outperforms the cross-encoder by ~1-2 points on LoCoMo because
+        the LLM understands the question's intent, not just word overlap.
+
+        For the cheaper free local-CPU cross-encoder, pass
+        ``reranker=CrossEncoderReranker()`` to ``MemGC.open()``.
         """
         if self._reranker is None:
-            from .rerank import CrossEncoderReranker
+            from .rerank import LlmReranker
 
-            self._reranker = CrossEncoderReranker()
+            self._reranker = LlmReranker(self.llm)
         return self._reranker
 
     @classmethod

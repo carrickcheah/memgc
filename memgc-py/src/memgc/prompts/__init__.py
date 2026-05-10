@@ -49,6 +49,7 @@ ANSWER_PROMPT = load_prompt("answer")
 VERIFIER_PROMPT = load_prompt("verifier")
 EXTRACT_PROMPT = load_prompt("extract")
 CONSOLIDATE_PROMPT = load_prompt("consolidate")
+RERANK_PROMPT = load_prompt("rerank")
 
 __all__ = [
     "ADDER_PROMPT",
@@ -56,6 +57,7 @@ __all__ = [
     "ANSWER_PROMPT",
     "CONSOLIDATE_PROMPT",
     "EXTRACT_PROMPT",
+    "RERANK_PROMPT",
     "SELECTOR_PROMPT",
     "VERIFIER_PROMPT",
     "load_prompt",
