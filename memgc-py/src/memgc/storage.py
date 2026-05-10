@@ -101,9 +101,9 @@ class Storage:
                 last_recalled_at TEXT
             );
 
-            CREATE INDEX IF NOT EXISTS idx_memory_speaker ON memory(speaker);
-            CREATE INDEX IF NOT EXISTS idx_memory_status  ON memory(status);
-            CREATE INDEX IF NOT EXISTS idx_memory_date    ON memory(date);
+            CREATE INDEX IF NOT EXISTS idx_memory_speaker  ON memory(speaker);
+            CREATE INDEX IF NOT EXISTS idx_memory_status   ON memory(status);
+            CREATE INDEX IF NOT EXISTS idx_memory_date     ON memory(date);
 
             CREATE VIRTUAL TABLE IF NOT EXISTS vec_memory USING vec0(
                 id TEXT PRIMARY KEY,
@@ -115,11 +115,81 @@ class Storage:
                 text,
                 tokenize='porter'
             );
+
+            CREATE TABLE IF NOT EXISTS entity (
+                id   INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                type TEXT NOT NULL,
+                UNIQUE(name, type)
+            );
+
+            CREATE TABLE IF NOT EXISTS memory_entity (
+                memory_id TEXT NOT NULL,
+                entity_id INTEGER NOT NULL,
+                PRIMARY KEY(memory_id, entity_id),
+                FOREIGN KEY(memory_id) REFERENCES memory(id) ON DELETE CASCADE,
+                FOREIGN KEY(entity_id) REFERENCES entity(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS entity_edge (
+                memory_id   TEXT    NOT NULL,
+                entity_id_a INTEGER NOT NULL,
+                entity_id_b INTEGER NOT NULL,
+                PRIMARY KEY(memory_id, entity_id_a, entity_id_b),
+                FOREIGN KEY(memory_id)   REFERENCES memory(id) ON DELETE CASCADE,
+                FOREIGN KEY(entity_id_a) REFERENCES entity(id),
+                FOREIGN KEY(entity_id_b) REFERENCES entity(id),
+                CHECK (entity_id_a < entity_id_b)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_memory_entity_eid ON memory_entity(entity_id);
+            CREATE INDEX IF NOT EXISTS idx_entity_name_lower ON entity(LOWER(name));
+            CREATE INDEX IF NOT EXISTS idx_entity_edge_a     ON entity_edge(entity_id_a);
+            CREATE INDEX IF NOT EXISTS idx_entity_edge_b     ON entity_edge(entity_id_b);
+            """
+        )
+        # v0.3.7 backfill (idempotent): the speaker field was historically
+        # not linked as an entity, so ~50% of memories were invisible to
+        # entity-filtered recall. Promote every distinct speaker to a
+        # person entity and link each memory to its speaker entity.
+        cur.execute(
+            """
+            INSERT OR IGNORE INTO entity (name, type)
+            SELECT DISTINCT speaker, 'person'
+            FROM memory
+            WHERE speaker IS NOT NULL AND TRIM(speaker) != ''
+            """
+        )
+        cur.execute(
+            """
+            INSERT OR IGNORE INTO memory_entity (memory_id, entity_id)
+            SELECT m.id, e.id
+            FROM memory m
+            JOIN entity e ON e.name = m.speaker AND e.type = 'person'
+            WHERE m.speaker IS NOT NULL
+            """
+        )
+        # HyperRAG-style entity edges (v0.3.7): derive co-occurrence edges
+        # from memory_entity. Idempotent via PRIMARY KEY + INSERT OR IGNORE.
+        # Runs AFTER speaker-as-entity backfill so speaker-bridged edges land too.
+        cur.execute(
+            """
+            INSERT OR IGNORE INTO entity_edge (memory_id, entity_id_a, entity_id_b)
+            SELECT a.memory_id, a.entity_id, b.entity_id
+            FROM memory_entity a
+            JOIN memory_entity b
+              ON a.memory_id = b.memory_id
+             AND a.entity_id < b.entity_id
             """
         )
         self.conn.commit()
 
-    def insert(self, memory: Memory) -> None:
+    def insert(
+        self,
+        memory: Memory,
+        entities: list[tuple[str, str]] | None = None,
+    ) -> None:
+        """Insert a memory row + its vec/fts entries + (v0.3) entity links."""
         if memory.embedding is None:
             raise ValueError("Memory.embedding is required for insert")
         cur = self.conn.cursor()
@@ -153,10 +223,116 @@ class Storage:
                 "INSERT INTO fts_memory (id, text) VALUES (?, ?)",
                 (memory.id, memory.text),
             )
+            if entities:
+                self._link_entities(cur, memory.id, entities)
             self.conn.commit()
         except sqlite3.IntegrityError:
             self.conn.rollback()
             raise
+
+    def _link_entities(
+        self,
+        cur: sqlite3.Cursor,
+        memory_id: str,
+        entities: list[tuple[str, str]],
+    ) -> None:
+        """Upsert entities, link them to ``memory_id``, and create edges
+        between every pair of entities co-occurring in this memory.
+
+        ``entities`` is a list of ``(name, type)`` from
+        ``memgc.entity.extract_entities``. Duplicates within the call are
+        de-duped by ``UNIQUE(name, type)``.
+
+        v0.3.7 HyperRAG: pairwise edges in ``entity_edge`` let ``_recall``
+        traverse from the question's entities to related entities, picking
+        up memories that don't lexically match the query but share an
+        entity bridge (e.g. Jon → Contemporary via the festival memory).
+        """
+        eids: list[int] = []
+        for name, ent_type in entities:
+            cur.execute(
+                "INSERT OR IGNORE INTO entity (name, type) VALUES (?, ?)",
+                (name, ent_type),
+            )
+            row = cur.execute(
+                "SELECT id FROM entity WHERE name = ? AND type = ?",
+                (name, ent_type),
+            ).fetchone()
+            if row is None:
+                continue
+            eid = int(row["id"])
+            cur.execute(
+                "INSERT OR IGNORE INTO memory_entity (memory_id, entity_id) VALUES (?, ?)",
+                (memory_id, eid),
+            )
+            eids.append(eid)
+        # Pairwise edges (canonical order so PRIMARY KEY dedups symmetric pairs).
+        for i, a in enumerate(eids):
+            for b in eids[i + 1 :]:
+                lo, hi = (a, b) if a < b else (b, a)
+                if lo == hi:
+                    continue
+                cur.execute(
+                    "INSERT OR IGNORE INTO entity_edge "
+                    "(memory_id, entity_id_a, entity_id_b) VALUES (?, ?, ?)",
+                    (memory_id, lo, hi),
+                )
+
+    def expand_entities_via_edges(
+        self, seed_ids: list[int], *, hops: int = 1
+    ) -> list[int]:
+        """Return entity IDs reachable from ``seed_ids`` within ``hops`` graph hops.
+
+        Used by ``_recall`` for HyperRAG-style multi-hop entity expansion.
+        Includes the seeds themselves in the result. Default 1 hop because
+        2 hops dilutes the candidate pool too much in conversational data.
+        """
+        if not seed_ids:
+            return []
+        visited: set[int] = set(seed_ids)
+        frontier: set[int] = set(seed_ids)
+        for _ in range(hops):
+            if not frontier:
+                break
+            placeholders = ",".join("?" * len(frontier))
+            params = list(frontier) * 2
+            rows = self.conn.execute(
+                f"""
+                SELECT entity_id_b AS other FROM entity_edge
+                  WHERE entity_id_a IN ({placeholders})
+                UNION
+                SELECT entity_id_a AS other FROM entity_edge
+                  WHERE entity_id_b IN ({placeholders})
+                """,
+                params,
+            ).fetchall()
+            new_ids = {int(r["other"]) for r in rows} - visited
+            visited |= new_ids
+            frontier = new_ids
+        return sorted(visited)
+
+    def lookup_entity_ids(self, names: list[str]) -> list[int]:
+        """Resolve a list of entity ``name`` strings to entity IDs.
+
+        Case-insensitive substring lookup so question entities like ``Gina``
+        match stored ``Gina's clothing store`` etc. Returns an empty list if
+        no matches; that means callers can use the empty list to fall back
+        to unfiltered retrieval.
+        """
+        if not names:
+            return []
+        ids: set[int] = set()
+        for name in names:
+            n = name.strip()
+            if not n:
+                continue
+            rows = self.conn.execute(
+                "SELECT id FROM entity WHERE LOWER(name) LIKE LOWER(?)",
+                (f"%{n}%",),
+            ).fetchall()
+            for r in rows:
+                ids.add(int(r["id"]))
+        return sorted(ids)
 
     def get_by_id(self, id_: str) -> Memory | None:
         row = self.conn.execute("SELECT * FROM memory WHERE id = ?", (id_,)).fetchone()
@@ -192,30 +368,20 @@ class Storage:
         *,
         speaker: str | None = None,
     ) -> list[tuple[str, float]]:
-        if speaker is None:
-            sql = """
-                SELECT v.id AS id, v.distance AS distance
-                FROM vec_memory v
-                JOIN memory m ON m.id = v.id
-                WHERE v.embedding MATCH ?
-                  AND k = ?
-                  AND m.status = 'active'
-                ORDER BY v.distance
-                """
-            params: tuple[Any, ...] = (_emb_to_bytes(query_embedding), k)
-        else:
-            sql = """
-                SELECT v.id AS id, v.distance AS distance
-                FROM vec_memory v
-                JOIN memory m ON m.id = v.id
-                WHERE v.embedding MATCH ?
-                  AND k = ?
-                  AND m.status = 'active'
-                  AND m.speaker = ?
-                ORDER BY v.distance
-                """
-            params = (_emb_to_bytes(query_embedding), k, speaker)
-        rows = self.conn.execute(sql, params).fetchall()
+        clauses = ["m.status = 'active'"]
+        params: list[Any] = [_emb_to_bytes(query_embedding), k]
+        if speaker is not None:
+            clauses.append("m.speaker = ?")
+            params.append(speaker)
+        where = " AND ".join(clauses)
+        sql = (
+            "SELECT v.id AS id, v.distance AS distance "
+            "FROM vec_memory v JOIN memory m ON m.id = v.id "
+            "WHERE v.embedding MATCH ? AND k = ? "
+            f"AND {where} "
+            "ORDER BY v.distance"
+        )
+        rows = self.conn.execute(sql, tuple(params)).fetchall()
         return [(r["id"], r["distance"]) for r in rows]
 
     def search_bm25(
@@ -228,30 +394,20 @@ class Storage:
         fts_query = _to_fts_query(query_text)
         if not fts_query:
             return []
-        if speaker is None:
-            sql = """
-                SELECT f.id AS id, bm25(fts_memory) AS rank
-                FROM fts_memory f
-                JOIN memory m ON m.id = f.id
-                WHERE fts_memory MATCH ?
-                  AND m.status = 'active'
-                ORDER BY rank
-                LIMIT ?
-                """
-            params: tuple[Any, ...] = (fts_query, k)
-        else:
-            sql = """
-                SELECT f.id AS id, bm25(fts_memory) AS rank
-                FROM fts_memory f
-                JOIN memory m ON m.id = f.id
-                WHERE fts_memory MATCH ?
-                  AND m.status = 'active'
-                  AND m.speaker = ?
-                ORDER BY rank
-                LIMIT ?
-                """
-            params = (fts_query, speaker, k)
-        rows = self.conn.execute(sql, params).fetchall()
+        clauses = ["m.status = 'active'"]
+        params: list[Any] = [fts_query]
+        if speaker is not None:
+            clauses.append("m.speaker = ?")
+            params.append(speaker)
+        where = " AND ".join(clauses)
+        sql = (
+            "SELECT f.id AS id, bm25(fts_memory) AS rank "
+            "FROM fts_memory f JOIN memory m ON m.id = f.id "
+            f"WHERE fts_memory MATCH ? AND {where} "
+            "ORDER BY rank LIMIT ?"
+        )
+        params.append(k)
+        rows = self.conn.execute(sql, tuple(params)).fetchall()
         return [(r["id"], -r["rank"]) for r in rows]
 
     def search_hybrid(
@@ -262,6 +418,7 @@ class Storage:
         rrf_k: int = 60,
         *,
         speaker: str | None = None,
+        entity_ids: list[int] | None = None,
     ) -> list[tuple[str, float]]:
         vec_results = self.search_vec(query_embedding, k * 2, speaker=speaker)
         bm25_results = self.search_bm25(query_text, k * 2, speaker=speaker)
@@ -270,8 +427,24 @@ class Storage:
             scores[id_] = scores.get(id_, 0.0) + 1.0 / (rrf_k + rank + 1)
         for rank, (id_, _) in enumerate(bm25_results):
             scores[id_] = scores.get(id_, 0.0) + 1.0 / (rrf_k + rank + 1)
+        # Optional entity filter — only keep rows that match at least one
+        # of the provided entity ids. Empty list means "no filter".
+        if entity_ids:
+            allowed = self._memory_ids_with_entities(entity_ids)
+            scores = {mid: s for mid, s in scores.items() if mid in allowed}
         ranked = sorted(scores.items(), key=lambda kv: -kv[1])
         return ranked[:k]
+
+    def _memory_ids_with_entities(self, entity_ids: list[int]) -> set[str]:
+        if not entity_ids:
+            return set()
+        placeholders = ",".join("?" * len(entity_ids))
+        rows = self.conn.execute(
+            f"SELECT DISTINCT memory_id FROM memory_entity "
+            f"WHERE entity_id IN ({placeholders})",
+            entity_ids,
+        ).fetchall()
+        return {r["memory_id"] for r in rows}
 
     def archive(self, id_: str) -> None:
         self.conn.execute(

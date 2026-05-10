@@ -15,12 +15,15 @@ Total LLM calls per question: 1 (Analyzer) + 6 (3*Selector + 3*Adder) + 1
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ..llm.base import ChatMessage
+from ..entity import extract_entities
+from ..llm.base import ChatMessage, ChatResponse
 from ..schema import Answer, Memory
 from .prompts import (
     ADDER_PROMPT,
@@ -35,6 +38,17 @@ if TYPE_CHECKING:
 
 NOT_ANSWERABLE = "Not Answerable"
 JSON_RESPONSE: dict[str, Any] = {"type": "json_object"}
+
+# A-RAG-style progressive disclosure: Selector and Adder see truncated
+# bodies (this many chars + "..."); Generator and Verifier still get full
+# text so evidence stays intact for synthesis.
+_SNIPPET_CHARS = 80
+
+
+def _snippet(text: str, max_chars: int = _SNIPPET_CHARS) -> str:
+    if len(text) <= max_chars:
+        return text
+    return text[:max_chars].rstrip() + "..."
 
 # ANSI color codes for verbose output. Bold yellow on the two lines that
 # anchor a Q in the log: the question header and the verifier's verdict.
@@ -52,12 +66,16 @@ class PrismAgent:
         *,
         k_pool: int = 20,
         n_iterations: int = 3,
+        n_samples: int = 7,
+        use_reranker: bool = True,
         verbose: bool = False,
         trace_path: Path | str | None = None,
     ) -> None:
         self.mc = mc
         self.k_pool = k_pool
         self.n_iterations = n_iterations
+        self.n_samples = n_samples
+        self.use_reranker = use_reranker
         self.verbose = verbose
         self.trace_path: Path | None = Path(trace_path) if trace_path else None
         self._tokens_in = 0
@@ -132,7 +150,6 @@ class PrismAgent:
             return Answer(
                 text=NOT_ANSWERABLE,
                 memories=[],
-                mode="agentic",
                 elapsed_s=time.time() - t_start,
                 tokens={"input": self._tokens_in, "output": self._tokens_out},
             )
@@ -152,7 +169,7 @@ class PrismAgent:
             after_select = list(selected)
 
             t = time.time()
-            selected = self._add(question, sub_qs, pool, selected, valid_ids)
+            selected, probe = self._add(question, sub_qs, pool, selected, valid_ids)
             add_seconds = round(time.time() - t, 2)
             added = [i for i in selected if i not in set(after_select)]
             self._log(
@@ -161,6 +178,27 @@ class PrismAgent:
             )
             self._log_kept(added, pool_by_id, label="added")
 
+            # A-RAG-style mid-loop targeted recall: if the Adder named a
+            # specific missing fact, fetch a small batch on that probe and
+            # merge into the pool for the next iteration. Skip on the
+            # final iteration since there's no next pass to use it.
+            probe_added: list[str] = []
+            if probe and i < self.n_iterations - 1:
+                probe_t = time.time()
+                new_mems = self.mc._recall(probe, k=5)
+                for m in new_mems:
+                    if m.id not in valid_ids:
+                        valid_ids.add(m.id)
+                        pool.append(m)
+                        pool_by_id[m.id] = m
+                        probe_added.append(m.id)
+                self._log(
+                    f"probe    iter {i + 1}/{self.n_iterations} "
+                    f"({round(time.time() - probe_t, 2)}s): "
+                    f"{probe!r} -> +{len(probe_added)} new memories"
+                )
+                self._log_kept(probe_added, pool_by_id, label="probed")
+
             trace["iterations"].append(
                 {
                     "i": i + 1,
@@ -168,24 +206,49 @@ class PrismAgent:
                     "selector_kept_ids": after_select,
                     "adder_seconds": add_seconds,
                     "adder_kept_ids": list(selected),
+                    "probe": probe,
+                    "probe_new_ids": probe_added,
                 }
             )
 
         selected_set = set(selected)
         evidence = [m for m in pool if m.id in selected_set] or pool[:5]
+        # v0.3.7 evidence floor: when the Selector⇔Adder loop prunes too
+        # aggressively (e.g. 1 memory kept out of 40), top up with the
+        # reranker's highest-scoring pool candidates that weren't selected.
+        # Prevents Generator from answering "Not Answerable" because the
+        # one kept memory happened to lack the answer fact.
+        min_evidence = 5
+        if 0 < len(evidence) < min_evidence and len(pool) >= min_evidence:
+            have = {m.id for m in evidence}
+            for m in pool:
+                if m.id not in have:
+                    evidence.append(m)
+                    if len(evidence) >= min_evidence:
+                        break
         trace["evidence"] = [self._mem_dict(m) for m in evidence]
         self._log(f"evidence: {len(evidence)} memories passed to generator")
         for m in evidence[:5]:
             self._log(f"             - [{m.speaker or '?'}|{m.date or '?'}] {m.text[:90]}")
 
+        # Multi-Sample Self-Consistency on the Generator step.
+        # Run N parallel samples, vote via Jaccard token-overlap clustering,
+        # and pick the answer in the largest cluster (longest tie-breaker).
         t = time.time()
-        answer = self._generate(question, evidence)
+        candidates = self._generate_samples(question, evidence, n=self.n_samples)
+        answer = self._vote(candidates)
         trace["generator_seconds"] = round(time.time() - t, 2)
+        trace["candidates"] = candidates
         trace["initial_answer"] = answer
-        self._log(f"generator ({trace['generator_seconds']}s): {answer[:120]!r}")
+        self._log(
+            f"generator ({trace['generator_seconds']}s, n={self.n_samples}): "
+            f"{answer[:120]!r}"
+        )
+        for i, c in enumerate(candidates, 1):
+            self._log(f"             cand[{i}]: {c[:100]!r}")
 
         # Self-verification: if the verifier flags a clear issue, regenerate
-        # ONCE with the fix hint. Conservative — only fires on certain errors.
+        # ONCE with the fix hint (single-sample, with feedback).
         verdict = self._verify(question, evidence, answer)
         trace["verifier_verdict"] = verdict
         if verdict.get("verdict") == "REGENERATE":
@@ -205,7 +268,6 @@ class PrismAgent:
         return Answer(
             text=answer,
             memories=evidence,
-            mode="agentic",
             elapsed_s=time.time() - t_start,
             tokens={"input": self._tokens_in, "output": self._tokens_out},
         )
@@ -245,11 +307,31 @@ class PrismAgent:
         speaker. If the named speaker isn't in the DB (e.g. typo "Jean"
         for "Gina"), we fall back to unfiltered retrieval so a typo never
         starves the pool.
+
+        v0.3: also extracts entities from the main question and passes
+        them as a SQL filter to ``_recall``. If entity extraction returns
+        no DB matches (entity lookup empty), we fall back to unfiltered
+        retrieval for that pass — never starve the pool.
         """
         known = set(self._known_speakers())
+        # v0.3 entity filter — extract entity NAMES from main question,
+        # resolve to DB entity IDs. If empty, no filter is applied.
+        question_entity_names = [name for name, _ in extract_entities(question)]
+        question_entity_ids = (
+            self.mc.storage.lookup_entity_ids(question_entity_names)
+            if question_entity_names
+            else []
+        )
+        if question_entity_ids and self.verbose:
+            self._log(
+                f"entity filter: {len(question_entity_ids)} ids from "
+                f"{len(question_entity_names)} question entities"
+            )
         seen: set[str] = set()
         pool: list[Memory] = []
-        for mem in self.mc._recall(question, k=self.k_pool):
+        for mem in self.mc._recall(
+            question, k=self.k_pool, entity_ids=question_entity_ids or None
+        ):
             if mem.id not in seen:
                 seen.add(mem.id)
                 pool.append(mem)
@@ -274,7 +356,20 @@ class PrismAgent:
                     seen.add(mem.id)
                     pool.append(mem)
         cap = max(self.k_pool * 4, 120)
-        return pool[:cap]
+        pool = pool[:cap]
+
+        # Cross-encoder rerank: re-sort by deep semantic relevance to the
+        # main question. Catches memories that lexical/embedding retrieval
+        # ranks too low (e.g. "worked with artist" as a "promote" answer).
+        if self.use_reranker and len(pool) > 0:
+            t = time.time()
+            top_k = min(80, len(pool))
+            try:
+                pool = self.mc.reranker.rerank(question, pool, top_k=top_k)  # type: ignore[attr-defined]
+                self._log(f"reranker ({time.time() - t:.1f}s): top-{top_k} of {len(pool)}")
+            except Exception as exc:
+                self._log(f"reranker failed (using RRF order): {exc}")
+        return pool
 
     def _select(
         self,
@@ -287,7 +382,7 @@ class PrismAgent:
         prompt = SELECTOR_PROMPT.format(
             question=question,
             sub_questions=json.dumps(sub_qs),
-            candidates=self._format_pool(pool),
+            candidates=self._format_pool(pool, snippet=True),
             currently_selected=json.dumps(selected),
         )
         return self._parse_keep(
@@ -303,14 +398,15 @@ class PrismAgent:
         pool: list[Memory],
         selected: list[str],
         valid_ids: set[str],
-    ) -> list[str]:
+    ) -> tuple[list[str], str | None]:
+        """Run the Adder. Returns ``(keep_ids, probe_query | None)``."""
         prompt = ADDER_PROMPT.format(
             question=question,
             sub_questions=json.dumps(sub_qs),
-            candidates=self._format_pool(pool),
+            candidates=self._format_pool(pool, snippet=True),
             currently_selected=json.dumps(selected),
         )
-        return self._parse_keep(
+        return self._parse_keep_and_probe(
             self._chat(prompt, json_mode=True, label="adder"),
             valid_ids,
             fallback=selected,
@@ -333,6 +429,77 @@ class PrismAgent:
                 f"{body}"
             )
         return self._chat(body, json_mode=False, label="generator").strip() or NOT_ANSWERABLE
+
+    def _generate_samples(
+        self, question: str, evidence: list[Memory], n: int
+    ) -> list[str]:
+        """Run N Generator calls in parallel and collect candidate answers."""
+        if n <= 1:
+            return [self._generate(question, evidence)]
+
+        body = ANSWER_PROMPT.format(
+            question=question,
+            evidence=self._format_pool(evidence),
+        )
+        messages = [ChatMessage(role="user", content=body)]
+
+        def _one_call() -> ChatResponse:
+            return self.mc.llm.chat(messages, response_format=None)
+
+        candidates: list[str] = []
+        with ThreadPoolExecutor(max_workers=n) as executor:
+            futures = [executor.submit(_one_call) for _ in range(n)]
+            for fut in as_completed(futures):
+                try:
+                    response = fut.result(timeout=180)
+                except Exception:
+                    # tolerate any single-sample failure (timeout, rate limit, etc)
+                    continue
+                self._tokens_in += response.input_tokens
+                self._tokens_out += response.output_tokens
+                text = response.content.strip()
+                if text:
+                    candidates.append(text)
+        return candidates or [NOT_ANSWERABLE]
+
+    @staticmethod
+    def _vote(candidates: list[str]) -> str:
+        """Pick the answer in the largest cluster (Jaccard >= 0.5).
+
+        Tie-breaker: longest answer in the winning cluster (preserves the
+        most-informative phrasing).
+        """
+        if not candidates:
+            return NOT_ANSWERABLE
+        if len(candidates) == 1:
+            return candidates[0]
+
+        def _tokens(s: str) -> set[str]:
+            return set(re.findall(r"\w+", s.lower()))
+
+        token_sets = [_tokens(c) for c in candidates]
+
+        def _jaccard(a: set[str], b: set[str]) -> float:
+            if not a and not b:
+                return 1.0
+            return len(a & b) / max(len(a | b), 1)
+
+        # Greedy clustering: each candidate joins the first cluster it agrees
+        # with above the threshold; otherwise starts its own.
+        clusters: list[list[int]] = []
+        for i, ts in enumerate(token_sets):
+            placed = False
+            for cluster in clusters:
+                if any(_jaccard(ts, token_sets[j]) >= 0.5 for j in cluster):
+                    cluster.append(i)
+                    placed = True
+                    break
+            if not placed:
+                clusters.append([i])
+
+        winning = max(clusters, key=len)
+        # Longest answer in winning cluster keeps the most detail.
+        return max((candidates[i] for i in winning), key=len)
 
     def _verify(
         self,
@@ -393,11 +560,41 @@ class PrismAgent:
         return [str(i) for i in keep if str(i) in valid_ids]
 
     @staticmethod
-    def _format_pool(memories: list[Memory]) -> str:
+    def _parse_keep_and_probe(
+        content: str, valid_ids: set[str], *, fallback: list[str]
+    ) -> tuple[list[str], str | None]:
+        """Parse Adder JSON response into ``(keep_ids, probe_query | None)``.
+
+        The Adder may emit ``{"keep": [...], "probe": "<focused query>"}``
+        when it spots a gap not covered by any candidate. A probe of empty
+        string, missing key, or non-string value is treated as None.
+        """
+        try:
+            parsed = json.loads(content)
+        except json.JSONDecodeError:
+            return fallback, None
+        keep_raw = parsed.get("keep", [])
+        keep = (
+            [str(i) for i in keep_raw if str(i) in valid_ids]
+            if isinstance(keep_raw, list)
+            else fallback
+        )
+        probe_raw = parsed.get("probe")
+        probe = probe_raw.strip() if isinstance(probe_raw, str) and probe_raw.strip() else None
+        return keep, probe
+
+    @staticmethod
+    def _format_pool(memories: list[Memory], snippet: bool = False) -> str:
+        """Format memories for prompt input.
+
+        ``snippet=True`` truncates body text to 80 chars + "..." — used by
+        Selector and Adder to cut input tokens. Generator and Verifier see
+        full text to keep evidence intact.
+        """
         if not memories:
             return "(no memories)"
         return "\n".join(
             f"{m.id} | speaker={m.speaker or 'unknown'} | "
-            f"date={m.date or 'unknown'} | {m.text}"
+            f"date={m.date or 'unknown'} | {_snippet(m.text) if snippet else m.text}"
             for m in memories
         )

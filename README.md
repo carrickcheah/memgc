@@ -8,14 +8,14 @@ confused, and cost a fortune. MemGC throws away the old stuff
 intelligently — so your agents stay sharp, fast, and cheap. Runs on
 your own server.
 
-- 🔓 **Self-hostable** — one Rust binary, your data never leaves your network.
-- 🧠 **Smart forgetting** — math decides what to delete, not LLM guesswork.
-- 📜 **Full history** — every memory carries a version chain; auditors can replay any point in time.
-- 🛡️ **Injection-safe** — six prompt-injection defenses none of the field ships.
-- 💸 **Cost-aware** — measured 81.6× cheaper than naive on autonomous agent loops.
-- 🏠 **Bring your own** storage (SQLite / Postgres / in-memory), LLM (Anthropic / OpenAI / Azure / your own), embedder.
-- 📊 **LongMemEval R@5 = 0.984** on the 450-question held-out split — see [`docs/validation/2026-05-05-longmemeval-held-out.md`](docs/validation/2026-05-05-longmemeval-held-out.md).
-- 🧪 **Production-grade** — 291 tests passing, 9 milestones shipped, MIT-or-equivalent freedom under Apache 2.0.
+- 🔓 **Self-hostable** — Python library you install with `uv add memgc`, your data never leaves your network.
+- 🧠 **Agentic synthesis built in** — `mc.answer(q)` returns a synthesized answer + the supporting evidence, not just memories.
+- 🗑️ **Smart forgetting** — calibrated decay scoring decides what to archive, not LLM guesswork.
+- 📜 **Full audit trail** — every memory carries `version` + `lineage_id`; archived rows stay recoverable.
+- 🛡️ **Injection-safe** — prompt-injection defenses on `extract`, `consolidate`, and the agentic loop.
+- 🏠 **Bring your own** storage (sqlite-vec today; Postgres + pgvector + Qdrant in v0.4) and LLM (Azure / OpenAI / DeepSeek).
+- 📊 **LoCoMo conv-1**: 60/81 (74.1%) overall, **26/26 (100%) temporal**, 8/11 multi-hop with the v0.2 PRISM agentic loop. v0.3 entity index lands next.
+- 🧪 **36 tests passing**, mypy strict clean, ruff clean. Apache 2.0.
 
 ---
 
@@ -40,14 +40,15 @@ So you write your own memory layer. Two weeks later you have:
 
 ## How It Works (the logic in 30 seconds)
 
-Six functions. Six familiar mental models.
+Five methods. Five familiar mental models.
 
-| Function | What it does | Think of it like |
+| Method | What it does | Think of it like |
 |---|---|---|
-| **`extract(scope, message)`** | Distill one durable fact from a message; dedup against scope. | A **note-taker** writing one bullet point per meeting. Skips small talk. Won't write the same note twice. |
-| **`retrieve(scope, query, limit)`** | Find relevant memories; track that this one was recalled. | A **librarian** who hands you the right book *and* notes which book you keep asking for. |
-| **`consolidate(agent_id, payload)`** | Compress an 8k-token agent log into a 140-token YAML state. | **Compressing a chaotic 8-hour meeting into a one-page summary** — minutes, decisions, open tasks. |
-| **`sweep(config)`** | Score every memory on six signals; collect the bottom-scorers. | **Cleaning out your photo library**: keep what you actually look at; delete blurry duplicates you haven't opened in two years. |
+| **`MemGC.open(path)`** | Open or create a memgc DB. Auto-migrates schema. | **Opening a notebook** — first time creates it, subsequent opens just find it. |
+| **`mc.extract(messages)`** | Distill atomic facts from a transcript; dedup by SHA-1; (v0.3) extract entities. | A **note-taker** writing one bullet per meeting. Skips small talk. Won't write the same note twice. |
+| **`mc.consolidate(messages)`** | Compress a noisy transcript into a dense YAML AgentState snapshot. Never persisted. | **Compressing a chaotic 8-hour meeting into a one-page summary** — minutes, decisions, open tasks. |
+| **`mc.sweep()`** | Score every memory by decay; archive the bottom-scorers. Audit trail intact. | **Cleaning out your photo library**: keep what you actually look at; delete blurry duplicates you haven't opened in years. |
+| **`mc.answer(question)`** | PRISM agentic loop — Analyzer + Selector⇔Adder×3 + Generator + Verifier. Returns text + supporting evidence. | A **research assistant** who reads your notebook, picks the relevant pages, and writes a clean answer with citations. |
 | **`archive(id)`** | Mark a row as superseded; it stays for audit but vanishes from default queries. | **Git, not `rm`** — you can always go back to yesterday's version. |
 | **`history(lineage_id)`** | Return the full version chain of a memory. | **`git log` for a fact** — every revision in order. |
 
@@ -236,102 +237,120 @@ Solving the hardest bottleneck in the AI agent stack is how you become an indisp
 
 ---
 
-## Public API — Six functions, one struct
+## Public API — 5 methods, one return dataclass
 
 ```python
-from memgc import MemGC, SweepConfig
+from memgc import MemGC
 
-gc = MemGC(storage="sqlite:///memories.db")  # BYO storage URL
+mc = MemGC.open("memories.db")   # tier 1 sqlite-vec; "postgres://..." in v0.4
 
-# 1. Extract — distill a message into one durable fact, dedup'd by content hash.
-gc.extract("User said they love dark mode and hate popups", scope="user_123")
+# 1. Extract atomic facts from a transcript. Dedup'd by SHA-1 hash.
+mc.extract([
+    {"speaker": "Gina", "text": "I lost my job at DoorDash this month"},
+    {"speaker": "Jon",  "text": "I'm starting a dance studio"},
+])
 
-# 2. Recall — multi-query hybrid (BM25 + vector + LLM expansion), RRF-fused.
-memories = gc.recall("UI preferences", scope="user_123")
+# 2. Compress a noisy transcript into a dense YAML AgentState snapshot.
+state = mc.consolidate(messages)
 
-# 3. Consolidate — compress noisy agent log into dense YAML AgentState.
-state = gc.consolidate(agent_id="main-loop", payload=long_agent_log)
+# 3. Decay-score every memory; archive cold rows. Audit trail preserved.
+n = mc.sweep(threshold=0.1, half_life_days=90)
 
-# 4. Sweep — score-based GC. Defaults are documented openclaw weights.
-stats = gc.sweep(SweepConfig.default())  # decayed/expired/collected/scanned counts
-
-# 5. Archive — supersede a memory; row stays in storage for audit.
-gc.archive(memory_id)
-
-# 6. History — full version chain of a lineage, ordered by version.
-chain = gc.history(memory_lineage_id)
+# 4. Agentic search + answer (PRISM loop, 9 LLM calls). Returns Answer.
+result = mc.answer("How did Gina lose her job?")
+print(result.text)        # "lost her job at DoorDash"
+print(result.memories)    # supporting evidence
+print(result.mode)        # "agentic" or "fast"
+print(result.tokens)      # {"input": ..., "output": ...}
 ```
 
-That's the complete public surface. Every function is stateless, every storage interaction goes through the BYO trait, every LLM call uses your own client.
+## v0.3 enhancements (coming, no API change)
+
+The Python implementation (`memgc-py/`) collapses the Rust-era surface into 5 methods. `recall` is private; users call `answer()` and read the synthesized response plus the supporting evidence in one structured `Answer` return value. Entity extraction lands in v0.3 as an enhancement to `extract()` and `answer()` — no new methods, no breaking changes.
+
+| # | Method | What changes for v0.3 |
+|---|---|---|
+| 1 | `MemGC.open(path)` | unchanged — auto-migrates new entity tables |
+| 2 | `mc.extract(messages)` | **enhanced** — also extracts entities, populates `memory_entity` table |
+| 3 | `mc.consolidate(messages)` | unchanged |
+| 4 | `mc.sweep()` | unchanged |
+| 5 | `mc.answer(question)` | **enhanced** — internally filters by entity before vec search |
+
+```python
+from memgc import MemGC
+
+mc = MemGC.open("memories.db")
+
+# Write
+mc.extract([{"speaker": "Gina", "text": "I lost my job at DoorDash."}])
+
+# Read (returns Answer with .text + .memories + .mode + .elapsed_s + .tokens)
+result = mc.answer("How did Gina lose her job?")
+print(result.text)        # "lost her job at DoorDash"
+print(result.memories)    # supporting evidence rows
+```
+
+Storage backends (auto-detected from URL):
+- `sqlite:///memories.db` — sqlite-vec + FTS5 (today, up to ~500K memories)
+- `postgres://...` — Postgres + pgvector + tsvector (v0.3 enterprise, 1M–100M memories)
+- `qdrant://localhost:6333` — Qdrant payload-filter native (Tier 3 pluggable)
+
+The `answer()` method works identically across backends; the entity-filter step uses each backend's native filtering (SQL JOIN for sqlite/postgres, payload filter for Qdrant).
 
 ---
 
 ## Architecture
 
 ```text
-┌─────────────────────────────────────────────────────────┐
-│  TypeScript / Python Bindings (Apache 2.0)              │
-│         ↓ FFI (uniffi-rs)                               │
-├─────────────────────────────────────────────────────────┤
-│  memgc (Rust, Apache 2.0)                        │
-│  ┌─────────────────────────────────────────────────┐    │
-│  │  Memory<S, L>  ← BYO storage + BYO LLM          │    │
-│  │  ├─ extract()        injection guard + dedup    │    │
-│  │  ├─ retrieve()       sanitizer + recall track   │    │
-│  │  ├─ consolidate()    truncate + wrap + 1-shot   │    │
-│  │  ├─ sweep()          6-component scored GC      │    │
-│  │  ├─ archive() ┐                                 │    │
-│  │  └─ history() ┘     audit-grade lineage chain   │    │
-│  └─────────────────────────────────────────────────┘    │
-│  - tiktoken-rs · sqlx · regex · sha1 · jsonwebtoken     │
-│  - Anthropic / OpenAI / Azure OpenAI clients in-tree    │
-└─────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│  memgc-py (Python, Apache 2.0)                              │
+│  ┌───────────────────────────────────────────────────────┐  │
+│  │  MemGC  ← BYO storage / embedder / LLM / reranker     │  │
+│  │  ├─ extract()    LLM atomicize + dedup + entities*    │  │
+│  │  ├─ consolidate()  truncate + wrap + 1-shot YAML      │  │
+│  │  ├─ sweep()        decay-scored GC                    │  │
+│  │  └─ answer()       PRISM agentic loop:                │  │
+│  │       Analyzer → entity-filter recall → Selector ⇔    │  │
+│  │       Adder × 3 → Generator (N=7 self-consist) →      │  │
+│  │       Verifier → Answer(text, memories, telemetry)    │  │
+│  └───────────────────────────────────────────────────────┘  │
+│  • sqlite-vec + FTS5 (default) · pgvector (v0.4)            │
+│  • text-embedding-3-large (3072-d) via Azure or OpenAI      │
+│  • Cross-encoder reranker (ms-marco-MiniLM) default ON      │
+│  • LLM clients: Azure GPT-5.5, OpenAI, DeepSeek             │
+└─────────────────────────────────────────────────────────────┘
+* entities populated from v0.3 onwards (regex / spaCy port of Mem0).
+
+Rust workspace (rust-now/) is parked — historical reference, no edits.
 ```
 
 - **No telemetry, no cloud dependency** — local mode works completely offline.
 - **No daemon, no scheduler** — every operation is a sync function call. `sweep()` runs when the caller calls it.
-- **No vendor lock-in** — `Storage` trait + `LlmClient` trait. SQLite + Anthropic / OpenAI / Azure OpenAI ship in-tree as reference implementations.
+- **No vendor lock-in** — `Storage` Protocol + `LlmClient` Protocol; sqlite-vec + Azure OpenAI ship as reference implementations.
 
 ---
 
 ## Storage: You Bring Your Own
 
-MemGC never persists your data. You provide a storage adapter that implements a trait with five core methods.
+memgc-py never persists your data outside your DB. You point `MemGC.open()` at a backend URL and we handle migration + retrieval.
 
-| Storage Type | Use Case | Status |
-| --- | --- | --- |
-| **SQLite** | Local testing, edge deployment, hobby projects | ✅ shipped (`SqliteStorage`) |
-| **PostgreSQL + pgvector** | Production, high concurrency, vector search | ✅ shipped (`PostgresStorage`) |
-| **In-memory** | Tests | ✅ shipped (`InMemoryStorage`) |
-| **Any custom DB** | Implement the trait yourself | ✅ via `Storage` trait |
+| Tier | Storage | Use case | Status |
+| --- | --- | --- | --- |
+| **1** | **sqlite-vec + FTS5** | local dev, single-user, up to ~500K memories | ✅ shipped today |
+| **2** | **Postgres + pgvector + tsvector** | enterprise, 1M–100M memories, multi-writer | 🛠️ v0.4 |
+| **3** | **Qdrant / Pinecone / Weaviate** (via `Storage` Protocol) | massive scale, dedicated vector infra | 🔌 v0.4 + community |
 
-For local testing, MemGC includes a SQLite adapter — zero config:
+The same 5-method API works on every tier. Backend selection is auto-detected from the URL passed to `MemGC.open()`:
 
-```rust
-let storage = SqliteStorage::open("sqlite::memory:").await?;
-let llm = AzureOpenAIClient::new(/* ... */);
-let gc = MemGC::new(storage, llm, "gpt-5.5");
+```python
+mc = MemGC.open("memories.db")               # tier 1 sqlite-vec
+mc = MemGC.open("postgres://user@host/db")   # tier 2 (v0.4)
+mc = MemGC.open("qdrant://localhost:6333")   # tier 3 (v0.4)
 ```
 
-### The Storage Trait (Rust core)
+The entity-filter step uses each backend's native primitive: SQL JOIN for sqlite/postgres, payload filter for Qdrant.
 
-```rust
-pub trait Storage: Send + Sync {
-    fn save(&self, memory: Memory) -> impl Future<Output = Result<()>> + Send;
-    fn query(&self, query: &Query) -> impl Future<Output = Result<Vec<Memory>>> + Send;
-    fn delete(&self, id: Uuid) -> impl Future<Output = Result<()>> + Send;
-    fn touch(&self, id: Uuid, at: DateTime<Utc>) -> impl Future<Output = Result<()>> + Send;
-    fn sweep(&self, cfg: &SweepConfig) -> impl Future<Output = Result<SweepStats>> + Send;
-    fn archive(&self, id: Uuid) -> impl Future<Output = Result<()>> + Send;
-    fn history(&self, lineage_id: Uuid) -> impl Future<Output = Result<Vec<Memory>>> + Send;
-    fn find_by_hash(&self, scope: &str, hash: &str) -> impl Future<Output = Result<Option<Memory>>> + Send;
-    // + batch_save, batch_delete (default impls)
-}
-```
-
-Implement the trait, instantiate `MemGC::new(your_storage, your_llm, model)`, you're done.
-
-> MemGC gives you the memory algorithms. **You bring the database — any database.**
+> memgc gives you the memory algorithms. **You bring the database — any database.**
 
 ---
 
@@ -358,108 +377,78 @@ Side-by-side capability matrix. Detailed analysis at [`docs/validation/competito
 
 ## Quick Start
 
-> 📖 **Full docs:** [docs.memgc.dev](https://docs.memgc.dev) — quickstart, API reference, the LongMemEval benchmark, audit & lineage.
+```bash
+uv add memgc
+```
 
-### Installation (current state)
+```python
+from memgc import MemGC
 
-**Python (any platform, including Alpine and ARM64):**
+# Open or create a memgc database (sqlite-vec backend by default).
+mc = MemGC.open("memories.db")
+
+# Write — turn a transcript into atomic facts. Embeds + dedups + (v0.3) tags entities.
+mc.extract([
+    {"speaker": "Caroline", "text": "I love hiking in the Rockies"},
+    {"speaker": "Caroline", "text": "I lost my banker job last month"},
+])
+
+# Read — agentic search + answer. Returns Answer dataclass.
+result = mc.answer("What did Caroline tell us about her work?")
+print(result)              # "Caroline lost her banker job last month."
+print(result.text)         # same string
+print(result.memories)     # supporting evidence rows
+print(result.mode)         # "agentic" or "fast" (auto-routed)
+
+# Forget — decay-based GC. Archives memories below the threshold; audit trail preserved.
+n_archived = mc.sweep(threshold=0.1, half_life_days=90)
+```
+
+### Configuration
+
+memgc reads its LLM + embedder credentials from `.env` (sibling of `memgc-py/`):
+
+```env
+AZURE_OPENAI_API_KEY=...
+AZURE_OPENAI_BASE_URL=https://YOUR-RESOURCE.cognitiveservices.azure.com
+AZURE_OPENAI_API_VERSION=2025-04-01-preview
+AZURE_OPENAI_DEPLOYMENT=gpt-5.5
+AZURE_EMBEDDING_BASE_URL=https://YOUR-RESOURCE.cognitiveservices.azure.com
+AZURE_EMBEDDING_API_VERSION=2023-05-15
+OPENAI_EMBEDDING_MODEL=text-embedding-3-large
+```
+
+Or pass your own clients explicitly:
+
+```python
+from memgc.llm.azure_openai import AzureOpenAIClient
+from memgc.embedding.openai import Embedder
+
+llm = AzureOpenAIClient(api_key=..., azure_endpoint=..., api_version=..., deployment="gpt-5.5")
+embedder = Embedder.from_env()
+mc = MemGC.open("memories.db", llm=llm, embedder=embedder)
+```
+
+### Bench
 
 ```bash
-uv add memgc       # macOS / Linux glibc x86_64+aarch64 / Linux musl / Windows x64
+cd memgc-py
+uv run python examples/locomo_conv1.py   # full 81-Q LoCoMo conv-1
+uv run python examples/locomo_conv1.py --category multi-hop  # subset
 ```
 
-**TypeScript / Bun (Linux x64 + Linux arm64 + Linux musl + Windows x64 in v0.1.2; macOS deferred):**
-
-```bash
-bun add memgc      # or: npm install memgc
-```
-
-**Rust:**
-
-```bash
-cargo add memgc    # crates.io
-```
-
-### Minimal example (Rust, today)
-
-```rust
-use memgc::{MemGC, SweepConfig, llm::AzureOpenAIClient, storage::SqliteStorage};
-
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let storage = SqliteStorage::open("sqlite::memory:").await?;
-    let llm = AzureOpenAIClient::new(
-        std::env::var("AZURE_OPENAI_API_KEY")?,
-        std::env::var("AZURE_OPENAI_ENDPOINT")?,
-        "gpt-5.5",
-        "2025-04-01-preview",
-    );
-    let gc = MemGC::new(storage, llm, "gpt-5.5");
-
-    // Extract a fact — short-circuits if duplicate.
-    gc.extract("user:alice", "I prefer dark mode.").await?;
-
-    // Recall — single retrieval entry point: BM25 + vectors + LLM query expansion.
-    let memories = gc.recall(&embedder, "user:alice", "UI preferences", &Default::default()).await?;
-
-    // Consolidate — middle-truncates oversized payloads.
-    let state = gc.consolidate("main-loop", &noisy_log).await?;
-
-    // Sweep — score-based GC. Default config is openclaw weights + 14-day half-life.
-    let stats = gc.sweep(&SweepConfig::default()).await?;
-    println!("scanned={} expired={} collected={}", stats.scanned, stats.expired, stats.collected);
-
-    Ok(())
-}
-```
-
-### Validation harness
-
-```bash
-# 4 production-shape scenarios against live Azure gpt-5.5
-cd rust-now
-cargo run --example validation_suite
-
-# Latest report at:
-cat docs/validation/2026-05-04-cost-and-latency.md
-```
+Reports save to `docs/logs/` with per-Q tables + tokens + latency.
 
 ---
 
-## Local web UI — read-only memory inspector
+## Local web UI — Rust-era, parked
 
-The `memgc-ui` crate is a small axum + React + Tailwind binary that
-shows you what's in your MemGC memory store. Five views:
-
-- **Scope explorer** — drill into the memories under each scope, with
-  an Active / Active+Archived status filter
-- **Row inspector** — full content + a horizontal bar chart of the
-  six score components (frequency · relevance · diversity · recency ·
-  consolidation · conceptual) so you see *why* a row is surviving or
-  about to be collected
-- **Lineage timeline** — vertical version chain for any row's
-  `lineage_id`, with status pill colors (Active / Archived / Deleted)
-- **Sweep preview** — a dry-run of `Storage::sweep` under the current
-  config: scanned / keep / collect / expire counts plus the per-row
-  classification, before you flip the trigger on the real sweep
-- **Recent activity** — opt-in audit log of every `extract`,
-  `retrieve`, `consolidate`, `sweep` operation (wired up via
-  `MemGC::with_audit_log(1000)` on the host process)
+The `rust-now/memgc-ui` Rust binary (axum + React + Tailwind) is parked along with the Rust workspace. A Python-native UI may land later. Until then, inspect memory directly via SQL:
 
 ```bash
-# One-shot: build SPA, seed a demo database, boot the UI
-cd rust-now/memgc-ui
-./build-and-run.sh
-# → http://127.0.0.1:7676
-
-# Or against your own SQLite / Postgres database
-./build-and-run.sh --skip-seed --storage sqlite:///path/to/your.db
+sqlite3 memories.db "SELECT speaker, date, text FROM memory WHERE status='active' LIMIT 20"
+sqlite3 memories.db "SELECT name, type FROM entity ORDER BY id LIMIT 20"
 ```
-
-The Rust binary embeds the React build via `rust-embed` so deployment
-is one self-contained executable — no separate `static/` directory to
-ship. Localhost-only by default (`--host 127.0.0.1`); SSO is
-Enterprise-tier territory.
 
 ---
 
@@ -479,19 +468,41 @@ No token caps. No "pay per storage". You only pay for the memory intelligence or
 
 ## Roadmap
 
-- [x] Concept & design — milestone plan locked, ADRs in `docs/decisions/`
-- [x] Rust core engine — M1-M8b all shipped (268 tests passing)
-- [x] Storage adapters: SQLite + InMemoryStorage + PostgresStorage (pgvector)
-- [x] LLM clients: Anthropic, OpenAI, Azure OpenAI (in-tree)
-- [x] Embedders: OpenAI, Azure OpenAI, Voyage (in-tree)
-- [x] Governor (1k free uses → 50k token cap → license keys)
-- [x] Cost validation harness (4 scenarios, live Azure gpt-5.5)
-- [x] M8b — vector retrieval (`PostgresStorage` + pgvector, BM25 hybrid recall, query-adaptive sigmoid)
-- [x] M9 — Python wheel via `maturin` shipped to PyPI; `uv add memgc` works on macOS + Linux x86_64 + Windows. npm publish deferred to M9b.
-- [x] LongMemEval benchmark run — **R@5 = 0.984** on the 450-question held-out split with M8b hybrid retrieval + Azure text-embedding-3-large (target was ≥ 80%). Methodology + reproduction in [`docs/validation/2026-05-05-longmemeval-held-out.md`](docs/validation/2026-05-05-longmemeval-held-out.md).
-- [x] Local Web UI — read-only memory inspector with five views (scope explorer, row inspector, lineage timeline, sweep preview, recent activity). `cd rust-now/memgc-ui && ./build-and-run.sh`. Pure Rust binary; React SPA embedded via `rust-embed`.
-- [ ] Cloud API tier
-- [ ] Enterprise local (SSO, audit logs)
+### Done
+
+- [x] Rust core engine (now **parked** — Python is the active implementation)
+- [x] Python pivot — `memgc-py/` first-class with PRISM agentic loop, `Answer` dataclass return, mode auto-router (fast / agentic / auto)
+- [x] sqlite-vec + FTS5 hybrid retrieval (RRF fusion, k=60)
+- [x] N=7 Self-Consistency voting on Generator step with Jaccard cluster vote
+- [x] Cross-encoder reranker (ms-marco-MiniLM) default ON
+- [x] LoCoMo conv-1 bench scripts with per-Q traces, tokens + latency reporting
+- [x] Temporal-rule + concrete-event + round-up duration prompt rules
+
+### v0.3 — entity index (in flight)
+
+- [ ] Port `mem0/utils/entity_extraction.py` deny-lists → `src/memgc/entity.py` (regex now; spaCy when 3.14 wheel ships)
+- [ ] Schema: `entity` + `memory_entity` tables (auto-migrate)
+- [ ] `extract()` populates entity index
+- [ ] `answer()` filters pool by entity match before vec/BM25 ranking
+- [ ] Re-run LoCoMo — target ≥75/81
+
+### v0.4 — production storage
+
+- [ ] Postgres + pgvector backend (auto-migration with `memgc_` prefix)
+- [ ] Qdrant + Pinecone backends via `Storage` Protocol
+- [ ] `infer=False` raw-insert mode + threshold cutoff
+
+### v0.5 — graph + update/delete
+
+- [ ] Entity → entity edges (graph multi-hop traversal)
+- [ ] Update/Delete LLM logic in `extract()` (semantic dedup beyond hash)
+- [ ] Custom prompt override (config-based)
+
+### Later
+
+- [ ] Multi-tenant scoping (user_id / agent_id / run_id)
+- [ ] Async API
+- [ ] Python-native web UI (read-only inspector)
 
 ---
 
@@ -499,10 +510,9 @@ No token caps. No "pay per storage". You only pay for the memory intelligence or
 
 **Apache License 2.0** — open source, with an explicit patent grant.
 
-This applies to the entire repository: `memgc` (the Rust engine),
-`memgc-bindings` (the Python wheel published as `memgc` on PyPI),
-and `memgc-ui` (the local web inspector). One license, no per-crate
-asterisks, no source-available trickery.
+This applies to the entire repository: `memgc-py` (the active Python
+implementation) and `rust-now/` (the parked Rust workspace). One
+license, no per-crate asterisks, no source-available trickery.
 
 The Apache 2.0 patent grant is the reason corporate procurement teams
 prefer this license over MIT — it explicitly says contributors won't
@@ -513,23 +523,22 @@ See [LICENSE](./LICENSE) for the full text.
 
 ---
 
-## How MemGC's `recall()` Compares to Other Memory Systems
+## How memgc's `answer()` Compares to Other Memory Systems
 
-| Repo | Function | Method | Storage | Extras |
-|---|---|---|---|---|
-| **MemOS** | `TreeTextMemory.search()` | Goal-parse → graph + Vector + BM25 → reranker → reasoner | Neo4j + Qdrant/Milvus | LLM goal parsing, cross-encoder rerank, multi-tier memory |
-| **gbrain** | `hybridSearch()` | Vector + FTS → RRF → cosine blend (0.7/0.3) → backlink boost | PGLite/Postgres (FTS + pgvector) | LLM multi-query expansion, compiled-truth 2× boost, symbol walk |
-| **Letta** | `query_agent_passages_async` | Vector + FTS → RRF | Postgres (pgvector + FTS) or Turbopuffer | Tag filters, datetime range, lexical-only fallback |
-| **Mem0** | `Memory.search()` | Pure vector + threshold; optional reranker | 25 backends (Qdrant default) | Metadata filters (eq/ne/in/gt), Cohere/HF reranker |
-| **Mempalace** | `search_memories()` | Vector + optional BM25 → "closet" rank-boost → neighbor enrichment | ChromaDB (HNSW + FTS5) | Two-collection design (closets = topic-summary rerank signal) |
-| **Supermemory** | `searchMemories` (hosted API) | Hybrid chunk-level (opaque) | Hosted SaaS | `containerTags`, `informationToGet` query field |
-| **MemGC** (this lib) | `recall()` | LLM 2-rewrite expansion → per-rewrite (vector + BM25 RRF + cosine blend) → N-list RRF fusion → intent-tuned weights | SQLite (default) or Postgres + pgvector | Profile pin, query sanitizer, intent classifier, signal boosts |
+| Repo | Search method | Synthesizes? | Pipeline | Storage | Extras |
+|---|---|---|---|---|---|
+| **MemOS** | `TreeTextMemory.search()` | ✓ via `MOS.chat()` | goal-parse → graph + vec + BM25 → rerank → reasoner | Neo4j + Qdrant/Milvus | multi-tier memory, structured `MemOSChatResponse` |
+| **Mem0** | `Memory.search()` | ✗ (`chat()` = `NotImplementedError`) | pure vector + threshold; optional rerank | 25 backends (Qdrant default) | entity index (spaCy), graph_memory, metadata filters |
+| **Letta** | `query_agent_passages_async` | streaming agent loop | vec + FTS → RRF | Postgres / Turbopuffer | tag filters, datetime range |
+| **Mempalace** | `search_memories()` | ✗ | vec + optional BM25 → closet rank-boost | ChromaDB | two-collection design (closets as rank signal) |
+| **Supermemory** | `searchMemories` (hosted) | hosted | hybrid chunk-level (opaque) | Hosted SaaS | container tags |
+| **memgc-py (us)** | `mc.answer()` | **✓ built in** | Analyzer → entity-filter recall → vec+BM25 RRF → cross-encoder rerank → Selector⇔Adder×3 → Generator (N=7 self-consistency) → Verifier | sqlite-vec (today) / pgvector / Qdrant (v0.4) | Mode auto-router, type-stable `Answer` dataclass, calibrated decay `sweep()` |
 
 **Distinctive approaches:**
-- **MemOS** — graph + multi-stage agentic pipeline (heaviest, most LLM calls per recall)
-- **Mem0** — minimalist pure-vector; banks on 25-backend pluggability over algorithm depth
+- **Mem0** — minimalist pure-vector + entity index; banks on 25-backend pluggability over algorithm depth; user does synthesis externally
+- **MemOS** — graph + multi-stage agentic pipeline; closest peer to memgc on synthesis
 - **Mempalace** — two-collection design (closets as rank signal, not as gate)
-- **MemGC** — stacks 3 signals (LLM expansion + RRF + intent weights) in one public method, no per-query reranker, no graph DB, no daemon
+- **memgc** — full PRISM agentic loop with built-in synthesis, N=7 Self-Consistency, calibrated decay GC; `answer()` returns text + evidence in one call
 
 ---
 

@@ -169,10 +169,19 @@ def main() -> int:
         default=None,
         help="Dump full per-Q JSON trace to this directory (one file per Q).",
     )
+    parser.add_argument(
+        "--qids",
+        type=str,
+        default=None,
+        help="Comma-separated Q indices (1-based) to run, e.g. '40,41,44,45'.",
+    )
     args = parser.parse_args()
     trace_dir = Path(args.trace_dir) if args.trace_dir else None
     if trace_dir:
         trace_dir.mkdir(parents=True, exist_ok=True)
+    qid_filter = (
+        {int(x) for x in args.qids.split(",")} if args.qids else None
+    )
 
     with open(DATASET) as f:
         data = json.load(f)
@@ -229,7 +238,12 @@ def main() -> int:
     wanted = (
         set(SCORED_CATEGORIES) if args.category == "all" else {NAME_TO_CODE[args.category]}
     )
-    questions = [qa for qa in conv["qa"] if qa["category"] in wanted]
+    all_filtered = [qa for qa in conv["qa"] if qa["category"] in wanted]
+    # Q-id filter (1-based across the SCORED set, matching previous bench output).
+    if qid_filter is not None:
+        questions = [qa for i, qa in enumerate(all_filtered, 1) if i in qid_filter]
+    else:
+        questions = all_filtered
     if args.limit:
         questions = questions[: args.limit]
 
@@ -257,7 +271,6 @@ def main() -> int:
         try:
             result = mc.answer(
                 qa["question"],
-                mode="agentic",  # apples-to-apples bench: always full PRISM
                 verbose=args.verbose,
                 trace_path=trace_path,
             )
@@ -278,7 +291,7 @@ def main() -> int:
             overall_correct += 1
             correct_by_cat[cat] += 1
 
-        sym = "OK " if is_correct else " X "
+        sym = "[CORRECT ✅]" if is_correct else "[WRONG ❌]"
         gold_short = _gold_to_str(qa["answer"])[:40]
         pred_short = predicted[:40]
         print(
@@ -295,7 +308,7 @@ def main() -> int:
     print()
     print("=== PREDICTIONS vs GOLD ===")
     for i, (qa, predicted, is_correct) in enumerate(qa_results, 1):
-        ok = "OK" if is_correct else " X"
+        ok = "CORRECT ✅" if is_correct else "WRONG ❌"
         cat = CATEGORY_NAME[qa["category"]]
         gold = _gold_to_str(qa["answer"])
         print()

@@ -13,7 +13,6 @@ from pydantic import BaseModel, Field
 EMBEDDING_DIM = 3072  # text-embedding-3-large
 
 Status = Literal["active", "archived"]
-Mode = Literal["fast", "agentic", "auto"]
 
 
 class Memory(BaseModel):
@@ -51,7 +50,6 @@ class Answer:
     Attributes:
         text: The synthesized answer string.
         memories: The supporting memories used as evidence.
-        mode: Which path produced the answer (``"fast"`` or ``"agentic"``).
         elapsed_s: Wall-clock seconds for the call.
         tokens: ``{"input": int, "output": int}`` LLM token usage.
 
@@ -61,7 +59,6 @@ class Answer:
 
     text: str
     memories: list[Memory] = field(default_factory=list)
-    mode: Literal["fast", "agentic"] = "agentic"
     elapsed_s: float = 0.0
     tokens: dict[str, int] = field(default_factory=lambda: {"input": 0, "output": 0})
 

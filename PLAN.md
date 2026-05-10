@@ -446,6 +446,246 @@ The riskiest part of M3. Cannot be answered up front — needs iteration on a re
 
 ---
 
+## v0.3 spec — entity-index "library system" (mirrors Mem0)
+
+**Why:** flat hybrid retrieval (vec + BM25) hits a ceiling on questions like
+"How did Gina promote her store?" where the gold answer requires recalling
+multiple memories that don't lexically share keywords with the question.
+Mem0 hits 91.6% partly because they index entities and filter on them before
+semantic search. We will copy this approach.
+
+**Scope:** add an entity-extraction step at ingest and an entity-filtered
+retrieval mode at query. Same end-to-end API surface (`extract` /
+`consolidate` / `sweep` / `answer`); no breaking changes.
+
+### Schema additions
+
+```sql
+CREATE TABLE entity (
+    id    INTEGER PRIMARY KEY AUTOINCREMENT,
+    name  TEXT NOT NULL,        -- e.g. "Gina", "DoorDash", "dance studio"
+    type  TEXT NOT NULL,        -- "person" | "place" | "organization" | "thing" | "event"
+    UNIQUE(name, type)
+);
+
+CREATE TABLE memory_entity (
+    memory_id  TEXT NOT NULL,
+    entity_id  INTEGER NOT NULL,
+    PRIMARY KEY(memory_id, entity_id),
+    FOREIGN KEY(memory_id) REFERENCES memory(id) ON DELETE CASCADE,
+    FOREIGN KEY(entity_id) REFERENCES entity(id)
+);
+
+CREATE INDEX idx_memory_entity_eid ON memory_entity(entity_id);
+```
+
+### Extraction approach (copy Mem0)
+
+Mem0 uses **spaCy** (NLP library), not an LLM, for entity extraction. Cheap
+and deterministic. Extracts:
+- Proper nouns (capitalized multi-word: "DoorDash", "New York")
+- Quoted text (titles, specific terms)
+- Noun compounds (e.g. "dance studio", "online store")
+- Filters out generic heads ("thing", "stuff", "item") and circumstantial
+  modifiers ("solo", "team", "first") via Mem0's deny-lists.
+
+See ``mem0/utils/entity_extraction.py`` in the Mem0 repo for the exact
+deny-lists and extraction logic. We will mirror those vocabularies.
+
+**Dependency:** ``spacy>=3.7`` plus the ``en_core_web_sm`` model (~12MB).
+
+### Pipeline changes
+
+```
+extract.py (write side)
+  for each memory text:
+      memory   = Memory(text=...)
+      entities = spacy_extract(text)      # NEW
+      storage.insert(memory, entities)    # NEW signature
+
+storage.py (read side)
+  search_hybrid(query_embedding, query_text, k, *, entities=None)
+      WHERE m.status='active'
+      AND   m.id IN (SELECT memory_id FROM memory_entity
+                     WHERE entity_id IN (...) )    -- if entities provided
+      ORDER BY RRF score
+      LIMIT k
+
+agent/prism.py (analyzer side)
+  Analyzer LLM now also returns: ``entities`` list per sub-Q
+  PrismAgent passes those entities through to mc._recall(speaker=, entities=)
+```
+
+### Expected lift on LoCoMo
+
+| Question | Today | With entity index |
+|---|---|---|
+| Q06 "How did Gina promote her store?" | ✗ (artist memory dropped) | ✓ — entity {Gina, store} surfaces all promotion memories |
+| Q40 "Gina's favorite dance style?" | ✗ "Not Answerable" | ✓ — entity {Gina, dance} surfaces "contemporary" memory |
+| Q11 "How long for Jon to open studio?" | ✗ (wrong anchor) | ✓ — entity {Jon, studio} gives all his dated milestones |
+| Q44 "What do dancers in photo represent?" | ✗ wrong abstraction | ✓ — entity {dancers, photo} narrows pool |
+
+Realistic estimate: **+10-15 pts overall** on LoCoMo conv-1, putting us in
+the same band as Mem0/MemMachine/Backboard.
+
+### Implementation milestones
+
+1. Add ``spacy>=3.7`` + ``en_core_web_sm`` to ``pyproject.toml``.
+2. Create ``src/memgc/entity.py`` mirroring Mem0's deny-lists and extraction.
+3. Migrate schema: add ``entity`` + ``memory_entity`` tables. Migration runs
+   automatically on ``MemGC.open()`` if tables don't exist.
+4. Update ``extract.py`` to extract + persist entities per memory.
+5. Update ``Storage.search_hybrid`` with optional ``entities`` filter.
+6. Update ``ANALYZER_PROMPT`` to emit ``entities`` per sub-Q.
+7. Update ``PrismAgent._build_pool`` to pass entities through.
+8. Tests: round-trip insert/retrieve with entities, filter accuracy.
+9. Re-run LoCoMo conv-1; compare to v0.2 baseline.
+
+### Out of scope for v0.3 (defer to v0.4+)
+
+- Knowledge-graph multi-hop traversal (entity → entity edges).
+- Entity disambiguation across speakers (e.g. "Mike" might be 2 different people).
+- Cross-conversation entity linking.
+
+These add power but require significantly more engineering. v0.3 is the
+minimal "copy Mem0" step.
+
+---
+
+## v0.3.5 spec — category tags + question-type filter
+
+> **STATUS: REVERTED 2026-05-10** — bench regressed -7 Qs (60/81 → 53/81).
+> Single-hop dropped 30/44 → 21/44. Category is too soft a signal — Analyzer
+> guesses wrong on descriptive/quote/aspirational answers, narrowing the
+> pool to a non-empty-but-wrong set so the empty-pool fallback never
+> triggers. Code, schema column, classifier, and Analyzer field all
+> deleted per the "regresses scores → remove it" hard rule. See
+> `docs/logs/conv1-full-2026-05-10-53of81-v0.3.5.md` for the diagnosis.
+> The spec below is preserved as a historical record of what was tried.
+
+**Why:** v0.3 entity index closes the lexical-mismatch failure (Pattern A:
+Q40 "favorite dance style" → Contemporary). It does NOT close the
+"Selector picks wrong of multiple valid memories" failure (Pattern B:
+Q44 "What do dancers in photo represent?" gold "performing at festival",
+pred "Finding Freedom"). Both candidates were factually true; gold just
+wanted a different one. The fix is to give the Selector a categorical
+signal so it can distinguish "the photo's CONTEXT" from "the dance
+performed in the photo".
+
+**Scope:** add a per-memory `category` tag at write time. At query time,
+the Analyzer also classifies the question type and the Selector
+prefilters the pool by matching tags before its semantic pass.
+
+### Schema additions
+
+```sql
+ALTER TABLE memory ADD COLUMN category TEXT;     -- nullable for backfill
+CREATE INDEX IF NOT EXISTS idx_memory_category ON memory(category);
+```
+
+Categories (controlled vocabulary):
+
+| Tag | Meaning | Examples |
+|---|---|---|
+| `event` | Something that happened, often dated | "lost his job at DoorDash", "performed at festival" |
+| `preference` | Likes / dislikes / favorite | "likes contemporary dance", "prefers indoor gym" |
+| `attribute` | Stable property of an entity | "Gina is a fashion designer", "Jon owns a studio" |
+| `decision` | Choice / plan / commitment | "decided to start a business", "agreed to dance Friday" |
+| `quote` | Direct utterance worth preserving | "It's the key to making them feel welcome" |
+| `relationship` | Inter-entity connection | "Gina is Jon's friend", "they performed together" |
+| `description` | Visual / sensory description | "looks graceful", "in a cozy oasis" |
+| `aspiration` | Hopes / dreams / future plans | "wants to expand the studio" |
+
+### Extraction approach (extract())
+
+Two implementations to consider:
+
+**Option A — LLM classification (more accurate)**
+- Add 1 LLM call per session: classify each extracted fact into one of the
+  8 tags. Returns `{"tag": "event"|"preference"|...}` per fact.
+- Cost: +1 LLM call per session × N facts (cheap with batching).
+- Benefit: high accuracy.
+
+**Option B — Regex heuristics (cheaper)**
+- Map signal words → tags:
+  - "favorite/loves/prefers/likes" → preference
+  - "decided/agreed/plans/will" → decision
+  - "lost/started/won/performed/visited" → event
+  - "is/has/owns" → attribute
+  - quoted text → quote
+- Cost: zero LLM. Pure regex.
+- Benefit: fast. Risk: misclassification on subtle phrasing.
+
+**Recommended: A** (per "ignore pricing, max power" rule).
+
+### Pipeline changes
+
+```
+extract.py (write side)
+  for each fact:
+      classify_category_via_llm(fact_text) -> tag
+      memory.category = tag
+      storage.insert(memory, entities=..., category=tag)
+
+agent/prism.py (analyzer side)
+  Analyzer prompt now ALSO outputs `expected_category` per sub-Q:
+    "What is X's favorite Y?" -> expected_category = "preference"
+    "When did X happen?" -> expected_category = "event"
+    "What do X think?" -> expected_category = "quote"|"preference"
+  
+  Selector pre-filter: when sub-Q has expected_category, narrow pool
+  to memories with matching category BEFORE semantic Selector pass.
+  
+  If filter empties the pool, fall back to unfiltered (graceful).
+```
+
+### Storage API
+
+```python
+def search_hybrid(
+    self,
+    query_embedding: list[float],
+    query_text: str,
+    k: int,
+    rrf_k: int = 60,
+    *,
+    speaker: str | None = None,
+    entity_ids: list[int] | None = None,
+    category: str | None = None,    # NEW
+) -> list[tuple[str, float]]: ...
+```
+
+### Expected lift
+
+| Question | Today (post-v0.3) | With v0.3.5 |
+|---|---|---|
+| Q44 "what do dancers in photo represent?" | ✗ "Finding Freedom" | ✓ "performing at festival" (category=event filter) |
+| Q49 "what makes Gina's store special?" | ✗ "cozy and inviting space" | ✓ "space, furniture, and decor" (category=description filter) |
+| Q61 "what does Jon's dance make him?" | ✗ "receive compliments" | ✓ "happy" (category=preference filter) |
+| Q79 "what makes Jon a perfect mentor?" | ✗ "puts work into studio" | ✓ "positivity and determination" (category=attribute filter) |
+
+Estimated **+4 to +6 questions** on LoCoMo conv-1.
+
+### Implementation milestones
+
+1. Add `category` column to memory table (nullable, backfill-friendly).
+2. Add LLM-based classifier (1 call per session, classifies all facts at once).
+3. Update `extract()` to populate `category` per memory.
+4. Update `Storage.search_hybrid` with optional `category` filter.
+5. Update `ANALYZER_PROMPT` to emit `expected_category` per sub-Q.
+6. Update `PrismAgent._build_pool` to pass category through.
+7. Backfill existing DB by re-classifying memory text via the same classifier.
+8. Re-run LoCoMo; compare to v0.3 baseline.
+
+### Out of scope for v0.3.5
+
+- Multi-category facts (one memory could be both `event` AND `description`).
+  Defer to v0.4 — current schema supports only one tag per row.
+- Cross-category fallback ranking (if `event` filter empties, weight
+  `description` next). Defer.
+
+---
+
 ## Decision log
 
 When something in this plan changes, log it here with a date so future-us can audit the drift.

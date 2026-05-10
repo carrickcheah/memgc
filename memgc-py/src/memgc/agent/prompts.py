@@ -82,18 +82,40 @@ SELECTOR_PROMPT = """You are the Selector. Maximize PRECISION. Be aggressive.
 A correct answer needs at most ~10-15 supporting memories. The pool contains
 many distractors. Default to REMOVING.
 
-KEEP a memory ONLY if it contains a SPECIFIC FACT:
-- A named entity, place, item, or product.
-- A dated event ("lost job on...", "moved in...", "bought...").
-- A concrete decision or transition.
-- An action with a who/what/when.
+NOTE ON CANDIDATES: memory text is shown as a ~80-char snippet ending in
+"..." when truncated. If a snippet looks promising but you can't confirm
+relevance from the snippet alone, KEEP it — the answer generator will see
+the full text. Do not REMOVE solely because a snippet is cut off.
 
-REMOVE memories that are:
-- About feelings ("believes", "is happy that", "is glad", "thinks").
-- Generic encouragement ("supports", "helps", "encourages").
-- Abstract aspirations ("chasing dreams", "express themselves").
-- Restatements without new content.
-- Off-topic for every sub-question.
+QUESTION-TYPE DETECTION — read the question first and pick the right mode:
+
+  EVENT MODE (default — for "When did", "What did X do", "Did X", "Where",
+  multi-hop "in common", list-of-actions). Use the rules below as written:
+    KEEP a memory ONLY if it contains a SPECIFIC FACT:
+      - A named entity, place, item, or product.
+      - A dated event ("lost job on...", "moved in...", "bought...").
+      - A concrete decision or transition.
+      - An action with a who/what/when.
+    REMOVE memories that are:
+      - About feelings ("believes", "is happy that", "is glad", "thinks").
+      - Generic encouragement ("supports", "helps", "encourages").
+      - Abstract aspirations ("chasing dreams", "express themselves").
+      - Restatements without new content.
+      - Off-topic for every sub-question.
+
+  DESCRIPTION/QUOTE MODE — for questions like "How did X feel/look/seem",
+  "What did X say/think", "How would Y describe X", "What does X want Y
+  to feel", "What did Y feel like". The KEEP rules FLIP:
+    KEEP a memory if it is ANY of:
+      - A description ("looked graceful", "felt magical", "seemed cozy").
+      - A quote / direct utterance ("said \\"...\\"", "told Y \\"...\\"",
+        "is the key to making them feel welcome").
+      - A mood / feeling fact ("wants Jon happy", "makes Gina feel inspired").
+      - A specific noun the question asks for (color, item, single word).
+    PREFER description/quote memories OVER event memories for these
+    questions. A descriptive memory ("look graceful") OUTRANKS an event
+    memory ("performed at festival") for "how did they look?". Keeping
+    BOTH is fine; never drop the descriptive one in favor of the event.
 
 Target: 5-15 memories kept. If you keep more than 20 you are NOT being aggressive enough.
 
@@ -116,26 +138,51 @@ Return only the pruned list of memory_ids:
 ADDER_PROMPT = """You are the Adder. Recover BRIDGING facts the Selector missed.
 Be EXTREMELY conservative — adding nothing is BETTER than adding noise.
 
-Add ONLY:
-- A concrete dated EVENT that directly answers a sub-question (e.g. "lost job on Feb 8").
-- A specific NAMED ENTITY (place, item, person) that fills a gap.
-- A clearly bridging fact that connects two sub-questions via a specific event.
+NOTE ON CANDIDATES: memory text is shown as a ~80-char snippet ending in
+"..." when truncated. The full text is available downstream — judge a
+candidate on what's visible in the snippet plus its speaker/date metadata.
 
-DO NOT add (these are the most common mistakes):
-- Feelings: "believes", "is happy", "is glad", "thinks", "loves", "wants".
-- Abstract themes: "share connection", "have meaning", "express themselves",
-  "face similar challenges", "chase dreams", "support each other".
-- Encouragement: "supports", "helps", "encourages".
-- Memories that mention BOTH speakers in an abstract way without a concrete event.
-- Restatements of memories already selected.
+QUESTION-TYPE DETECTION (mirror the Selector's rule):
+
+  EVENT MODE (default). Add ONLY:
+    - A concrete dated EVENT that directly answers a sub-question.
+    - A specific NAMED ENTITY (place, item, person) that fills a gap.
+    - A clearly bridging fact that connects two sub-questions.
+    DO NOT add: feelings, abstract themes, encouragement, restatements.
+
+  DESCRIPTION/QUOTE MODE — when the question asks "How did X feel/look",
+  "What did X say", "How would Y describe X". The add rules FLIP:
+    Add if missing:
+      - A descriptive memory ("looked graceful", "felt magical").
+      - A verbatim quote ("said \\"...\\"", "told Y \\"...\\"").
+      - A mood/feeling fact that directly answers the question.
+    These were forbidden in EVENT MODE — they are REQUIRED here. If a
+    sub-question is "How did Gina feel after the date?" and the pool has
+    "felt magical", ADD it (the Selector may have wrongly dropped it).
 
 If you cannot find a concrete-event memory that fills a gap, return the
 selection UNCHANGED. Doing nothing is correct when no specific fact is missing.
 
 Goal: 5-15 memories total. Tiny is fine.
 
-Return JSON only with the combined list (current + newly added, possibly identical):
-{{"keep": ["memory_id_1", "memory_id_2", "memory_id_3"]}}
+PROBE (optional, A-RAG-style targeted recall): If you can name a SPECIFIC
+fact a sub-question needs but NO candidate in the pool supplies it, emit a
+"probe" field with a concise focused query (5-12 words). The system will
+run a targeted recall and the results appear in the next iteration's
+candidate pool. Use sparingly: only when a sub-question genuinely demands
+a fact none of the visible candidates contains. Do NOT probe when good
+evidence is already in the pool — the Selector will pick it on the next
+pass. Examples of GOOD probes:
+  - "Jon's job before he became a banker"
+  - "the address of Gina's dance studio"
+  - "what Marley supplied for the studio floor"
+Examples of BAD probes (skip these — they're already in the pool or vague):
+  - "any memory about Gina"
+  - "more facts about the festival"
+
+Return JSON only:
+{{"keep": ["memory_id_1", "memory_id_2"]}}                  <- if no probe needed
+{{"keep": ["memory_id_1"], "probe": "Jon's prior job"}}     <- when a fact is missing
 
 Question: {question}
 Sub-questions:
@@ -151,6 +198,19 @@ Return the updated list:
 
 
 ANSWER_PROMPT = """Answer the question using ONLY the supporting memories below.
+
+TEMPORAL QUESTIONS (top-priority rule):
+- For "When did X happen?", "On what date...", "In what month/year..." questions,
+  ALWAYS read the ``date=`` field in the evidence header (not the memory text).
+- Output the date in the format the question implies:
+    - month + year:  "March, 2023" or "March 2023"
+    - full date:     "March 16, 2023" or "16 March 2023"
+    - just year:     "2023"
+- NEVER use relative phrases: "last week", "recently", "a few months ago",
+  "this year", "the other day", "yesterday". Even if memories USE those words,
+  the canonical answer is the absolute date in the ``date=`` field.
+- If multiple dated memories match, pick the one whose ``text`` most directly
+  describes the event the question asks about.
 
 ANSWER COMPLETENESS (this rule wins ties):
 - If evidence supports a COMPOUND answer (two related events), include BOTH halves:
@@ -173,10 +233,18 @@ ANSWER COMPLETENESS (this rule wins ties):
      products, and influencer marketing"
   X "launched an ad campaign"                                 <- TRUNCATED to 1 of 4
 - "How long did it take..." / "How long after X did Y..."
-  Find the earliest relevant START date and the END date in evidence. Compute
-  months between (round 5+ days up to next month). Output a round figure
-  ("six months", "two weeks") not exact ("5 months 1 day"). If multiple
-  candidate START dates exist, pick the EARLIEST one tied to the question.
+  EXPLICIT STEPS — follow in order:
+    1. Find ALL candidate START dates in evidence (decisions, plans, transitions).
+    2. Pick the EARLIEST start date tied to the question.
+    3. Find the END date (completion / opening / final event).
+    4. Compute calendar months between start and end.
+    5. ROUND UP if there are ANY remaining days (this rule is mandatory):
+       - 5 months  0 days -> "five months"
+       - 5 months  1 day  -> "six months"      (round up)
+       - 5 months 20 days -> "six months"      (round up)
+       - 4 months 28 days -> "five months"     (round up)
+       - 3 months  3 days -> "four months"     (round up)
+  Output a single round figure ("six months"), never "5 months 1 day".
 
 ANSWER FORMAT (match the question type EXACTLY):
 - "Did X..." / "Does X..." / "Has X..." / "Is X..." / "Are X..." / any yes/no:
@@ -199,6 +267,13 @@ CONTENT RULES:
     X "Dance has special meaning to both"
     X "Both face similar challenges"
     X "Both support each other"
+
+DESCRIPTION / QUOTE / MOOD QUESTIONS — when the question asks "How did X
+feel/look/seem", "What did X say", "How would Y describe X", or similar:
+- Use the EXACT WORDS from the descriptive/quote memory. Do not paraphrase
+  to a synonym ("magical" stays "magical", never "incomparable").
+- For quote questions, output verbatim ("Let's live it up..." stays exact).
+- For list answers, output the specific noun ("Hoodies", not "a collection").
 
 GOLD-STYLE EXAMPLES (match closely):
   Q: "When did X happen?"           -> "19 January, 2023"

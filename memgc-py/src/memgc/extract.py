@@ -9,6 +9,7 @@ from __future__ import annotations
 import sqlite3
 
 from .embedding.openai import Embedder
+from .entity import extract_entities
 from .llm.base import ChatMessage, LlmClient
 from .schema import Memory
 from .storage import Storage
@@ -95,8 +96,17 @@ def extract(
     inserted: list[str] = []
     for memory, embedding in zip(candidates, embeddings, strict=True):
         memory.embedding = embedding
+        # spaCy-equivalent regex entity extraction (port of Mem0 approach).
+        # Quiet on noise — the deny-lists in entity.py keep it focused.
+        entities = extract_entities(memory.text)
+        # v0.3.7: link speaker as a person entity. Without this, ~50% of
+        # memories (those whose body text has no proper noun) are
+        # invisible to entity-filtered recall, even though their speaker
+        # is the question's subject.
+        if memory.speaker:
+            entities = [(memory.speaker, "person"), *entities]
         try:
-            storage.insert(memory)
+            storage.insert(memory, entities=entities)
         except sqlite3.IntegrityError:
             continue
         inserted.append(memory.id)

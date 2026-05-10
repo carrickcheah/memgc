@@ -88,11 +88,10 @@ def test_prism_full_loop_9_calls(
     )
     mc._llm = llm  # type: ignore[assignment]
 
-    answer = mc.answer("What do Caroline and Melanie have in common?")
+    answer = mc.answer("What do Caroline and Melanie have in common?", n_samples=1)
 
     assert answer.text == "Both have hobbies they enjoy regularly."
     assert str(answer) == "Both have hobbies they enjoy regularly."
-    assert answer.mode == "agentic"
     # 1 analyzer + 6 selector/adder + 1 generator + 1 verifier = 9
     assert len(llm.calls) == 9
 
@@ -104,7 +103,7 @@ def test_prism_empty_question_returns_not_answerable(
     llm = QueuedMockLlm([])
     mc._llm = llm  # type: ignore[assignment]
 
-    assert mc.answer("   ").text == "Not Answerable"
+    assert mc.answer("   ", n_samples=1).text == "Not Answerable"
     assert llm.calls == []
 
 
@@ -142,7 +141,7 @@ def test_prism_malformed_analyzer_json_falls_back(
     )
     mc._llm = llm  # type: ignore[assignment]
 
-    answer = mc.answer("anything")
+    answer = mc.answer("anything", n_samples=1)
 
     assert answer.text == "Final answer."
     assert len(llm.calls) == 9  # analyzer fallback still consumes 1 call
@@ -171,7 +170,7 @@ def test_prism_malformed_selector_keeps_previous(
     )
     mc._llm = llm  # type: ignore[assignment]
 
-    answer = mc.answer("test question")
+    answer = mc.answer("test question", n_samples=1)
 
     assert answer.text == "The answer."
 
@@ -196,14 +195,14 @@ def test_prism_invalid_ids_dropped(
     )
     mc._llm = llm  # type: ignore[assignment]
 
-    assert mc.answer("test").text == "Done."
+    assert mc.answer("test", n_samples=1).text == "Done."
     assert len(llm.calls) == 9
 
 
-def test_prism_explicit_agentic_mode(
+def test_prism_full_pipeline_9_calls(
     populated_mc: tuple[MemGC, list[Memory]],
 ) -> None:
-    """Verify mode='agentic' forces full PRISM pipeline (9 calls)."""
+    """Verify answer() runs full PRISM pipeline (9 LLM calls)."""
     mc, mems = populated_mc
     m1, _, _ = mems
     sub_qs = [{"text": "Q1", "speakers": ["any"], "date_range": None}]
@@ -219,6 +218,97 @@ def test_prism_explicit_agentic_mode(
     )
     mc._llm = llm  # type: ignore[assignment]
 
-    answer = mc.answer("test", mode="agentic")
+    answer = mc.answer("test", n_samples=1)
     assert answer.text == "Done."
-    assert answer.mode == "agentic"
+
+
+def test_snippet_truncates_long_text() -> None:
+    from memgc.agent.prism import _snippet
+
+    short = "short text"
+    long = "x" * 200
+    assert _snippet(short) == short
+    assert _snippet(long).endswith("...")
+    assert len(_snippet(long)) <= 83  # 80 chars + "..."
+
+
+def test_parse_keep_and_probe_extracts_both_fields() -> None:
+    from memgc.agent.prism import PrismAgent
+
+    valid = {"a", "b", "c"}
+    keep, probe = PrismAgent._parse_keep_and_probe(
+        '{"keep": ["a", "b"], "probe": "Jon prior job"}',
+        valid,
+        fallback=[],
+    )
+    assert keep == ["a", "b"]
+    assert probe == "Jon prior job"
+
+
+def test_parse_keep_and_probe_no_probe() -> None:
+    from memgc.agent.prism import PrismAgent
+
+    keep, probe = PrismAgent._parse_keep_and_probe(
+        '{"keep": ["a"]}', {"a"}, fallback=[]
+    )
+    assert keep == ["a"]
+    assert probe is None
+
+
+def test_parse_keep_and_probe_empty_probe_string_is_none() -> None:
+    from memgc.agent.prism import PrismAgent
+
+    keep, probe = PrismAgent._parse_keep_and_probe(
+        '{"keep": ["a"], "probe": "   "}', {"a"}, fallback=[]
+    )
+    assert keep == ["a"]
+    assert probe is None
+
+
+def test_prism_probe_widens_pool_for_next_iteration(
+    populated_mc: tuple[MemGC, list[Memory]],
+) -> None:
+    """When Adder emits a probe, the next iteration should see new candidates."""
+    mc, mems = populated_mc
+    m1, _m2, _m3 = mems
+
+    sub_qs = [{"text": "Q1", "speakers": ["any"], "date_range": None}]
+    keep_one = json.dumps({"keep": [m1.id]})
+    # Adder iter 1 emits a probe; iters 2 and 3 don't.
+    adder_with_probe = json.dumps({"keep": [m1.id], "probe": "Caroline trails"})
+    adder_normal = json.dumps({"keep": [m1.id]})
+    pass_verdict = json.dumps({"verdict": "PASS"})
+
+    llm = QueuedMockLlm(
+        [
+            json.dumps({"sub_questions": sub_qs}),
+            keep_one, adder_with_probe,
+            keep_one, adder_normal,
+            keep_one, adder_normal,
+            "Done.",
+            pass_verdict,
+        ]
+    )
+    mc._llm = llm  # type: ignore[assignment]
+
+    answer = mc.answer("test", n_samples=1)
+    assert answer.text == "Done."
+    # Probe path is exercised; LLM call count unchanged (probe is recall, not LLM).
+    assert len(llm.calls) == 9
+
+
+def test_format_pool_snippet_mode_truncates_body() -> None:
+    from memgc.agent.prism import PrismAgent
+
+    long_text = (
+        "this memory is intentionally written to be much longer than eighty "
+        "characters so we can verify truncation"
+    )
+    mems = [Memory(text=long_text, speaker="Test", date="2026-01-01")]
+
+    full = PrismAgent._format_pool(mems, snippet=False)
+    snip = PrismAgent._format_pool(mems, snippet=True)
+
+    assert long_text in full
+    assert long_text not in snip
+    assert "..." in snip
