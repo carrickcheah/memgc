@@ -105,7 +105,12 @@ def extract(
         # invisible to entity-filtered recall, even though their speaker
         # is the question's subject.
         if memory.speaker:
-            entities = [(memory.speaker, "person"), *entities]
+            # v0.3.7 P3: normalize speaker name to avoid phantom duplicate
+            # person entities when the LLM inconsistently cases the same
+            # name across turns ("Jon" vs "jon" vs " Jon ").
+            speaker_norm = memory.speaker.strip()
+            if speaker_norm:
+                entities = [(speaker_norm, "person"), *entities]
         try:
             storage.insert(memory, entities=entities)
         except sqlite3.IntegrityError as exc:

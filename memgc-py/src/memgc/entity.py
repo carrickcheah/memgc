@@ -119,14 +119,17 @@ _NOUN_HEADS: frozenset[str] = frozenset(
 
 
 def _classify(name: str) -> str:
-    """Coarse type for an entity name (Mem0-equivalent buckets)."""
+    """Coarse type for an entity name (Mem0-equivalent buckets).
+
+    The quoted-text branch was here historically but is dead: quoted
+    matches arrive at this function with delimiters already stripped by
+    the regex group capture in extract_entities step 2.
+    """
     parts = name.split()
     if any(p in _ORG_SUFFIXES for p in parts):
         return "organization"
     if len(parts) == 1 and name[0].isupper() and name.isalpha():
         return "person"
-    if name.startswith(("\"", "'", "“")):
-        return "thing"
     return "thing"
 
 
@@ -182,9 +185,10 @@ def extract_entities(text: str) -> list[tuple[str, str]]:
             continue
         if not _is_useful_head(head):
             continue
-        if candidate in seen or candidate.lower() in seen:
+        # v0.3.7 P3: dedup case-symmetrically (always lowercase the key).
+        if candidate.lower() in seen:
             continue
-        seen.add(candidate)
+        seen.add(candidate.lower())
         results.append((candidate, "thing"))
 
     return results

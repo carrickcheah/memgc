@@ -148,41 +148,47 @@ class Storage:
             CREATE INDEX IF NOT EXISTS idx_entity_edge_b     ON entity_edge(entity_id_b);
             """
         )
-        # v0.3.7 backfill (idempotent): the speaker field was historically
-        # not linked as an entity, so ~50% of memories were invisible to
-        # entity-filtered recall. Promote every distinct speaker to a
-        # person entity and link each memory to its speaker entity.
-        cur.execute(
-            """
-            INSERT OR IGNORE INTO entity (name, type)
-            SELECT DISTINCT speaker, 'person'
-            FROM memory
-            WHERE speaker IS NOT NULL AND TRIM(speaker) != ''
-            """
-        )
-        cur.execute(
-            """
-            INSERT OR IGNORE INTO memory_entity (memory_id, entity_id)
-            SELECT m.id, e.id
-            FROM memory m
-            JOIN entity e ON e.name = m.speaker AND e.type = 'person'
-            WHERE m.speaker IS NOT NULL
-            """
-        )
-        # HyperRAG-style entity edges (v0.3.7): derive co-occurrence edges
-        # from memory_entity. Idempotent via PRIMARY KEY + INSERT OR IGNORE.
-        # Runs AFTER speaker-as-entity backfill so speaker-bridged edges land too.
-        cur.execute(
-            """
-            INSERT OR IGNORE INTO entity_edge (memory_id, entity_id_a, entity_id_b)
-            SELECT a.memory_id, a.entity_id, b.entity_id
-            FROM memory_entity a
-            JOIN memory_entity b
-              ON a.memory_id = b.memory_id
-             AND a.entity_id < b.entity_id
-            """
-        )
-        self.conn.commit()
+        # v0.3.7 P3: wrap the three-step backfill in an explicit transaction
+        # so a crash mid-backfill leaves the DB in a consistent state (all
+        # three statements either all apply, or none do). All three are
+        # idempotent (INSERT OR IGNORE) so re-running is always safe.
+        cur.execute("BEGIN")
+        try:
+            # Speaker -> entity (was historically unlinked; ~50% of memories
+            # invisible to entity-filtered recall before this).
+            cur.execute(
+                """
+                INSERT OR IGNORE INTO entity (name, type)
+                SELECT DISTINCT speaker, 'person'
+                FROM memory
+                WHERE speaker IS NOT NULL AND TRIM(speaker) != ''
+                """
+            )
+            cur.execute(
+                """
+                INSERT OR IGNORE INTO memory_entity (memory_id, entity_id)
+                SELECT m.id, e.id
+                FROM memory m
+                JOIN entity e ON e.name = m.speaker AND e.type = 'person'
+                WHERE m.speaker IS NOT NULL
+                """
+            )
+            # HyperRAG entity edges from co-occurrence. Runs AFTER the
+            # speaker-as-entity step so speaker-bridged edges land too.
+            cur.execute(
+                """
+                INSERT OR IGNORE INTO entity_edge (memory_id, entity_id_a, entity_id_b)
+                SELECT a.memory_id, a.entity_id, b.entity_id
+                FROM memory_entity a
+                JOIN memory_entity b
+                  ON a.memory_id = b.memory_id
+                 AND a.entity_id < b.entity_id
+                """
+            )
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
 
     def insert(
         self,
@@ -368,18 +374,30 @@ class Storage:
         *,
         speaker: str | None = None,
     ) -> list[tuple[str, float]]:
+        # v0.3.7 P3: sqlite-vec's KNN syntax requires the WHERE clause on
+        # the virtual table to contain ONLY ``embedding MATCH`` and ``k =``;
+        # JOIN-based predicates here can be silently ignored. Restructure
+        # as a CTE: KNN alone in the CTE, then filter via JOIN outside.
+        # We over-fetch (k * 4, capped at 200) inside the KNN to compensate
+        # for downstream filtering trimming the result.
+        knn_k = min(k * 4, 200)
         clauses = ["m.status = 'active'"]
-        params: list[Any] = [_emb_to_bytes(query_embedding), k]
+        params: list[Any] = [_emb_to_bytes(query_embedding), knn_k]
         if speaker is not None:
             clauses.append("m.speaker = ?")
             params.append(speaker)
         where = " AND ".join(clauses)
+        params.append(k)
         sql = (
+            "WITH knn AS ("
+            "  SELECT id, distance FROM vec_memory "
+            "  WHERE embedding MATCH ? AND k = ?"
+            ") "
             "SELECT v.id AS id, v.distance AS distance "
-            "FROM vec_memory v JOIN memory m ON m.id = v.id "
-            "WHERE v.embedding MATCH ? AND k = ? "
-            f"AND {where} "
-            "ORDER BY v.distance"
+            "FROM knn v JOIN memory m ON m.id = v.id "
+            f"WHERE {where} "
+            "ORDER BY v.distance "
+            "LIMIT ?"
         )
         rows = self.conn.execute(sql, tuple(params)).fetchall()
         return [(r["id"], r["distance"]) for r in rows]

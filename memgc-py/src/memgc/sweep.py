@@ -28,6 +28,13 @@ DEFAULT_THRESHOLD = 0.1
 def _score(memory: Memory, now: datetime, half_life_days: float) -> float:
     last_iso = memory.last_recalled_at or memory.created_at
     last = datetime.fromisoformat(last_iso)
+    # v0.3.7 P3: timestamps from legacy DBs may be timezone-naive. Subtracting
+    # a naive datetime from `now` (which is always UTC-aware) raises
+    # TypeError, crashing every sweep() call on those rows. Promote naive
+    # to UTC before the diff. New rows always store UTC-aware ISO via
+    # ``datetime.now(UTC).isoformat()`` so this only touches legacy data.
+    if last.tzinfo is None:
+        last = last.replace(tzinfo=UTC)
     age_days = (now - last).total_seconds() / 86400.0
     decay = math.exp(-age_days / half_life_days)
     return (memory.recall_count + 1) * decay
