@@ -12,7 +12,7 @@ Public API (5 methods):
 """
 
 from .memgc import MemGC
-from .schema import Answer, Memory
+from .schema import Answer, Memory, Status
 
-__version__ = "0.2.0"
-__all__ = ["Answer", "MemGC", "Memory"]
+__version__ = "0.3.7"
+__all__ = ["Answer", "MemGC", "Memory", "Status"]

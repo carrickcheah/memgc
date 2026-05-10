@@ -353,7 +353,7 @@ Side-by-side capability matrix. Detailed analysis at [`docs/validation/competito
 | Calibrated decay (documented half-life) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | **✅** |
 | Dedup-correct writes (verbatim hash) | ❌ | partial (LLM judge) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | **✅** |
 | Oversized-payload graceful degradation | ❌ | ❌ | ❌ | ❌ | ❌ | partial (server) | ❌ | ❌ | **✅** |
-| Auditable memory (status + version + history) | ❌ | partial (SQL log) | ❌ | ❌ | ❌ | ❌ | partial (status only) | ❌ | **✅** |
+| Auditable memory (status + version + lineage chain) | ❌ | partial (SQL log) | ❌ | ❌ | ❌ | ❌ | partial (status only) | ❌ | **✅** |
 
 **MemGC is the only system that ticks every box.** Each "✅" is backed by a passing contract test on both the in-memory and SQLite adapters (173 tests total).
 

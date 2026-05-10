@@ -17,12 +17,25 @@ in batched mode at ~100ms for a pool of 50 memories).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from .schema import Memory
 
 DEFAULT_MODEL = "cross-encoder/ms-marco-MiniLM-L-12-v2"
+
+
+class Reranker(Protocol):
+    """BYO reranker contract. v0.3.7 P6: lets MemGC.__init__ type the
+    ``reranker`` arg precisely instead of bare ``object``.
+    """
+
+    def rerank(
+        self,
+        query: str,
+        memories: list[Memory],
+        top_k: int,
+    ) -> list[Memory]: ...
 
 
 class CrossEncoderReranker:

@@ -15,6 +15,7 @@ evidence.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .consolidate import consolidate as _consolidate
 from .embedding.openai import Embedder
@@ -25,6 +26,9 @@ from .schema import Answer, Memory
 from .storage import Storage
 from .sweep import DEFAULT_HALF_LIFE_DAYS, DEFAULT_THRESHOLD
 from .sweep import sweep as _sweep
+
+if TYPE_CHECKING:
+    from .rerank import Reranker
 
 
 class MemGC:
@@ -38,7 +42,7 @@ class MemGC:
         storage: Storage,
         embedder: Embedder | None = None,
         llm: LlmClient | None = None,
-        reranker: object | None = None,
+        reranker: Reranker | None = None,
     ) -> None:
         self.storage = storage
         self.db_path = storage.db_path
@@ -61,7 +65,7 @@ class MemGC:
         return self._llm
 
     @property
-    def reranker(self) -> object:
+    def reranker(self) -> Reranker:
         """Lazy-load cross-encoder reranker on first use.
 
         Used by ``PrismAgent`` to re-sort the candidate pool by deep semantic
@@ -81,7 +85,7 @@ class MemGC:
         path: str | Path,
         embedder: Embedder | None = None,
         llm: LlmClient | None = None,
-        reranker: object | None = None,
+        reranker: Reranker | None = None,
     ) -> MemGC:
         """Open or create a memgc database at ``path``."""
         return cls(

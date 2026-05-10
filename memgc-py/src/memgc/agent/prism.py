@@ -413,7 +413,7 @@ class PrismAgent:
             t = time.time()
             top_k = min(_RERANK_TOP_K_MAX, len(pool))
             try:
-                pool = self.mc.reranker.rerank(question, pool, top_k=top_k)  # type: ignore[attr-defined]
+                pool = self.mc.reranker.rerank(question, pool, top_k=top_k)
                 self._log(f"reranker ({time.time() - t:.1f}s): top-{top_k} of {len(pool)}")
             except (ImportError, RuntimeError, ValueError) as exc:
                 self._reranker_failed = True
