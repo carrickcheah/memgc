@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from memgc import Answer, MemGC, Memory
+from memgc.schema import EMBEDDING_DIM
 
 from .conftest import MockEmbedder, MockLlm, QueuedMockLlm
 
@@ -105,7 +106,7 @@ def test_sweep_wrapper_archives_below_threshold(tmp_path: Path) -> None:
             text="ancient fact",
             speaker="Jon",
             hash="h-old",
-            embedding=[0.0] * 3072,
+            embedding=[0.0] * EMBEDDING_DIM,
             created_at=old_ts,
             last_recalled_at=old_ts,
             recall_count=0,
@@ -120,7 +121,7 @@ def test_sweep_wrapper_archives_below_threshold(tmp_path: Path) -> None:
             text="recent fact",
             speaker="Jon",
             hash="h-new",
-            embedding=[0.0] * 3072,
+            embedding=[0.0] * EMBEDDING_DIM,
             recall_count=10,
         )
         mc.storage.insert(fresh)

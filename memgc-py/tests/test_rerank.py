@@ -14,6 +14,7 @@ import pytest
 
 from memgc import Memory
 from memgc.rerank import DEFAULT_MODEL, CrossEncoderReranker, Reranker
+from memgc.schema import EMBEDDING_DIM
 
 
 def _mem(mem_id: str, text: str) -> Memory:
@@ -22,7 +23,7 @@ def _mem(mem_id: str, text: str) -> Memory:
         text=text,
         speaker="Jon",
         hash=f"h-{mem_id}",
-        embedding=[0.0] * 3072,
+        embedding=[0.0] * EMBEDDING_DIM,
     )
 
 

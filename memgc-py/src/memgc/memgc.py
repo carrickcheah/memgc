@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .consolidate import consolidate as _consolidate
-from .embedding.openai import Embedder
+from .embedding import Embedder
 from .extract import extract as _extract
 from .llm.azure_openai import AzureOpenAIClient
 from .llm.base import LlmClient
@@ -52,9 +52,22 @@ class MemGC:
 
     @property
     def embedder(self) -> Embedder:
-        """Lazy-load embedder from repo-root .env on first use (BYO via constructor)."""
+        """Lazy-load embedder on first use (default: local bge-m3 via
+        sentence-transformers).
+
+        Default since Fix #8: ``BgeEmbedder`` runs locally on M-series silicon
+        via MPS (~5s model load, ~50ms per text after that), no API key
+        required, no per-token cost. Output: 1024-d dense vectors.
+
+        For Azure / OpenAI ``text-embedding-3-large`` (3072-d, paid API),
+        pass ``embedder=Embedder.from_env()`` to ``MemGC.open()`` AND ensure
+        ``schema.EMBEDDING_DIM`` is 3072 — which means re-ingesting DBs
+        built under bge-m3.
+        """
         if self._embedder is None:
-            self._embedder = Embedder.from_env()
+            from .embedding.bge import BgeEmbedder
+
+            self._embedder = BgeEmbedder()
         return self._embedder
 
     @property

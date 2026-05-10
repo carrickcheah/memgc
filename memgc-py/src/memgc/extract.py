@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from .embedding.openai import Embedder
+from .embedding import Embedder
 from .entity import extract_entities
 from .llm.base import ChatMessage, LlmClient
 from .prompts import EXTRACT_PROMPT

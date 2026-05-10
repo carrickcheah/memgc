@@ -10,7 +10,11 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
-EMBEDDING_DIM = 3072  # text-embedding-3-large
+EMBEDDING_DIM = 1024  # BAAI/bge-m3 dense head (default since Fix #8)
+# Was 3072 (Azure text-embedding-3-large) before the swap to local bge-m3.
+# Existing DBs from before this commit have a vec_memory column sized for
+# 3072 floats; they MUST be wiped + re-ingested under the new dim. The
+# bench script does this automatically on default ingest path.
 
 Status = Literal["active", "archived"]
 

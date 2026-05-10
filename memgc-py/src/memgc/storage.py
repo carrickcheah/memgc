@@ -2,7 +2,9 @@
 
 Three tables, one DB:
   - ``memory``     — atomic facts and metadata (status, version, lineage)
-  - ``vec_memory`` — sqlite-vec virtual table holding 3072-dim embeddings
+  - ``vec_memory`` — sqlite-vec virtual table; column dim = ``EMBEDDING_DIM``
+                    (1024 since Fix #8 / BAAI/bge-m3; was 3072 for Azure
+                    text-embedding-3-large)
   - ``fts_memory`` — FTS5 virtual table for BM25 ranking
 
 Hybrid search fuses vector and BM25 results with Reciprocal Rank Fusion.
