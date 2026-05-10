@@ -236,33 +236,47 @@ def test_parse_keep_and_probe_extracts_both_fields() -> None:
     from memgc.agent.prism import PrismAgent
 
     valid = {"a", "b", "c"}
-    keep, probe = PrismAgent._parse_keep_and_probe(
+    keep, probe, parse_failed = PrismAgent._parse_keep_and_probe(
         '{"keep": ["a", "b"], "probe": "Jon prior job"}',
         valid,
         fallback=[],
     )
     assert keep == ["a", "b"]
     assert probe == "Jon prior job"
+    assert parse_failed is False
 
 
 def test_parse_keep_and_probe_no_probe() -> None:
     from memgc.agent.prism import PrismAgent
 
-    keep, probe = PrismAgent._parse_keep_and_probe(
+    keep, probe, parse_failed = PrismAgent._parse_keep_and_probe(
         '{"keep": ["a"]}', {"a"}, fallback=[]
     )
     assert keep == ["a"]
     assert probe is None
+    assert parse_failed is False
 
 
 def test_parse_keep_and_probe_empty_probe_string_is_none() -> None:
     from memgc.agent.prism import PrismAgent
 
-    keep, probe = PrismAgent._parse_keep_and_probe(
+    keep, probe, parse_failed = PrismAgent._parse_keep_and_probe(
         '{"keep": ["a"], "probe": "   "}', {"a"}, fallback=[]
     )
     assert keep == ["a"]
     assert probe is None
+    assert parse_failed is False
+
+
+def test_parse_keep_and_probe_parse_failure_signals() -> None:
+    from memgc.agent.prism import PrismAgent
+
+    keep, probe, parse_failed = PrismAgent._parse_keep_and_probe(
+        "not json at all", {"a"}, fallback=["a"]
+    )
+    assert keep == ["a"]
+    assert probe is None
+    assert parse_failed is True
 
 
 def test_prism_probe_widens_pool_for_next_iteration(

@@ -118,6 +118,11 @@ class PrismAgent:
         t_start = time.time()
         self._tokens_in = 0
         self._tokens_out = 0
+        # v0.3.7 visibility: silent-failure counters that survive into trace JSON
+        self._parse_fail = {"analyzer": 0, "selector": 0, "adder": 0, "verifier": 0}
+        self._gen_empty = False
+        self._reranker_failed = False
+        self._sc_failures = 0
         if not question.strip():
             return Answer(text=NOT_ANSWERABLE, elapsed_s=time.time() - t_start)
 
@@ -264,6 +269,10 @@ class PrismAgent:
             self._log("verifier: PASS")
 
         trace["answer"] = answer
+        trace["parse_failures"] = self._parse_fail
+        trace["generator_empty"] = self._gen_empty
+        trace["reranker_failed"] = self._reranker_failed
+        trace["self_consistency_failures"] = self._sc_failures
         self._write_trace(trace)
         return Answer(
             text=answer,
@@ -289,9 +298,23 @@ class PrismAgent:
         try:
             parsed = json.loads(content)
         except json.JSONDecodeError:
+            self._parse_fail["analyzer"] += 1
+            print(
+                "  [prism] WARN: analyzer JSON parse failed; "
+                "no sub-questions extracted (multi-hop will degrade)",
+                file=sys.stderr,
+            )
             return []
         sub_qs = parsed.get("sub_questions", [])
-        return sub_qs if isinstance(sub_qs, list) else []
+        if not isinstance(sub_qs, list):
+            self._parse_fail["analyzer"] += 1
+            print(
+                "  [prism] WARN: analyzer JSON had non-list sub_questions; "
+                "no sub-questions extracted",
+                file=sys.stderr,
+            )
+            return []
+        return sub_qs
 
     def _known_speakers(self) -> list[str]:
         rows = self.mc.storage.conn.execute(
@@ -367,8 +390,14 @@ class PrismAgent:
             try:
                 pool = self.mc.reranker.rerank(question, pool, top_k=top_k)  # type: ignore[attr-defined]
                 self._log(f"reranker ({time.time() - t:.1f}s): top-{top_k} of {len(pool)}")
-            except Exception as exc:
-                self._log(f"reranker failed (using RRF order): {exc}")
+            except (ImportError, RuntimeError, ValueError) as exc:
+                self._reranker_failed = True
+                # Log unconditionally — reranker fail silently masks accuracy regressions.
+                print(
+                    f"  [prism] WARN: reranker failed ({type(exc).__name__}: {exc}); "
+                    "falling back to RRF order",
+                    file=sys.stderr,
+                )
         return pool
 
     def _select(
@@ -385,11 +414,16 @@ class PrismAgent:
             candidates=self._format_pool(pool, snippet=True),
             currently_selected=json.dumps(selected),
         )
-        return self._parse_keep(
-            self._chat(prompt, json_mode=True, label="selector"),
-            valid_ids,
-            fallback=selected,
-        )
+        content = self._chat(prompt, json_mode=True, label="selector")
+        result, parse_failed = self._parse_keep(content, valid_ids, fallback=selected)
+        if parse_failed:
+            self._parse_fail["selector"] += 1
+            print(
+                f"  [prism] WARN: selector JSON parse failed; "
+                f"kept prior {len(selected)} selections",
+                file=sys.stderr,
+            )
+        return result
 
     def _add(
         self,
@@ -406,11 +440,18 @@ class PrismAgent:
             candidates=self._format_pool(pool, snippet=True),
             currently_selected=json.dumps(selected),
         )
-        return self._parse_keep_and_probe(
-            self._chat(prompt, json_mode=True, label="adder"),
-            valid_ids,
-            fallback=selected,
+        content = self._chat(prompt, json_mode=True, label="adder")
+        keep, probe, parse_failed = self._parse_keep_and_probe(
+            content, valid_ids, fallback=selected
         )
+        if parse_failed:
+            self._parse_fail["adder"] += 1
+            print(
+                "  [prism] WARN: adder JSON parse failed; "
+                "no probe, kept prior selection",
+                file=sys.stderr,
+            )
+        return keep, probe
 
     def _generate(
         self,
@@ -428,7 +469,15 @@ class PrismAgent:
                 f"Use this feedback to fix your previous answer.\n\n"
                 f"{body}"
             )
-        return self._chat(body, json_mode=False, label="generator").strip() or NOT_ANSWERABLE
+        raw = self._chat(body, json_mode=False, label="generator").strip()
+        if not raw:
+            self._gen_empty = True
+            print(
+                "  [prism] WARN: generator returned empty content; "
+                "falling back to Not Answerable",
+                file=sys.stderr,
+            )
+        return raw or NOT_ANSWERABLE
 
     def _generate_samples(
         self, question: str, evidence: list[Memory], n: int
@@ -452,8 +501,13 @@ class PrismAgent:
             for fut in as_completed(futures):
                 try:
                     response = fut.result(timeout=180)
-                except Exception:
-                    # tolerate any single-sample failure (timeout, rate limit, etc)
+                except (TimeoutError, ConnectionError, json.JSONDecodeError, RuntimeError) as exc:
+                    self._sc_failures += 1
+                    print(
+                        f"  [prism] WARN: self-consistency sample failed "
+                        f"({type(exc).__name__}); continuing",
+                        file=sys.stderr,
+                    )
                     continue
                 self._tokens_in += response.input_tokens
                 self._tokens_out += response.output_tokens
@@ -516,8 +570,21 @@ class PrismAgent:
         try:
             parsed = json.loads(content)
         except json.JSONDecodeError:
+            self._parse_fail["verifier"] += 1
+            print(
+                "  [prism] WARN: verifier JSON parse failed; "
+                "defaulting to PASS (Phase 1 — Phase 2 flips to REGENERATE)",
+                file=sys.stderr,
+            )
             return {"verdict": "PASS"}
-        return parsed if isinstance(parsed, dict) else {"verdict": "PASS"}
+        if not isinstance(parsed, dict):
+            self._parse_fail["verifier"] += 1
+            print(
+                "  [prism] WARN: verifier returned non-dict JSON; defaulting to PASS",
+                file=sys.stderr,
+            )
+            return {"verdict": "PASS"}
+        return parsed
 
     def _chat(self, prompt: str, *, json_mode: bool, label: str = "") -> str:
         # Only the Generator emits human-readable text; streaming the JSON
@@ -549,39 +616,45 @@ class PrismAgent:
         return response.content
 
     @staticmethod
-    def _parse_keep(content: str, valid_ids: set[str], *, fallback: list[str]) -> list[str]:
-        try:
-            parsed = json.loads(content)
-        except json.JSONDecodeError:
-            return fallback
-        keep = parsed.get("keep", [])
-        if not isinstance(keep, list):
-            return fallback
-        return [str(i) for i in keep if str(i) in valid_ids]
-
-    @staticmethod
-    def _parse_keep_and_probe(
+    def _parse_keep(
         content: str, valid_ids: set[str], *, fallback: list[str]
-    ) -> tuple[list[str], str | None]:
-        """Parse Adder JSON response into ``(keep_ids, probe_query | None)``.
+    ) -> tuple[list[str], bool]:
+        """Parse Selector JSON. Returns ``(kept_ids, parse_failed)``.
 
-        The Adder may emit ``{"keep": [...], "probe": "<focused query>"}``
-        when it spots a gap not covered by any candidate. A probe of empty
-        string, missing key, or non-string value is treated as None.
+        ``parse_failed=True`` signals the caller to log + count the silent
+        failure for trace observability (Phase 1 instrumentation).
         """
         try:
             parsed = json.loads(content)
         except json.JSONDecodeError:
-            return fallback, None
+            return fallback, True
+        keep = parsed.get("keep", [])
+        if not isinstance(keep, list):
+            return fallback, True
+        return [str(i) for i in keep if str(i) in valid_ids], False
+
+    @staticmethod
+    def _parse_keep_and_probe(
+        content: str, valid_ids: set[str], *, fallback: list[str]
+    ) -> tuple[list[str], str | None, bool]:
+        """Parse Adder JSON. Returns ``(kept_ids, probe_query | None, parse_failed)``.
+
+        The Adder may emit ``{"keep": [...], "probe": "<focused query>"}``
+        when it spots a gap not covered by any candidate. A probe of empty
+        string, missing key, or non-string value is treated as None.
+        ``parse_failed=True`` signals a JSONDecodeError or non-dict payload.
+        """
+        try:
+            parsed = json.loads(content)
+        except json.JSONDecodeError:
+            return fallback, None, True
         keep_raw = parsed.get("keep", [])
-        keep = (
-            [str(i) for i in keep_raw if str(i) in valid_ids]
-            if isinstance(keep_raw, list)
-            else fallback
-        )
+        if not isinstance(keep_raw, list):
+            return fallback, None, True
+        keep = [str(i) for i in keep_raw if str(i) in valid_ids]
         probe_raw = parsed.get("probe")
         probe = probe_raw.strip() if isinstance(probe_raw, str) and probe_raw.strip() else None
-        return keep, probe
+        return keep, probe, False
 
     @staticmethod
     def _format_pool(memories: list[Memory], snippet: bool = False) -> str:

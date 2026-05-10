@@ -94,6 +94,7 @@ def extract(
 
     embeddings = embedder.embed([m.text for m in candidates])
     inserted: list[str] = []
+    skipped_dup = 0
     for memory, embedding in zip(candidates, embeddings, strict=True):
         memory.embedding = embedding
         # spaCy-equivalent regex entity extraction (port of Mem0 approach).
@@ -107,7 +108,16 @@ def extract(
             entities = [(memory.speaker, "person"), *entities]
         try:
             storage.insert(memory, entities=entities)
-        except sqlite3.IntegrityError:
-            continue
+        except sqlite3.IntegrityError as exc:
+            # Known: hash UNIQUE collision (verbatim duplicate). Silent skip.
+            # Anything else is a real bug — surface it instead of swallowing.
+            if "memory.hash" in str(exc).lower() or "unique constraint failed" in str(exc).lower():
+                skipped_dup += 1
+                continue
+            print(
+                f"WARN: extract() unexpected IntegrityError on memory {memory.id[:8]}: {exc}",
+                file=__import__("sys").stderr,
+            )
+            raise
         inserted.append(memory.id)
     return inserted
