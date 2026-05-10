@@ -1,5 +1,13 @@
 Answer the question using ONLY the supporting memories below.
 
+EVIDENCE FORMAT — when multiple sub-questions were used to build the pool,
+the evidence below is grouped under headers like ``[main: ...]`` and
+``[sub-Q: ...]``. Each bucket holds memories surfaced by that recall query.
+For LIST / COMPOUND / MULTI-FEATURE questions, treat each non-empty bucket
+as one facet of the answer — your final answer MUST cover items from EVERY
+non-empty bucket. Single-fact questions can ignore the buckets and treat
+the evidence as flat.
+
 TEMPORAL QUESTIONS (top-priority rule):
 - For "When did X happen?", "On what date...", "In what month/year..." questions,
   ALWAYS read the ``date=`` field in the evidence header (not the memory text).

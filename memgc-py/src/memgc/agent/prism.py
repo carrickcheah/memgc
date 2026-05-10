@@ -73,7 +73,11 @@ class PrismAgent:
         self,
         mc: MemGC,
         *,
-        k_pool: int = 20,
+        # Fix B (cluster #4 list-truncation residue): widen per-recall pool
+        # from 20 -> 40. The cross-encoder reranker has spare capacity, and
+        # multi-feature questions (Q06, Q24, Q26, Q49, Q58) need more
+        # candidates surviving to the Selector pre-rank.
+        k_pool: int = 40,
         n_iterations: int = 3,
         n_samples: int = 7,
         use_reranker: bool = True,
@@ -89,6 +93,10 @@ class PrismAgent:
         self.trace_path: Path | None = Path(trace_path) if trace_path else None
         self._tokens_in = 0
         self._tokens_out = 0
+        # Fix C (cluster #4 tree-grouped evidence): map memory_id -> origin
+        # label (main question text or sub-question text). Populated by
+        # _build_pool, consumed by _format_evidence_grouped for the Generator.
+        self._mem_origin: dict[str, str] = {}
 
     def _log(self, msg: str) -> None:
         if not self.verbose:
@@ -132,6 +140,8 @@ class PrismAgent:
         self._gen_empty = False
         self._reranker_failed = False
         self._sc_failures = 0
+        # Fix C: reset origin map per question; _build_pool populates it.
+        self._mem_origin = {}
         if not question.strip():
             return Answer(text=NOT_ANSWERABLE, elapsed_s=time.time() - t_start)
 
@@ -208,12 +218,14 @@ class PrismAgent:
             if probe and i < self.n_iterations - 1:
                 probe_t = time.time()
                 new_mems = self.mc._recall(probe, k=_PROBE_K)
+                probe_label = f"probe: {probe[:80]}"
                 for m in new_mems:
                     if m.id not in valid_ids:
                         valid_ids.add(m.id)
                         pool.append(m)
                         pool_by_id[m.id] = m
                         probe_added.append(m.id)
+                        self._mem_origin[m.id] = probe_label
                 self._log(
                     f"probe    iter {i + 1}/{self.n_iterations} "
                     f"({round(time.time() - probe_t, 2)}s): "
@@ -377,12 +389,17 @@ class PrismAgent:
             )
         seen: set[str] = set()
         pool: list[Memory] = []
+        # Fix C: tag each memory with the recall query that surfaced it.
+        # First-wins: the main question's hits keep the main label even if a
+        # sub-question would later re-surface them.
+        main_label = f"main: {question[:80]}"
         for mem in self.mc._recall(
             question, k=self.k_pool, entity_ids=question_entity_ids or None
         ):
             if mem.id not in seen:
                 seen.add(mem.id)
                 pool.append(mem)
+                self._mem_origin[mem.id] = main_label
         for sq in sub_qs:
             if not isinstance(sq, dict):
                 continue
@@ -399,6 +416,7 @@ class PrismAgent:
                 else None
             )
             speaker = requested if (requested in known) else None
+            sq_label = f"sub-Q: {text[:80]}"
             # Sub-Q recalls intentionally skip the entity filter: sub-questions
             # often target different entities than the main question, so
             # narrowing by main-question entity ids would starve them.
@@ -406,6 +424,7 @@ class PrismAgent:
                 if mem.id not in seen:
                     seen.add(mem.id)
                     pool.append(mem)
+                    self._mem_origin[mem.id] = sq_label
         cap = max(self.k_pool * 4, _POOL_CAP_MIN)
         pool = pool[:cap]
 
@@ -498,7 +517,7 @@ class PrismAgent:
             )
         body = ANSWER_PROMPT.format(
             question=question,
-            evidence=self._format_pool(evidence),
+            evidence=self._format_evidence_grouped(evidence),
             feedback_section=feedback_section,
         )
         raw = self._chat(body, json_mode=False, label="generator").strip()
@@ -520,7 +539,7 @@ class PrismAgent:
 
         body = ANSWER_PROMPT.format(
             question=question,
-            evidence=self._format_pool(evidence),
+            evidence=self._format_evidence_grouped(evidence),
             feedback_section="",
         )
         messages = [ChatMessage(role="user", content=body)]
@@ -724,3 +743,32 @@ class PrismAgent:
             f"date={m.date or 'unknown'} | {_snippet(m.text) if snippet else m.text}"
             for m in memories
         )
+
+    def _format_evidence_grouped(self, memories: list[Memory]) -> str:
+        """Render evidence as labeled buckets keyed by recall origin (Fix C).
+
+        Memories from the main question form one bucket, each sub-question
+        forms its own bucket, and probe-fetched memories form their own.
+        Bucket headers help the Generator's "list every item" rule treat
+        multi-feature evidence as structured, not as a flat blob.
+
+        Falls back to flat ``_format_pool`` when no origin map is available
+        (e.g. evidence-floor padding from ``ranked_pool``).
+        """
+        if not memories:
+            return "(no memories)"
+        if not self._mem_origin:
+            return self._format_pool(memories)
+        buckets: dict[str, list[Memory]] = {}
+        for m in memories:
+            label = self._mem_origin.get(m.id, "main")
+            buckets.setdefault(label, []).append(m)
+        lines: list[str] = []
+        for label, mems in buckets.items():
+            lines.append(f"[{label}]")
+            for m in mems:
+                lines.append(
+                    f"  {m.id} | speaker={m.speaker or 'unknown'} | "
+                    f"date={m.date or 'unknown'} | {m.text}"
+                )
+        return "\n".join(lines)
