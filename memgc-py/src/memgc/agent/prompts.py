@@ -70,7 +70,7 @@ Pattern by question type:
 
 Output JSON only:
 {{"sub_questions": [
-    {{"text": "...", "speakers": ["..."], "date_range": null}}
+    {{"text": "...", "speakers": ["..."]}}
 ]}}
 
 Question: {question}
@@ -117,7 +117,10 @@ QUESTION-TYPE DETECTION — read the question first and pick the right mode:
     memory ("performed at festival") for "how did they look?". Keeping
     BOTH is fine; never drop the descriptive one in favor of the event.
 
-Target: 5-15 memories kept. If you keep more than 20 you are NOT being aggressive enough.
+Target: 5-15 memories kept. If you keep more than 20 you are NOT being
+aggressive enough. Floor: keep AT LEAST 5 — anything fewer is auto-padded
+with reranker top candidates downstream, which dilutes YOUR choices. Make
+yours the 5 that matter.
 
 Return JSON only:
 {{"keep": ["memory_id_1", "memory_id_2"]}}
@@ -180,9 +183,9 @@ Examples of BAD probes (skip these — they're already in the pool or vague):
   - "any memory about Gina"
   - "more facts about the festival"
 
-Return JSON only:
-{{"keep": ["memory_id_1", "memory_id_2"]}}                  <- if no probe needed
-{{"keep": ["memory_id_1"], "probe": "Jon's prior job"}}     <- when a fact is missing
+Return JSON only — one object with optional probe field:
+{{"keep": ["memory_id_1", "memory_id_2"], "probe": "Jon's prior job"}}
+(Omit the "probe" field entirely when no probe is needed.)
 
 Question: {question}
 Sub-questions:
@@ -286,7 +289,7 @@ GOLD-STYLE EXAMPLES (match closely):
 
 If memories do not contain enough specific facts, reply exactly: Not Answerable
 
-Question: {question}
+{feedback_section}Question: {question}
 
 Evidence:
 {evidence}

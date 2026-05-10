@@ -3,13 +3,13 @@
 Architecture (from the PRISM paper, arxiv 2510.14278):
     1. Question Analyzer    — decompose into sub-questions
     2. Build candidate pool — recall(question + each sub-question), dedup
-    3. Selector ⇔ Adder loop (N=3 iterations)
-         Selector keeps high-precision matches.
-         Adder recovers bridging memories the Selector dropped.
-    4. Answer Generator     — produce the final answer string
+    3. Selector <-> Adder loop (N=3 iterations); Adder may emit a probe
+       that triggers mid-loop targeted recall (A-RAG style)
+    4. Answer Generator     — N=7 self-consistency samples, Jaccard vote
+    5. Verifier             — single regen retry on REGENERATE verdict
 
-Total LLM calls per question: 1 (Analyzer) + 6 (3*Selector + 3*Adder) + 1
-(Answer Generator) = 8.
+Total LLM calls per question: 1 Analyzer + 6 Selector/Adder + 7 Generator
+(self-consistency) + 1 Verifier ~= 15 calls (+1 if Verifier triggers regen).
 """
 
 from __future__ import annotations
@@ -43,6 +43,15 @@ JSON_RESPONSE: dict[str, Any] = {"type": "json_object"}
 # bodies (this many chars + "..."); Generator and Verifier still get full
 # text so evidence stays intact for synthesis.
 _SNIPPET_CHARS = 80
+# Adder probe targeted recall: number of memories returned per probe.
+_PROBE_K = 5
+# Evidence floor: minimum memories passed to Generator. If Selector<->Adder
+# prunes below this, top up from the reranker-ranked snapshot.
+_MIN_EVIDENCE_FLOOR = 5
+# Pool cap: hard ceiling on candidate pool size (after dedup, before rerank).
+_POOL_CAP_MIN = 120
+# Reranker top-k: cap for how many memories the cross-encoder rescore.
+_RERANK_TOP_K_MAX = 80
 
 
 def _snippet(text: str, max_chars: int = _SNIPPET_CHARS) -> str:
@@ -145,7 +154,11 @@ class PrismAgent:
         t = time.time()
         pool = self._build_pool(question, sub_qs)
         trace["pool_seconds"] = round(time.time() - t, 2)
-        trace["pool"] = [self._mem_dict(m) for m in pool]
+        # v0.3.7 P2: gate the full pool dump behind verbose. The pool can be
+        # ~120 entries x~150 bytes each = ~20KB per Q x81 Qs = 1.6MB of
+        # trace bloat for production runs that never read it.
+        if self.verbose:
+            trace["pool"] = [self._mem_dict(m) for m in pool]
         self._log(
             f"pool built ({trace['pool_seconds']}s): {len(pool)} candidate memories"
         )
@@ -161,6 +174,10 @@ class PrismAgent:
 
         valid_ids = {m.id for m in pool}
         pool_by_id = {m.id: m for m in pool}
+        # v0.3.7 P2: snapshot the reranker-ranked pool BEFORE any probe
+        # additions. The evidence floor (below) pulls from this snapshot,
+        # so probe-appended memories (unranked) can never poison the floor.
+        ranked_pool = list(pool)
         selected: list[str] = []
         for i in range(self.n_iterations):
             t = time.time()
@@ -176,7 +193,7 @@ class PrismAgent:
             t = time.time()
             selected, probe = self._add(question, sub_qs, pool, selected, valid_ids)
             add_seconds = round(time.time() - t, 2)
-            added = [i for i in selected if i not in set(after_select)]
+            added = [mid for mid in selected if mid not in set(after_select)]
             self._log(
                 f"adder    iter {i + 1}/{self.n_iterations} ({add_seconds}s): "
                 f"keep={len(selected)} (+{len(added)} new)"
@@ -190,7 +207,7 @@ class PrismAgent:
             probe_added: list[str] = []
             if probe and i < self.n_iterations - 1:
                 probe_t = time.time()
-                new_mems = self.mc._recall(probe, k=5)
+                new_mems = self.mc._recall(probe, k=_PROBE_K)
                 for m in new_mems:
                     if m.id not in valid_ids:
                         valid_ids.add(m.id)
@@ -217,16 +234,16 @@ class PrismAgent:
             )
 
         selected_set = set(selected)
-        evidence = [m for m in pool if m.id in selected_set] or pool[:5]
-        # v0.3.7 evidence floor: when the Selector⇔Adder loop prunes too
+        evidence = [m for m in pool if m.id in selected_set] or ranked_pool[:5]
+        # v0.3.7 evidence floor: when the Selector<->Adder loop prunes too
         # aggressively (e.g. 1 memory kept out of 40), top up with the
-        # reranker's highest-scoring pool candidates that weren't selected.
-        # Prevents Generator from answering "Not Answerable" because the
-        # one kept memory happened to lack the answer fact.
-        min_evidence = 5
-        if 0 < len(evidence) < min_evidence and len(pool) >= min_evidence:
+        # reranker's highest-scoring candidates from the SNAPSHOT (taken
+        # before probe additions). Probed memories enter via Selector/Adder,
+        # never via this floor — that's how P2 prevents probe-poisoning.
+        min_evidence = _MIN_EVIDENCE_FLOOR
+        if 0 < len(evidence) < min_evidence and len(ranked_pool) >= min_evidence:
             have = {m.id for m in evidence}
-            for m in pool:
+            for m in ranked_pool:
                 if m.id not in have:
                     evidence.append(m)
                     if len(evidence) >= min_evidence:
@@ -265,6 +282,14 @@ class PrismAgent:
             self._log(
                 f"regenerated ({trace['regenerated_seconds']}s): {answer[:120]!r}"
             )
+            # v0.3.7 P2: trace the post-regen verdict so downstream readers
+            # don't see "REGENERATE" as the final state for an answer that
+            # actually got a successful retry.
+            trace["verifier_verdict"] = {
+                "verdict": "PASS",
+                "regenerated": True,
+                "original_fix_hint": hint,
+            }
         else:
             self._log("verifier: PASS")
 
@@ -378,7 +403,7 @@ class PrismAgent:
                 if mem.id not in seen:
                     seen.add(mem.id)
                     pool.append(mem)
-        cap = max(self.k_pool * 4, 120)
+        cap = max(self.k_pool * 4, _POOL_CAP_MIN)
         pool = pool[:cap]
 
         # Cross-encoder rerank: re-sort by deep semantic relevance to the
@@ -386,7 +411,7 @@ class PrismAgent:
         # ranks too low (e.g. "worked with artist" as a "promote" answer).
         if self.use_reranker and len(pool) > 0:
             t = time.time()
-            top_k = min(80, len(pool))
+            top_k = min(_RERANK_TOP_K_MAX, len(pool))
             try:
                 pool = self.mc.reranker.rerank(question, pool, top_k=top_k)  # type: ignore[attr-defined]
                 self._log(f"reranker ({time.time() - t:.1f}s): top-{top_k} of {len(pool)}")
@@ -459,16 +484,17 @@ class PrismAgent:
         evidence: list[Memory],
         feedback: str | None = None,
     ) -> str:
+        feedback_section = ""
+        if feedback:
+            feedback_section = (
+                f"VERIFIER FEEDBACK on your previous attempt: {feedback}\n"
+                f"Address this feedback explicitly when forming your answer.\n\n"
+            )
         body = ANSWER_PROMPT.format(
             question=question,
             evidence=self._format_pool(evidence),
+            feedback_section=feedback_section,
         )
-        if feedback:
-            body = (
-                f"VERIFIER FEEDBACK: {feedback}\n"
-                f"Use this feedback to fix your previous answer.\n\n"
-                f"{body}"
-            )
         raw = self._chat(body, json_mode=False, label="generator").strip()
         if not raw:
             self._gen_empty = True
@@ -489,6 +515,7 @@ class PrismAgent:
         body = ANSWER_PROMPT.format(
             question=question,
             evidence=self._format_pool(evidence),
+            feedback_section="",
         )
         messages = [ChatMessage(role="user", content=body)]
 
@@ -496,7 +523,8 @@ class PrismAgent:
             return self.mc.llm.chat(messages, response_format=None)
 
         candidates: list[str] = []
-        with ThreadPoolExecutor(max_workers=n) as executor:
+        executor = ThreadPoolExecutor(max_workers=n)
+        try:
             futures = [executor.submit(_one_call) for _ in range(n)]
             for fut in as_completed(futures):
                 try:
@@ -514,14 +542,23 @@ class PrismAgent:
                 text = response.content.strip()
                 if text:
                     candidates.append(text)
+        finally:
+            # v0.3.7 P2: cancel pending futures on any exit path. Without
+            # cancel_futures, ThreadPoolExecutor's __exit__ blocks until all
+            # in-flight HTTP calls return (up to 180s each), causing
+            # semaphore leaks and zombie threads.
+            executor.shutdown(wait=False, cancel_futures=True)
         return candidates or [NOT_ANSWERABLE]
 
     @staticmethod
     def _vote(candidates: list[str]) -> str:
         """Pick the answer in the largest cluster (Jaccard >= 0.5).
 
-        Tie-breaker: longest answer in the winning cluster (preserves the
-        most-informative phrasing).
+        Tie-breaker (v0.3.7 P2): when two clusters tie on member count,
+        prefer the one with the most TOTAL informative content (sum of
+        per-candidate token counts). This is more reproducible than
+        order-of-arrival from ThreadPoolExecutor.as_completed, which
+        was non-deterministic across runs of the same Q.
         """
         if not candidates:
             return NOT_ANSWERABLE
@@ -551,7 +588,11 @@ class PrismAgent:
             if not placed:
                 clusters.append([i])
 
-        winning = max(clusters, key=len)
+        # Tie-break: prefer cluster with more total token content (informative).
+        winning = max(
+            clusters,
+            key=lambda c: (len(c), sum(len(token_sets[j]) for j in c)),
+        )
         # Longest answer in winning cluster keeps the most detail.
         return max((candidates[i] for i in winning), key=len)
 
@@ -566,6 +607,8 @@ class PrismAgent:
             evidence=self._format_pool(evidence),
             answer=answer,
         )
+        # NOTE: VERIFIER_PROMPT is unchanged in P2; only the Generator's
+        # ANSWER_PROMPT got a {feedback_section} placeholder for retries.
         content = self._chat(prompt, json_mode=True, label="verifier")
         try:
             parsed = json.loads(content)
@@ -573,17 +616,18 @@ class PrismAgent:
             self._parse_fail["verifier"] += 1
             print(
                 "  [prism] WARN: verifier JSON parse failed; "
-                "defaulting to PASS (Phase 1 — Phase 2 flips to REGENERATE)",
+                "forcing REGENERATE so the wrong answer gets a retry",
                 file=sys.stderr,
             )
-            return {"verdict": "PASS"}
+            return {"verdict": "REGENERATE", "fix_hint": "verifier parse failure"}
         if not isinstance(parsed, dict):
             self._parse_fail["verifier"] += 1
             print(
-                "  [prism] WARN: verifier returned non-dict JSON; defaulting to PASS",
+                "  [prism] WARN: verifier returned non-dict JSON; "
+                "forcing REGENERATE",
                 file=sys.stderr,
             )
-            return {"verdict": "PASS"}
+            return {"verdict": "REGENERATE", "fix_hint": "verifier non-dict response"}
         return parsed
 
     def _chat(self, prompt: str, *, json_mode: bool, label: str = "") -> str:
