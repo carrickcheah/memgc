@@ -128,7 +128,7 @@ class MemGC:
         self,
         question: str,
         *,
-        k_pool: int = 20,
+        k_pool: int = 40,
         n_iterations: int = 3,
         n_samples: int = 7,
         use_reranker: bool = True,
@@ -176,7 +176,7 @@ class MemGC:
         *,
         speaker: str | None = None,
         entity_ids: list[int] | None = None,
-        entity_hops: int = 1,
+        entity_hops: int = 0,
     ) -> list[Memory]:
         """Internal hybrid retrieval primitive (vec + BM25 fused via RRF).
 
@@ -188,9 +188,13 @@ class MemGC:
         ids before vec/BM25 fusion ranks them.
 
         ``entity_hops`` (v0.3.7 HyperRAG) expands ``entity_ids`` via the
-        ``entity_edge`` graph by this many hops before filtering. Default 1
-        bridges the lexical-mismatch case (Jon's Contemporary memory tagged
-        only with Jon → reached via Jon ↔ Contemporary edge).
+        ``entity_edge`` graph by this many hops before filtering. Default
+        is 0 (no expansion) — bench evidence (Q40/Q41) showed 1-hop
+        dilutes the candidate pool with co-occurring entities (Gina,
+        festival, dance studio) and pushes the lexically-correct memory
+        below the Selector's cut. Pass entity_hops=1 explicitly when you
+        want multi-hop bridging (e.g. "Jon's friend Gina's studio's
+        flooring supplier").
         """
         if not query:
             return []
