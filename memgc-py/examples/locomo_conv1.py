@@ -193,7 +193,9 @@ def main() -> int:
     if not args.skip_ingest:
         db_path.unlink(missing_ok=True)
 
-    judge_llm = AzureOpenAIClient.from_env()  # raw client for judge (no token tracker)
+    # v0.3.7 P5: judge tokens were uncounted, breaking apples-to-apples
+    # cost comparisons vs Mem0/MemMachine. Wrap judge in its own tracker.
+    judge_llm = TokenTracker(AzureOpenAIClient.from_env())
     bench_llm = TokenTracker(AzureOpenAIClient.from_env())  # tracked for per-Q metrics
     mc = MemGC.open(db_path, llm=bench_llm)
 
@@ -257,6 +259,16 @@ def main() -> int:
     per_q_in: list[int] = []
     per_q_out: list[int] = []
     qa_results: list[tuple[dict[str, Any], str, bool]] = []
+    # v0.3.7 P5: map filtered loop index -> original Qid in the scored set,
+    # so trace filenames reflect the *original* Qid even when --qids
+    # restricts the run. Otherwise re-running --qids 40,41 overwrites
+    # previous q01.json/q02.json files from the full run.
+    orig_qid_by_filter_idx: dict[int, int] = {
+        i + 1: orig_idx + 1
+        for i, qa in enumerate(questions)
+        for orig_idx, orig_qa in enumerate(all_filtered)
+        if qa is orig_qa
+    }
 
     t_bench_start = time.time()
     for i, qa in enumerate(questions, 1):
@@ -266,7 +278,9 @@ def main() -> int:
         before_in = bench_llm.input_tokens
         before_out = bench_llm.output_tokens
 
-        trace_path = trace_dir / f"q{i:02d}.json" if trace_dir else None
+        # Use original Qid for trace filename (P5: --qids preserves history).
+        orig_qid = orig_qid_by_filter_idx.get(i, i)
+        trace_path = trace_dir / f"q{orig_qid:02d}.json" if trace_dir else None
         t0 = time.time()
         try:
             result = mc.answer(
@@ -292,8 +306,10 @@ def main() -> int:
             correct_by_cat[cat] += 1
 
         sym = "[CORRECT ✅]" if is_correct else "[WRONG ❌]"
-        gold_short = _gold_to_str(qa["answer"])[:40]
-        pred_short = predicted[:40]
+        # v0.3.7 P5: bump per-Q line truncation 40 -> 100 chars so a near-miss
+        # is visible without grepping the per-Q table at the end.
+        gold_short = _gold_to_str(qa["answer"])[:100]
+        pred_short = predicted[:100]
         print(
             f"{_YELLOW}[Q{i:02d}/{n_total}] [{cat:10s}] {sym} | "
             f"overall={overall_correct}/{i} ({overall_correct / i * 100:.1f}%) | "
@@ -342,6 +358,15 @@ def main() -> int:
         f"Bench tokens total: in={bench_llm.input_tokens - ingest_in:,} "
         f"out={bench_llm.output_tokens - ingest_out:,} "
         f"(plus ingest: in={ingest_in:,} out={ingest_out:,})"
+    )
+    # v0.3.7 P5: judge token cost reported separately so cost comparisons
+    # against Mem0/MemMachine use the same denominator (we report total
+    # = bench + judge for end-to-end, plus the breakdown so callers can
+    # subtract the judge if they only want PRISM cost).
+    print(
+        f"Judge tokens: in={judge_llm.input_tokens:,} "
+        f"out={judge_llm.output_tokens:,} "
+        f"(judge calls: {judge_llm.calls})"
     )
 
     mc.close()
