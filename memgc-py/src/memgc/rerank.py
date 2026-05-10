@@ -6,22 +6,26 @@ catching matches that embedding-based or lexical search miss.
 
 Two implementations:
 
-1. ``LlmReranker`` (default) — uses your existing ``LlmClient`` (Azure
-   GPT-5.5 by default) to score the pool in ONE batched JSON-mode call.
-   Highest capability per CLAUDE.md "power first" rule. Costs LLM tokens
-   but typically lifts answer quality by 1-2 points on LoCoMo over the
-   cross-encoder; uses your existing infra (no HF Hub download).
+1. ``CrossEncoderReranker`` (default) — sentence-transformers cross-encoder
+   pre-loaded with ``BAAI/bge-reranker-v2-m3`` (568M params, ~2.3GB
+   one-time download cached at ``~/.cache/huggingface/``). Multilingual,
+   top of MTEB-Rerank, free local inference (~200-500ms per rerank on
+   M-series silicon via MPS). The default per CLAUDE.md "power first"
+   rule for retrieval-specialized tasks: a model trained on millions
+   of (query, doc) pairs beats a general-purpose LLM at this one task.
 
-2. ``CrossEncoderReranker`` — sentence-transformers cross-encoder
-   (``ms-marco-MiniLM-L-12-v2``, ~80MB). Free local CPU inference.
-   The opt-in fast/cheap path; use when you don't have an LLM budget.
+2. ``LlmReranker`` (opt-in) — uses your ``LlmClient`` (e.g. Azure GPT-5.5)
+   to score the pool in ONE batched JSON-mode call. Slower (~5-10s) and
+   costs tokens but useful when no GPU/CPU is available locally OR when
+   you want instruction-following nuance ("score 7-10 if directly
+   answers"). Pass ``reranker=LlmReranker(llm)`` to ``MemGC.open()``.
 
 Concrete LoCoMo example: for "How did Gina promote her store?",
 embedding/BM25 surfaces memories with the literal word "promote", while
 memories like "worked with a local artist on limited-edition pieces"
-(a real promotion method) rank too low. Both rerankers close that gap;
-the LLM reranker tends to score the artist-collab memory higher because
-it understands "promotion" semantically rather than lexically.
+(a real promotion method) rank too low. The cross-encoder closes that
+gap by encoding the (query, memory) pair together and scoring deep
+semantic relevance, not lexical overlap.
 """
 
 from __future__ import annotations
@@ -37,7 +41,7 @@ if TYPE_CHECKING:
     from .llm.base import LlmClient
     from .schema import Memory
 
-DEFAULT_MODEL = "cross-encoder/ms-marco-MiniLM-L-12-v2"
+DEFAULT_MODEL = "BAAI/bge-reranker-v2-m3"
 
 
 class Reranker(Protocol):

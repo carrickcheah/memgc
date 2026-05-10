@@ -27,7 +27,11 @@ def _mem(mem_id: str, text: str) -> Memory:
 
 
 def test_default_model_constant() -> None:
-    assert DEFAULT_MODEL == "cross-encoder/ms-marco-MiniLM-L-12-v2"
+    # Fix #7 follow-up: cross-encoder default flipped from ms-marco-MiniLM
+    # to BAAI/bge-reranker-v2-m3 — retrieval-specialized model that beats
+    # general LLMs at the (query, doc) scoring task while running ~10x
+    # faster than LlmReranker on M-series silicon.
+    assert DEFAULT_MODEL == "BAAI/bge-reranker-v2-m3"
 
 
 def test_rerank_sorts_by_descending_score() -> None:
