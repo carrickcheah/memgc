@@ -11,28 +11,9 @@ import sqlite3
 from .embedding.openai import Embedder
 from .entity import extract_entities
 from .llm.base import ChatMessage, LlmClient
+from .prompts import EXTRACT_PROMPT
 from .schema import Memory
 from .storage import Storage
-
-EXTRACT_PROMPT = """You extract atomic facts from a conversation. One fact per line.
-Each fact must be a single, self-contained statement understandable on its own.
-Skip greetings, small talk, and questions. Format each line as:
-SPEAKER: fact text
-
-Example input:
-Caroline: Hey Mel, I went hiking yesterday in the Rockies.
-Melanie: Cool! Did you see any wildlife?
-Caroline: Yeah, a bear at a distance, super cool.
-
-Example output:
-Caroline: went hiking in the Rockies yesterday
-Caroline: saw a bear at a distance while hiking in the Rockies
-
-Now extract from this conversation:
-
-{transcript}
-
-Output:"""
 
 
 def _format_transcript(messages: list[dict[str, str]]) -> str:
@@ -77,7 +58,10 @@ def extract(
     if not messages:
         return []
 
-    prompt = EXTRACT_PROMPT.format(transcript=_format_transcript(messages))
+    prompt = EXTRACT_PROMPT.format(
+        transcript=_format_transcript(messages),
+        session_date=session_date or "(unknown)",
+    )
     response = llm.chat([ChatMessage(role="user", content=prompt)])
     facts = _parse_facts(response.content)
     if not facts:

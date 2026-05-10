@@ -24,14 +24,14 @@ from typing import TYPE_CHECKING, Any
 
 from ..entity import extract_entities
 from ..llm.base import ChatMessage, ChatResponse
-from ..schema import Answer, Memory
-from .prompts import (
+from ..prompts import (
     ADDER_PROMPT,
     ANALYZER_PROMPT,
     ANSWER_PROMPT,
     SELECTOR_PROMPT,
     VERIFIER_PROMPT,
 )
+from ..schema import Answer, Memory
 
 if TYPE_CHECKING:
     from ..memgc import MemGC
