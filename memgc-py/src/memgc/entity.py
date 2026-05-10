@@ -119,12 +119,7 @@ _NOUN_HEADS: frozenset[str] = frozenset(
 
 
 def _classify(name: str) -> str:
-    """Coarse type for an entity name (Mem0-equivalent buckets).
-
-    The quoted-text branch was here historically but is dead: quoted
-    matches arrive at this function with delimiters already stripped by
-    the regex group capture in extract_entities step 2.
-    """
+    """Coarse type for an entity name (Mem0-equivalent buckets)."""
     parts = name.split()
     if any(p in _ORG_SUFFIXES for p in parts):
         return "organization"

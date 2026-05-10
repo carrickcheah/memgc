@@ -399,6 +399,9 @@ class PrismAgent:
                 else None
             )
             speaker = requested if (requested in known) else None
+            # Sub-Q recalls intentionally skip the entity filter: sub-questions
+            # often target different entities than the main question, so
+            # narrowing by main-question entity ids would starve them.
             for mem in self.mc._recall(text, k=self.k_pool, speaker=speaker):
                 if mem.id not in seen:
                     seen.add(mem.id)
@@ -415,9 +418,12 @@ class PrismAgent:
             try:
                 pool = self.mc.reranker.rerank(question, pool, top_k=top_k)
                 self._log(f"reranker ({time.time() - t:.1f}s): top-{top_k} of {len(pool)}")
-            except (ImportError, RuntimeError, ValueError) as exc:
+            except Exception as exc:
+                # Catch broadly: torch MemoryError, sentence-transformers OSError,
+                # HF Hub download failures, CUDA crashes — anything the reranker
+                # might raise should fall back to RRF order, not kill the answer.
+                # Failure is recorded in the trace + WARN-logged, never silent.
                 self._reranker_failed = True
-                # Log unconditionally — reranker fail silently masks accuracy regressions.
                 print(
                     f"  [prism] WARN: reranker failed ({type(exc).__name__}: {exc}); "
                     "falling back to RRF order",
@@ -529,7 +535,10 @@ class PrismAgent:
             for fut in as_completed(futures):
                 try:
                     response = fut.result(timeout=180)
-                except (TimeoutError, ConnectionError, json.JSONDecodeError, RuntimeError) as exc:
+                except Exception as exc:
+                    # Catch broadly: provider HTTP errors (httpx.HTTPStatusError),
+                    # rate-limits, JSON decode, timeout — one bad sample shouldn't
+                    # crash the whole answer. Failure is counted + WARN-logged.
                     self._sc_failures += 1
                     print(
                         f"  [prism] WARN: self-consistency sample failed "

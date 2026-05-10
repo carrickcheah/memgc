@@ -44,6 +44,7 @@ memgc exposes exactly **one** public method per primitive. No `*_basic` / `*_adv
 - Internal helpers are fine — single-underscore (`_recall`, `_build_pool`) is allowed. The rule is about the *public* API surface.
 - When optimizing, every change goes into the one public method. Never branch into "fast path / slow path" public methods — `answer()` always runs the full PRISM loop; if a faster behavior is needed, fold it into PRISM internals.
 - Removing a method is not a breaking change to avoid; we'll bump major version when needed. Sharpening trumps backwards-compat.
+- **Lifecycle + DI helpers are explicitly allowed beyond the 5 primitives.** `MemGC.close()`, `__enter__`/`__exit__`, and the lazy-loading attributes (`storage`, `db_path`, `embedder`, `llm`, `reranker`) exist to make the library usable as a context manager and to let callers inject custom backends. They do not violate this rule because they are *not* category variants — they are scaffolding around the 5 primitives. The rule forbids `extract_basic` / `extract_advanced`, not `close()`.
 
 This is why `recall()` was made private (`_recall()`) and merged into `answer()`'s pipeline in v0.2 — the merge gave us one search+answer entry point with a stable `Answer` return type, instead of two methods with different return shapes.
 
@@ -184,8 +185,8 @@ signature. New capability lives behind the existing surface.
 ### Other locked rules
 
 - **All Python code lives under `memgc-py/`.** Use `uv` exclusively. Do not write Python anywhere else in the repo.
-- **Public API is 5 methods:** `MemGC.open(path)`, `mc.extract(messages)`, `mc.consolidate(messages)`, `mc.sweep()`, `mc.answer(question) → Answer`. Retrieval is internal (`mc._recall()`); users get evidence via `answer.memories`. The `Answer` dataclass carries `text`, `memories`, `elapsed_s`, `tokens` and has `__str__` so `str(answer)` returns the synthesized text.
-- **`mc.answer()` is the spearhead.** Every question runs the full PRISM loop (Analyzer + Selector⇔Adder×3 + Generator (N=7) + Verifier ≈ 9 LLM calls). No `mode` parameter, no auto-routing, no fast path — one method, one pipeline, no branching. If a question is simple, the loop costs ~80s; that's the price of being best-in-world for the category. Cheap variants are an opt-in extension, not a default.
+- **Public API is 5 primitive methods + lifecycle/DI scaffolding.** Primitives: `MemGC.open(path)`, `mc.extract(messages)`, `mc.consolidate(messages)`, `mc.sweep()`, `mc.answer(question) → Answer`. Retrieval is internal (`mc._recall()`); users get evidence via `answer.memories`. The `Answer` dataclass carries `text`, `memories`, `elapsed_s`, `tokens` and has `__str__` so `str(answer)` returns the synthesized text. Allowed beyond the 5: `mc.close()`, `__enter__`/`__exit__` (context-manager support), and the lazy-loading attributes `storage` / `db_path` / `embedder` / `llm` / `reranker` (so callers can inject custom backends or inspect storage directly).
+- **`mc.answer()` is the spearhead.** Every question runs the full PRISM loop: 1 Analyzer + 6 Selector⇔Adder (3 iters × 2 calls) + 7 Generator (N=7 self-consistency, parallel) + 1 Verifier = **15 LLM calls per Q** (+1 if Verifier requests REGENERATE). No `mode` parameter, no auto-routing, no fast path — one method, one pipeline, no branching. If a question is simple, the loop costs ~80s; that's the price of being best-in-world for the category. Cheap variants are an opt-in extension, not a default.
 - **Scaling tiers (storage backend):**
   - **Tier 1 (default, ships today)** — `sqlite-vec` + FTS5. Suitable up to ~100K-500K memories on a single machine. Used by default in `MemGC.open(path)`. Brute-force KNN, sub-second at this scale.
   - **Tier 2 (enterprise, roadmap v0.4)** — `Postgres + pgvector` + tsvector BM25. Suitable for 1M-100M memories, multi-tenant, multi-writer. Auto-migrates with `memgc_` table prefix when a Postgres URL is passed. Adds HNSW indexing for vector queries at scale.
@@ -227,7 +228,10 @@ LoCoMo conv-1 (lenient judge, 81 scored Qs):
 - single-hop: 30/44 (68.2%)
 - overall:   60/81 (74.1%)
 
-v0.3 (entity index — Mem0-style) is in flight. License: Apache 2.0.
+v0.3 (entity index — Mem0-style) is **shipped**: `extract()` tags entities
+on every memory, `answer()` narrows recall by entity-id JOIN before vec/BM25
+fusion, and the `entity_edge` co-occurrence graph supports optional 1-hop
+expansion. License: Apache 2.0.
 See [`PLAN.md`](PLAN.md) for milestone history and v0.3 spec, and
 [`docs/decisions/`](docs/decisions/) for ADRs.
 
@@ -240,7 +244,7 @@ See [`PLAN.md`](PLAN.md) for milestone history and v0.3 spec, and
 | **Embedder** | `text-embedding-3-large` (3072-d) via Azure OpenAI by default. |
 | **Reranker** | `cross-encoder/ms-marco-MiniLM-L-12-v2` via sentence-transformers. ON by default in `answer()`. |
 | **Storage tiers** | Tier 1: sqlite-vec + FTS5 (default, ships today, ~500K memories). Tier 2: Postgres + pgvector + tsvector (v0.4, 1M-100M memories, with `memgc_` table prefix). Tier 3: Qdrant / Pinecone / Weaviate via `Storage` Protocol (v0.4 + community). |
-| **Memory model** | Three types: `Memory` (atomic, stored), `AgentState` (YAML snapshot, generated fresh by `consolidate()`, never persisted), `Answer` (return value of `answer()`, never persisted). |
+| **Memory model** | Two dataclasses + one return value: `Memory` (atomic, persisted), `Answer` (return of `answer()`, never persisted). `consolidate()` returns a YAML `str` (an "AgentState snapshot" conceptually, but no dataclass — the YAML is the contract). |
 | **Tokenization** | `tiktoken` (Python). |
 | **Entity index (v0.3)** | spaCy-equivalent regex extractor (Mem0 deny-lists ported). Tables `entity` + `memory_entity` + `entity_edge` (HyperRAG co-occurrence). Auto-migrate on `MemGC.open()`. |
 

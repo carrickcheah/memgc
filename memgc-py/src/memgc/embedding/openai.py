@@ -31,7 +31,16 @@ class Embedder:
         self._model = model
 
     @classmethod
-    def from_env(cls, env_path: Path | str | None = None) -> Embedder:
+    def from_env(
+        cls,
+        env_path: Path | str | None = None,
+        *,
+        max_retries: int = 3,
+    ) -> Embedder:
+        # max_retries: bulk extract() ingests can hammer Azure rate limits;
+        # the OpenAI SDK default (2) is too low for steady ingestion. Pass
+        # an explicit value so 429s are retried with exponential backoff
+        # instead of surfacing as raw exceptions to the caller.
         path = Path(env_path) if env_path else DEFAULT_ENV_PATH
         if path.exists():
             load_dotenv(path, override=False)
@@ -45,9 +54,13 @@ class Embedder:
                 api_key=api_key,
                 api_version=api_version,
                 azure_endpoint=azure_base,
+                max_retries=max_retries,
             )
         else:
-            client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+            client = OpenAI(
+                api_key=os.environ["OPENAI_API_KEY"],
+                max_retries=max_retries,
+            )
 
         return cls(client=client, model=model)
 
