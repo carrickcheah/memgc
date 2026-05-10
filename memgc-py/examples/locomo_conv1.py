@@ -55,6 +55,17 @@ CATEGORY_NAME = {
 NAME_TO_CODE = {v: k for k, v in CATEGORY_NAME.items()}
 SCORED_CATEGORIES = (1, 2, 4)  # exclude open-domain (3) and adversarial (5)
 
+# Q-id presets for fast iteration. Indices are 1-based across the SCORED set
+# (matches the bench's per-Q output line, e.g. "[Q40/81]"). Update when new
+# bench logs reveal additional weak spots; today these come from
+# docs/logs/conv1-full-2026-05-10-60of81.md and 59of81-snippet-probe.md.
+WRONG_SINGLEHOP_QIDS: tuple[int, ...] = (
+    40, 41, 44, 45, 49, 53, 57, 58, 61, 63, 68, 69, 74, 75, 76, 78, 79, 80,
+)
+PRESETS: dict[str, tuple[int, ...]] = {
+    "wrong-singlehop": WRONG_SINGLEHOP_QIDS,
+}
+
 JUDGE_PROMPT = """You are an LLM judge for QA. Decide if the prediction correctly
 answers the question, given the gold reference.
 
@@ -159,9 +170,10 @@ def main() -> int:
         help="Restrict to one category (default: all scored categories).",
     )
     parser.add_argument(
-        "--verbose",
+        "--quiet",
         action="store_true",
-        help="Print per-step PRISM trace (analyzer/selector/adder/generator) to stderr.",
+        help="Suppress per-step PRISM trace (default: verbose, prints "
+        "analyzer/selector/adder/generator/verifier steps to stderr).",
     )
     parser.add_argument(
         "--trace-dir",
@@ -175,13 +187,28 @@ def main() -> int:
         default=None,
         help="Comma-separated Q indices (1-based) to run, e.g. '40,41,44,45'.",
     )
+    parser.add_argument(
+        "--preset",
+        choices=tuple(PRESETS),
+        default=None,
+        help=(
+            "Run a named subset of Q-ids. 'wrong-singlehop' = the 18 single-hop "
+            "questions wrong in past bench runs (Q40,41,44,45,49,53,57,58,61,"
+            "63,68,69,74,75,76,78,79,80). Mutually exclusive with --qids."
+        ),
+    )
     args = parser.parse_args()
+    if args.preset and args.qids:
+        parser.error("--preset and --qids are mutually exclusive")
     trace_dir = Path(args.trace_dir) if args.trace_dir else None
     if trace_dir:
         trace_dir.mkdir(parents=True, exist_ok=True)
-    qid_filter = (
-        {int(x) for x in args.qids.split(",")} if args.qids else None
-    )
+    if args.preset:
+        qid_filter: set[int] | None = set(PRESETS[args.preset])
+    elif args.qids:
+        qid_filter = {int(x) for x in args.qids.split(",")}
+    else:
+        qid_filter = None
 
     with open(DATASET) as f:
         data = json.load(f)
@@ -285,7 +312,7 @@ def main() -> int:
         try:
             result = mc.answer(
                 qa["question"],
-                verbose=args.verbose,
+                verbose=not args.quiet,
                 trace_path=trace_path,
             )
             predicted = result.text
