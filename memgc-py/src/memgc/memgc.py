@@ -176,7 +176,11 @@ class MemGC:
         *,
         speaker: str | None = None,
         entity_ids: list[int] | None = None,
-        entity_hops: int = 0,
+        # Fix #4: default to 1-hop traversal. The style-vocab entities added
+        # in entity.py (e.g. "contemporary", "ballet") only help when the
+        # entity_edge graph is walked once to bridge Gina↔Contemporary,
+        # turning "favorite style of dance" into a Gina-tagged memory hit.
+        entity_hops: int = 1,
     ) -> list[Memory]:
         """Internal hybrid retrieval primitive (vec + BM25 fused via RRF).
 

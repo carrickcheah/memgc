@@ -117,6 +117,40 @@ _NOUN_HEADS: frozenset[str] = frozenset(
     }
 )
 
+# Fix #4: Domain vocabulary of single-token style nouns (dance / music /
+# fashion). These are too generic for capitalized-proper-noun extraction
+# yet too important to drop, because LoCoMo Qs ask things like "What is
+# Gina's favorite style of dance?" with gold answer "Contemporary" — the
+# memory text reads "performed a contemporary piece". Without a
+# Contemporary entity row, no Gina↔Contemporary edge exists, the
+# entity filter never bridges the lexical gap, and answer() returns
+# "Not Answerable". Matching is case-insensitive on a single isolated
+# token; spans that overlap with an already-captured entity (capitalized
+# run, quoted text, or lowercase compound) are skipped to avoid
+# double-counting "contemporary" inside "contemporary piece".
+_STYLE_TERMS: frozenset[str] = frozenset(
+    {
+        # dance
+        "contemporary", "ballet", "tap", "hip-hop", "hiphop", "jazz",
+        "modern", "salsa", "swing", "breakdance", "ballroom", "bachata",
+        "tango", "waltz", "flamenco", "lyrical",
+        # music
+        "rock", "pop", "classical", "country", "blues", "folk", "techno",
+        "house", "reggae", "indie", "metal", "punk", "soul",
+        "funk", "disco", "ambient", "edm",
+        # fashion / aesthetic
+        "vintage", "bohemian", "minimalist", "formal", "casual",
+        "streetwear", "athleisure", "preppy", "grunge", "goth",
+        "retro", "edgy", "chic", "sporty",
+    }
+)
+
+# Standalone single-token regex — captures one alphabetic word (with an
+# optional internal hyphen for "hip-hop") flanked by word boundaries. Used
+# only as a coarse pre-filter; the membership check against
+# ``_STYLE_TERMS`` is what actually decides whether the token is kept.
+_SINGLE_TOKEN = re.compile(r"\b([A-Za-z]+(?:-[A-Za-z]+)?)\b")
+
 
 def _classify(name: str) -> str:
     """Coarse type for an entity name (Mem0-equivalent buckets)."""
@@ -146,6 +180,10 @@ def extract_entities(text: str) -> list[tuple[str, str]]:
 
     seen: set[str] = set()
     results: list[tuple[str, str]] = []
+    # Fix #4: track character spans of every accepted match so the
+    # style-term pass (4) can skip standalone tokens that already live
+    # inside a larger captured compound (e.g. "contemporary piece").
+    covered: list[tuple[int, int]] = []
 
     # 1) Capitalized runs (proper nouns and orgs).
     for match in _CAPITALIZED_RUN.finditer(text):
@@ -161,6 +199,7 @@ def extract_entities(text: str) -> list[tuple[str, str]]:
             continue
         seen.add(candidate)
         results.append((candidate, _classify(candidate)))
+        covered.append((match.start(), match.end()))
 
     # 2) Quoted text — songs, titles, special terms.
     for match in _QUOTED.finditer(text):
@@ -170,6 +209,7 @@ def extract_entities(text: str) -> list[tuple[str, str]]:
                 if 2 <= len(candidate) <= 80 and candidate not in seen:
                     seen.add(candidate)
                     results.append((candidate, "thing"))
+                    covered.append((match.start(), match.end()))
 
     # 3) Lowercase noun compounds with a meaningful head
     #    (catches "online clothing store", "dance competition", etc).
@@ -185,5 +225,27 @@ def extract_entities(text: str) -> list[tuple[str, str]]:
             continue
         seen.add(candidate.lower())
         results.append((candidate, "thing"))
+        covered.append((match.start(), match.end()))
+
+    # 4) Fix #4: standalone style-vocab tokens (dance / music / fashion).
+    #    Match single alphabetic words (with optional internal hyphen for
+    #    "hip-hop"); accept only if the lowercased form is in
+    #    ``_STYLE_TERMS`` and the span does NOT overlap an already-accepted
+    #    capture from passes 1-3. Stored as ``(name, "thing")`` so the
+    #    classify() bucket doesn't drift to "person" for capitalized
+    #    style words like "Contemporary".
+    for match in _SINGLE_TOKEN.finditer(text):
+        candidate = match.group(0)
+        if candidate.lower() not in _STYLE_TERMS:
+            continue
+        start, end = match.start(), match.end()
+        if any(cs <= start and end <= ce for cs, ce in covered):
+            continue
+        key = candidate.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        results.append((candidate, "thing"))
+        covered.append((start, end))
 
     return results
