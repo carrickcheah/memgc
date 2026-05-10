@@ -18,7 +18,7 @@ from openai import AzureOpenAI
 
 from .base import ChatMessage, ChatResponse, StreamCallback
 
-DEFAULT_ENV_PATH = Path(__file__).resolve().parents[3].parent / "rust-now" / ".env"
+DEFAULT_ENV_PATH = Path(__file__).resolve().parents[3].parent / ".env"
 
 
 class AzureOpenAIClient:

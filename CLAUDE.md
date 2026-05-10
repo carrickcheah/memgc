@@ -11,7 +11,7 @@ If a function, constant, prompt, or feature exists in the source tree but is not
 - **Wire it** — if a measurable benchmark / regression test demonstrates a lift, fold the feature into the relevant single-method-per-category surface (e.g. into `recall` / `extract` / `consolidate` / `sweep`) unconditionally or behind a config knob.
 - **Delete it** — if no test demonstrates a lift, or if a benchmark proves it regresses scores, remove it. Including its helpers, its constants, and its tests.
 
-A single `#[allow(dead_code)]` is a code smell. A `#[cfg(test)] pub(crate)` test scaffolding wrapper that exists only because tests need it is fine; an unused production function with `#[doc(hidden)]` is not. The library is a sharpened weapon, not a museum of half-finished ideas.
+A single `# noqa` to silence an unused-import warning is a code smell. Test-only scaffolding under `tests/` is fine; an unused production function tagged with `# pragma: no cover` is not. The library is a sharpened weapon, not a museum of half-finished ideas.
 
 When in doubt: bench it. If it doesn't move the needle, delete it.
 
@@ -183,19 +183,18 @@ signature. New capability lives behind the existing surface.
 
 ### Other locked rules
 
-- **Python is the active implementation. Rust is parked.** All new development goes into `memgc-py/`. Do not edit `rust-now/` source, do not run benches against it, do not extend its public API. The Rust workspace stays as historical reference; treat it as read-only.
-- **Python lives only under `memgc-py/`** (sibling to `rust-now/`). Use `uv` exclusively. Do not write Python anywhere else in the repo.
-- **Public API is 5 methods (Python primary):** `MemGC.open(path)`, `mc.extract(messages)`, `mc.consolidate(messages)`, `mc.sweep()`, `mc.answer(question) → Answer`. Retrieval is internal (`mc._recall()`); users get evidence via `answer.memories`. The `Answer` dataclass carries `text`, `memories`, `mode`, `elapsed_s`, `tokens` and has `__str__` so `str(answer)` returns the synthesized text.
+- **All Python code lives under `memgc-py/`.** Use `uv` exclusively. Do not write Python anywhere else in the repo.
+- **Public API is 5 methods:** `MemGC.open(path)`, `mc.extract(messages)`, `mc.consolidate(messages)`, `mc.sweep()`, `mc.answer(question) → Answer`. Retrieval is internal (`mc._recall()`); users get evidence via `answer.memories`. The `Answer` dataclass carries `text`, `memories`, `elapsed_s`, `tokens` and has `__str__` so `str(answer)` returns the synthesized text.
 - **`mc.answer()` is the spearhead.** Every question runs the full PRISM loop (Analyzer + Selector⇔Adder×3 + Generator (N=7) + Verifier ≈ 9 LLM calls). No `mode` parameter, no auto-routing, no fast path — one method, one pipeline, no branching. If a question is simple, the loop costs ~80s; that's the price of being best-in-world for the category. Cheap variants are an opt-in extension, not a default.
 - **Scaling tiers (storage backend):**
   - **Tier 1 (default, ships today)** — `sqlite-vec` + FTS5. Suitable up to ~100K-500K memories on a single machine. Used by default in `MemGC.open(path)`. Brute-force KNN, sub-second at this scale.
-  - **Tier 2 (enterprise, roadmap v0.3)** — `Postgres + pgvector` + tsvector BM25. Suitable for 1M-100M memories, multi-tenant, multi-writer. Auto-migrates with `memgc_` table prefix when a Postgres URL is passed (mirrors the Rust core convention). Adds HNSW indexing for vector queries at scale.
+  - **Tier 2 (enterprise, roadmap v0.4)** — `Postgres + pgvector` + tsvector BM25. Suitable for 1M-100M memories, multi-tenant, multi-writer. Auto-migrates with `memgc_` table prefix when a Postgres URL is passed. Adds HNSW indexing for vector queries at scale.
   - **Tier 3 (massive)** — externally-hosted vector DB (Pinecone, Weaviate, Qdrant) via a pluggable `Storage` interface. Not built; would be community PR territory.
   - The same `Answer` API surface (`extract / consolidate / sweep / answer`) works across all tiers. Storage is the only thing that swaps.
 - **Multi-tenancy** is not in v0.1/v0.2. Tier-2 enterprise builds add a `scope_id` column for per-tenant isolation. Until then, callers should use one DB per tenant.
 - **No framework integrations** in the README or first-party examples (LangChain, LlamaIndex, etc). MemGC is intentionally framework-agnostic; integrations belong as third-party PRs.
 - **No Docker, no `memgc serve` mode** unless explicitly asked. MemGC is a library that ships as a binary, not a hosted service.
-- **`consolidate()` is the spearhead.** When choosing what to demo, lead with `consolidate`. `extract` and `retrieve` are supporting cast. `sweep()` is the GC pass that makes the "memory decay" claim real — see `Storage::sweep` and `MemGC::sweep`. Plus (M7a, 2026-05-04): `extract()` rejects prompt-injection patterns, `consolidate()` wraps payloads in `<relevant-memories>` tags with closing-tag escape, `retrieve()` sanitizes over-long queries, and recall is tracked per-row for M7b's scored sweep. Plus (M8a, 2026-05-04): `extract()` dedups verbatim writes via SHA-1 hash, `consolidate()` middle-truncates oversized payloads, every `Memory` row carries `status` + `version` + `lineage_id` so updates archive-not-delete and `MemGC::history()` returns the full chain.
+- **`answer()` is the spearhead.** When choosing what to demo, lead with `answer`. `extract` and `consolidate` are supporting cast. `sweep()` is the GC pass that makes the "memory decay" claim real. `extract()` dedups verbatim writes via SHA-1 hash, every `Memory` row carries `status` + `version` + `lineage_id` so updates archive-not-delete (lineage chain in `lineage_id`).
 - **Repo is private** on `github.com/carrickcheah/memgc`. README image refs only render to authenticated viewers — this is expected, not a bug. Do not flip visibility without explicit user instruction.
 - **Image assets live in `docs/images/`** with descriptive names. Do not create a parallel `images/` folder at the repo root — that pattern was deliberately consolidated.
 - **Conventional Commits.** No `Co-Authored-By` trailer — commits must show only the human author. MemGC's commit history must not advertise AI co-authorship.
@@ -212,13 +211,12 @@ plain-English pitch (do not soften without permission):
 
 The technical positioning underneath: a **Python-native agentic memory
 library** with calibrated decay (`sweep()`), audit-trail-by-default
-(version + lineage chain on every row), injection-safe `extract` /
-`consolidate` / `answer`, and a built-in PRISM agentic search-and-answer
-loop. The Rust core is parked. Self-hosted by design; no cloud
-dependency. **`answer()` is the spearhead** — it runs Analyzer →
-entity-filtered recall → Selector⇔Adder×3 → Generator (N=7
-self-consistency) → Verifier and returns an `Answer` dataclass with the
-synthesized text plus the supporting evidence.
+(version + lineage chain on every row), and a built-in PRISM agentic
+search-and-answer loop. Self-hosted by design; no cloud dependency.
+**`answer()` is the spearhead** — it runs Analyzer → entity-filtered
+recall → Selector⇔Adder×3 → Generator (N=7 self-consistency) →
+Verifier and returns an `Answer` dataclass with the synthesized text
+plus the supporting evidence.
 
 Current state (2026-05-10): Python implementation v0.2 is the active
 codebase at `memgc-py/`. Public API: 5 methods. Bench numbers on
@@ -237,16 +235,14 @@ See [`PLAN.md`](PLAN.md) for milestone history and v0.3 spec, and
 
 | Layer | Decision |
 | --- | --- |
-| **Active implementation** | **Python** at `memgc-py/`. Install: `uv add memgc`. Public surface: 5 methods. `mc.answer()` is the PRISM agentic spearhead — returns `Answer` dataclass (text + evidence + mode + tokens + elapsed_s). |
-| **Rust workspace** | **Parked.** `rust-now/` is unchanged historical reference; do not edit. |
-| **TypeScript bindings** | Parked alongside Rust at `rust-now/memgc-bindings/`. May be removed in future cleanup. |
-| **LLM strategy** | BYO via `LlmClient` Protocol. Pre-built clients: `AzureOpenAIClient` (default), `OpenAIClient`, `DeepSeekClient`. Lazy-loads from `rust-now/.env` if not provided. |
+| **Implementation** | **Python** at `memgc-py/`. Install: `uv add memgc`. Public surface: 5 methods. `mc.answer()` is the PRISM agentic spearhead — returns `Answer` dataclass (text + memories + tokens + elapsed_s). |
+| **LLM strategy** | BYO via `LlmClient` Protocol. Pre-built client: `AzureOpenAIClient` (default). Lazy-loads from `.env` at the repo root if not provided. |
 | **Embedder** | `text-embedding-3-large` (3072-d) via Azure OpenAI by default. |
 | **Reranker** | `cross-encoder/ms-marco-MiniLM-L-12-v2` via sentence-transformers. ON by default in `answer()`. |
 | **Storage tiers** | Tier 1: sqlite-vec + FTS5 (default, ships today, ~500K memories). Tier 2: Postgres + pgvector + tsvector (v0.4, 1M-100M memories, with `memgc_` table prefix). Tier 3: Qdrant / Pinecone / Weaviate via `Storage` Protocol (v0.4 + community). |
 | **Memory model** | Three types: `Memory` (atomic, stored), `AgentState` (YAML snapshot, generated fresh by `consolidate()`, never persisted), `Answer` (return value of `answer()`, never persisted). |
 | **Tokenization** | `tiktoken` (Python). |
-| **Entity index (v0.3)** | spaCy-equivalent regex extractor (Mem0 deny-lists ported). Tables `entity` + `memory_entity`. Auto-migrate on `MemGC.open()`. |
+| **Entity index (v0.3)** | spaCy-equivalent regex extractor (Mem0 deny-lists ported). Tables `entity` + `memory_entity` + `entity_edge` (HyperRAG co-occurrence). Auto-migrate on `MemGC.open()`. |
 
 ## Commands (Python — active)
 
@@ -276,59 +272,34 @@ uv run python examples/locomo_conv1.py --category single-hop --skip-ingest --ver
 uv run python examples/locomo_conv1.py --qids 6,11,40,41 --skip-ingest --verbose
 ```
 
-## Commands (Rust — parked, reference only)
-
-```bash
-# Rust workspace is parked. Do not edit. These commands still work
-# for the historical implementation if you need to inspect it:
-cd rust-now && cargo test    # historical Rust tests (do not develop further)
-```
-
 ## Workspace layout
 
 ```
 memgc/
 ├── PLAN.md                          # source of truth for milestones + decisions
 ├── README.md                        # public positioning + cache-trap section
+├── RALPH_PROMPT.md                  # phased bug-fix loop driver
+├── .env                             # local secrets (Azure / OpenAI keys)
 ├── docs/
 │   ├── images/                      # README assets
-│   └── decisions/                   # ADRs for substantive decisions (Q2 lives here)
-├── rust-now/                        # Cargo workspace root (unchanged)
-│   ├── Cargo.toml
-│   ├── rust-toolchain.toml
-│   └── memgc/                       # the Rust brain — closed-source target
-│       ├── Cargo.toml
-│       ├── src/
-│       │   ├── lib.rs
-│       │   ├── schema.rs            # YAML data model — M1
-│       │   ├── storage/             # M2
-│       │   ├── consolidate.rs       # M3 spearhead
-│       │   ├── extract.rs           # M4
-│       │   ├── retrieve.rs          # M4
-│       │   ├── governor.rs          # M5
-│       │   └── llm.rs               # LlmClient trait + 3 pre-built clients
-│       └── migrations/
-│           ├── sqlite/001_init.sql
-│           └── postgres/001_init.sql
-├── memgc-py/                        # Python agentic implementation (ACTIVE)
-│   ├── pyproject.toml               # uv-managed
-│   ├── src/memgc/                   # importable: `from memgc import MemGC, Answer, Memory`
-│   │   ├── memgc.py                 # main class — 5 public methods
-│   │   ├── schema.py                # Memory + Answer dataclasses
-│   │   ├── storage.py               # sqlite-vec + FTS5 + entity tables (v0.3)
-│   │   ├── extract.py               # LLM atomicize + dedup + (v0.3) entity tag
-│   │   ├── consolidate.py           # YAML AgentState snapshot
-│   │   ├── sweep.py                 # decay-based GC
-│   │   ├── entity.py                # v0.3 — regex entity extractor (Mem0 port)
-│   │   ├── rerank.py                # cross-encoder reranker
-│   │   ├── agent/
-│   │   │   ├── prism.py             # PRISM agent loop
-│   │   │   └── prompts.py           # 4 PRISM prompts (Analyzer/Selector/Adder/Generator) + Verifier
-│   │   ├── llm/                     # azure_openai (default), openai, deepseek
-│   │   └── embedding/openai.py      # text-embedding-3-large
-│   ├── tests/                       # 36 tests, mypy strict clean, ruff clean
-│   └── examples/locomo_conv1.py     # bench: tokens + latency + per-Q table
-└── crates/                          # reserved (legacy Rust workspace expansion)
+│   ├── decisions/                   # ADRs for substantive decisions
+│   └── logs/                        # bench run reports
+└── memgc-py/                        # Python agentic implementation
+    ├── pyproject.toml               # uv-managed
+    ├── src/memgc/                   # importable: `from memgc import MemGC, Answer, Memory`
+    │   ├── memgc.py                 # main class — 5 public methods
+    │   ├── schema.py                # Memory + Answer dataclasses
+    │   ├── storage.py               # sqlite-vec + FTS5 + entity/edge tables
+    │   ├── extract.py               # LLM atomicize + dedup + entity tag
+    │   ├── consolidate.py           # YAML AgentState snapshot
+    │   ├── sweep.py                 # decay-based GC
+    │   ├── entity.py                # regex entity extractor (Mem0 port)
+    │   ├── rerank.py                # cross-encoder reranker
+    │   ├── agent/
+    │   │   ├── prism.py             # PRISM agent loop
+    │   │   └── prompts.py           # Analyzer/Selector/Adder/Generator/Verifier
+    │   ├── llm/azure_openai.py      # default LLM client
+    │   └── embedding/openai.py      # text-embedding-3-large
+    ├── tests/                       # 42 tests, mypy strict clean, ruff clean
+    └── examples/locomo_conv1.py     # bench: tokens + latency + per-Q table
 ```
-
-The Python implementation (`memgc-py/`) is the active codebase. The Rust workspace (`rust-now/`) is parked and unchanged. The deferred `rust-now/memgc-bindings/` (Rust→TS uniffi) may be removed in a future cleanup if unused.

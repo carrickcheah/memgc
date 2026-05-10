@@ -1,7 +1,7 @@
 """Azure / OpenAI embedding client.
 
-Reads from ``rust-now/.env`` (memgc-py is sibling to rust-now). Auto-detects
-Azure (when ``AZURE_EMBEDDING_BASE_URL`` is set) and falls back to OpenAI.
+Reads from ``.env`` at the repo root. Auto-detects Azure (when
+``AZURE_EMBEDDING_BASE_URL`` is set) and falls back to OpenAI.
 
 Default model: ``text-embedding-3-large`` (3072 dimensions).
 """
@@ -16,7 +16,7 @@ from openai import AzureOpenAI, OpenAI
 
 from ..schema import EMBEDDING_DIM
 
-DEFAULT_ENV_PATH = Path(__file__).resolve().parents[3].parent / "rust-now" / ".env"
+DEFAULT_ENV_PATH = Path(__file__).resolve().parents[3].parent / ".env"
 
 
 class Embedder:

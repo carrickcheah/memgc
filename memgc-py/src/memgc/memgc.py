@@ -48,14 +48,14 @@ class MemGC:
 
     @property
     def embedder(self) -> Embedder:
-        """Lazy-load embedder from rust-now/.env on first use (BYO via constructor)."""
+        """Lazy-load embedder from repo-root .env on first use (BYO via constructor)."""
         if self._embedder is None:
             self._embedder = Embedder.from_env()
         return self._embedder
 
     @property
     def llm(self) -> LlmClient:
-        """Lazy-load Azure LLM client from rust-now/.env on first use."""
+        """Lazy-load Azure LLM client from repo-root .env on first use."""
         if self._llm is None:
             self._llm = AzureOpenAIClient.from_env()
         return self._llm
