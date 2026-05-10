@@ -25,15 +25,42 @@ another person — preserve the original words VERBATIM inside double
 quotes within the fact text. A paraphrase loses the speaker's voice; a
 quote keeps it.
 
+ATOMIC LIST RULE (mandatory):
+When the speaker enumerates multiple items in a single sentence using
+"and", commas, or list markers ("I do X, Y, and Z" / "we offer A, B,
+and C" / "she advises 1, 2, 3"), emit ONE FACT PER ITEM — not one
+packed fact for the whole enumeration. Each item becomes its own
+atomic line so a list-style answer downstream has 3+ memories to
+enumerate, not a single packed phrase.
+
+  Source: "I use the clipboard to set goals, track achievements,
+          and find areas for improvement"
+  ✓ 3 atomic facts:
+      Jon: uses clipboard to set goals
+      Jon: uses clipboard to track achievements
+      Jon: uses clipboard to find areas for improvement
+  ✗ 1 packed fact:
+      Jon: uses clipboard for goal-setting and tracking
+
+This applies to: methods, advice items, things-offered, behaviors,
+qualities, plans-listed-together. Redundant subject-repetition across
+rows is FINE — it's the price of atomicity. The exception is verbatim
+quotes (preserve as a single fact per QUOTE PRESERVATION above);
+splitting a quote loses speaker voice.
+
 Example input (session_date = 2023-03-22):
 Caroline: Hey Mel, I went hiking yesterday in the Rockies.
 Melanie:  Cool! Did you see any wildlife?
 Caroline: Yeah, a bear at a distance. Let's go together next weekend!
+Caroline: For the trip I packed water, snacks, and a first-aid kit.
 
 Example output:
 Caroline: went hiking in the Rockies on March 21, 2023
 Caroline: saw a bear at a distance while hiking in the Rockies on March 21, 2023
 Caroline: said "Let's go together next weekend!" to Melanie about a future hike
+Caroline: packed water for the hiking trip on March 21, 2023
+Caroline: packed snacks for the hiking trip on March 21, 2023
+Caroline: packed a first-aid kit for the hiking trip on March 21, 2023
 
 Now extract from this conversation (session_date = {session_date}):
 
