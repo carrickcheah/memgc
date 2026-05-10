@@ -13,7 +13,6 @@ from __future__ import annotations
 import re
 import sqlite3
 import struct
-import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -66,26 +65,7 @@ class Storage:
     Open with ``Storage(db_path)`` — creates the file and tables if absent.
     """
 
-    def __init__(
-        self,
-        db_path: str | Path,
-        *,
-        vec_backend: str | None = None,
-    ) -> None:
-        """Open or create a memgc storage at ``db_path``.
-
-        v0.3.7 P8: ``vec_backend`` selects the dense-vector store:
-          - ``None`` (default): auto — Qdrant if QDRANT_URL+QDRANT_API_KEY
-            env vars are set, else embedded sqlite-vec.
-          - ``"qdrant"``: force Qdrant; raises if env missing.
-          - ``"sqlite-vec"``: force the embedded vec0 virtual table
-            (used by tests so they don't depend on a network call).
-
-        SQLite always owns memory + entity + memory_entity + entity_edge +
-        FTS5 BM25 tables; only the dense-vector ANN step swaps backends.
-        """
-        from .storage_qdrant import make_backend_from_env
-
+    def __init__(self, db_path: str | Path) -> None:
         self.db_path = Path(db_path)
         self.conn = sqlite3.connect(self.db_path)
         self.conn.row_factory = sqlite3.Row
@@ -93,12 +73,6 @@ class Storage:
         sqlite_vec.load(self.conn)
         self.conn.enable_load_extension(False)
         self._init_schema()
-        self._vec_backend = make_backend_from_env(self.db_path, explicit=vec_backend)
-        if self._vec_backend is not None:
-            print(
-                f"[memgc] vec backend: Qdrant (collection inferred from {self.db_path.name})",
-                file=sys.stderr,
-            )
 
     def close(self) -> None:
         self.conn.close()
@@ -247,10 +221,6 @@ class Storage:
                     memory.last_recalled_at,
                 ),
             )
-            # v0.3.7 P8: write the embedding to whichever vec backend is
-            # active. With Qdrant default, the local vec_memory table is
-            # also kept in sync so users can fall back to sqlite-vec by
-            # passing vec_backend="sqlite-vec" without re-ingesting.
             cur.execute(
                 "INSERT INTO vec_memory (id, embedding) VALUES (?, ?)",
                 (memory.id, _emb_to_bytes(memory.embedding)),
@@ -265,15 +235,6 @@ class Storage:
         except sqlite3.IntegrityError:
             self.conn.rollback()
             raise
-        if self._vec_backend is not None:
-            try:
-                self._vec_backend.upsert(memory.id, memory.embedding)
-            except Exception as exc:
-                print(
-                    f"WARN: Qdrant upsert failed for {memory.id[:8]}: {exc}; "
-                    f"row stored in SQLite, vec search will use sqlite-vec fallback",
-                    file=sys.stderr,
-                )
 
     def _link_entities(
         self,
@@ -413,59 +374,33 @@ class Storage:
         *,
         speaker: str | None = None,
     ) -> list[tuple[str, float]]:
-        """Dense-vector KNN, then JOIN+filter against memory metadata.
-
-        v0.3.7 P8: when a Qdrant backend is active, ANN happens there;
-        otherwise the embedded sqlite-vec virtual table answers the KNN
-        (P3 CTE form). Either way the post-filter for status='active' /
-        speaker happens via SQLite JOIN so the same metadata semantics
-        apply across backends.
-        """
-        # Over-fetch from the ANN to compensate for downstream filtering
-        # trimming results below k.
+        # v0.3.7 P3: sqlite-vec's KNN syntax requires the WHERE clause on
+        # the virtual table to contain ONLY ``embedding MATCH`` and ``k =``;
+        # JOIN-based predicates here can be silently ignored. Restructure
+        # as a CTE: KNN alone in the CTE, then filter via JOIN outside.
+        # We over-fetch (k * 4, capped at 200) inside the KNN to compensate
+        # for downstream filtering trimming the result.
         knn_k = min(k * 4, 200)
-        if self._vec_backend is not None:
-            knn_hits = self._vec_backend.search(query_embedding, knn_k)
-            if not knn_hits:
-                return []
-            ids = [hid for hid, _ in knn_hits]
-            score_by_id = dict(knn_hits)
-            placeholders = ",".join("?" * len(ids))
-            clauses = [f"id IN ({placeholders})", "status = 'active'"]
-            params: list[Any] = list(ids)
-            if speaker is not None:
-                clauses.append("speaker = ?")
-                params.append(speaker)
-            where = " AND ".join(clauses)
-            sql = f"SELECT id FROM memory WHERE {where}"
-            rows = self.conn.execute(sql, tuple(params)).fetchall()
-            kept = {r["id"] for r in rows}
-            ranked = [(hid, score_by_id[hid]) for hid in ids if hid in kept]
-            # Qdrant returns higher-better cosine similarity; convert to
-            # distance-style "lower-better" to match the sqlite-vec branch
-            # (1 - similarity). RRF rank ordering is unaffected.
-            return [(hid, 1.0 - score) for hid, score in ranked[:k]]
-
-        clauses_sv = ["m.status = 'active'"]
-        params_sv: list[Any] = [_emb_to_bytes(query_embedding), knn_k]
+        clauses = ["m.status = 'active'"]
+        params: list[Any] = [_emb_to_bytes(query_embedding), knn_k]
         if speaker is not None:
-            clauses_sv.append("m.speaker = ?")
-            params_sv.append(speaker)
-        where_sv = " AND ".join(clauses_sv)
-        params_sv.append(k)
-        sql_sv = (
+            clauses.append("m.speaker = ?")
+            params.append(speaker)
+        where = " AND ".join(clauses)
+        params.append(k)
+        sql = (
             "WITH knn AS ("
             "  SELECT id, distance FROM vec_memory "
             "  WHERE embedding MATCH ? AND k = ?"
             ") "
             "SELECT v.id AS id, v.distance AS distance "
             "FROM knn v JOIN memory m ON m.id = v.id "
-            f"WHERE {where_sv} "
+            f"WHERE {where} "
             "ORDER BY v.distance "
             "LIMIT ?"
         )
-        rows_sv = self.conn.execute(sql_sv, tuple(params_sv)).fetchall()
-        return [(r["id"], r["distance"]) for r in rows_sv]
+        rows = self.conn.execute(sql, tuple(params)).fetchall()
+        return [(r["id"], r["distance"]) for r in rows]
 
     def search_bm25(
         self,
@@ -534,17 +469,6 @@ class Storage:
             "UPDATE memory SET status = 'archived' WHERE id = ?", (id_,)
         )
         self.conn.commit()
-        # v0.3.7 P8: Qdrant doesn't carry status, so archived rows would
-        # still surface in ANN. Delete from the vector backend to match
-        # SQLite semantics. (sqlite-vec branch filters via JOIN already.)
-        if self._vec_backend is not None:
-            try:
-                self._vec_backend.delete(id_)
-            except Exception as exc:
-                print(
-                    f"WARN: Qdrant delete failed for archived {id_[:8]}: {exc}",
-                    file=sys.stderr,
-                )
 
     def touch_recall(self, ids: list[str]) -> None:
         if not ids:

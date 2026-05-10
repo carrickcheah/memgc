@@ -7,7 +7,6 @@ API calls. Deterministic for reproducibility.
 from __future__ import annotations
 
 import hashlib
-import os
 from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import Any
@@ -18,22 +17,6 @@ import pytest
 from memgc import MemGC
 from memgc.llm.base import ChatMessage, ChatResponse
 from memgc.schema import EMBEDDING_DIM
-
-
-@pytest.fixture(autouse=True)
-def _force_sqlite_vec_in_tests(monkeypatch: pytest.MonkeyPatch) -> None:
-    """v0.3.7 P8: tests must not depend on Qdrant network calls.
-
-    Even when the developer has QDRANT_URL/QDRANT_API_KEY in their
-    environment (or in a loaded .env), strip them from os.environ for
-    the duration of every test so Storage falls back to embedded
-    sqlite-vec. End-to-end Qdrant validation lives in the bench script.
-    """
-    monkeypatch.delenv("QDRANT_URL", raising=False)
-    monkeypatch.delenv("QDRANT_API_KEY", raising=False)
-    # In case dotenv has already populated these, this also clears.
-    os.environ.pop("QDRANT_URL", None)
-    os.environ.pop("QDRANT_API_KEY", None)
 
 
 class MockEmbedder:
