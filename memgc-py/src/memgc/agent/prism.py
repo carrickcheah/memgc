@@ -580,13 +580,25 @@ class PrismAgent:
 
     @staticmethod
     def _vote(candidates: list[str]) -> str:
-        """Pick the answer in the largest cluster (Jaccard >= 0.5).
+        """Pick the answer with the highest specificity-weighted score.
 
-        Tie-breaker (v0.3.7 P2): when two clusters tie on member count,
-        prefer the one with the most TOTAL informative content (sum of
-        per-candidate token counts). This is more reproducible than
-        order-of-arrival from ThreadPoolExecutor.as_completed, which
-        was non-deterministic across runs of the same Q.
+        Fix #9: cluster size alone is misleading when generic phrasings
+        (e.g. "contemporary piece") cluster together more easily than
+        specific ones (e.g. "contemporary piece called 'Finding Freedom'").
+        On Q43 of LoCoMo conv-1, 3/7 candidates had the right specific
+        answer with "Finding Freedom" but 4/7 generic clones won by size.
+
+        Formula:
+            score = cluster_size + 0.5 * cluster_specificity
+        where ``cluster_specificity`` = sum over the cluster's unique
+        tokens of ``1 / token_cluster_count`` (a token appearing in many
+        clusters has low rarity; a token appearing in 1 cluster has high
+        rarity). Size still dominates clear majorities; specificity tilts
+        the balance on close splits where a smaller cluster contains
+        rare proper nouns / quoted identifiers.
+
+        Tie-breaker (preserved from v0.3.7 P2): sum of per-candidate token
+        counts — keeps reproducibility across ThreadPoolExecutor ordering.
         """
         if not candidates:
             return NOT_ANSWERABLE
@@ -616,10 +628,32 @@ class PrismAgent:
             if not placed:
                 clusters.append([i])
 
-        # Tie-break: prefer cluster with more total token content (informative).
+        # Fix #9: count how many clusters each token appears in, so rare
+        # tokens (proper nouns, quoted identifiers) score higher when
+        # tie-breaking close splits.
+        token_cluster_count: dict[str, int] = {}
+        for cluster in clusters:
+            cluster_tokens: set[str] = set()
+            for j in cluster:
+                cluster_tokens.update(token_sets[j])
+            for tok in cluster_tokens:
+                token_cluster_count[tok] = token_cluster_count.get(tok, 0) + 1
+
+        def _cluster_specificity(cluster: list[int]) -> float:
+            uniq: set[str] = set()
+            for j in cluster:
+                uniq.update(token_sets[j])
+            # Each unique token contributes 1 / (clusters it appears in).
+            # A token in 1 cluster contributes 1.0; a token in all clusters
+            # contributes 1/N. Rare tokens dominate the sum.
+            return sum(1.0 / token_cluster_count[tok] for tok in uniq)
+
         winning = max(
             clusters,
-            key=lambda c: (len(c), sum(len(token_sets[j]) for j in c)),
+            key=lambda c: (
+                len(c) + 0.5 * _cluster_specificity(c),  # Fix #9 primary
+                sum(len(token_sets[j]) for j in c),       # original tie-break
+            ),
         )
         # Longest answer in winning cluster keeps the most detail.
         return max((candidates[i] for i in winning), key=len)
