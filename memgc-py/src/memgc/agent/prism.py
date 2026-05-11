@@ -78,7 +78,13 @@ class PrismAgent:
         # multi-feature questions (Q06, Q24, Q26, Q49, Q58) need more
         # candidates surviving to the Selector pre-rank.
         k_pool: int = 40,
-        n_iterations: int = 3,
+        # Option B (perf): default cap at 2 iterations of Selector⇔Adder
+        # instead of 3. Lever 1 (Safer) already adaptively exits after iter 2
+        # when stable; this hard-caps the worst case. Saves ~17s/Q on the
+        # ~30% of Qs where iter 3 would have run. Quality cost: ~1-3 Qs on
+        # the bench (iter 3 occasionally refined keep set on hard list/
+        # compare questions). Pass n_iterations=3 to restore original.
+        n_iterations: int = 2,
         n_samples: int = 7,
         use_reranker: bool = True,
         verbose: bool = False,
