@@ -20,8 +20,8 @@ QUESTION-TYPE DETECTION (mirror the Selector's rule):
       - A verbatim quote ("said \"...\"", "told Y \"...\"").
       - A mood/feeling fact that directly answers the question.
     These were forbidden in EVENT MODE — they are REQUIRED here. If a
-    sub-question is "How did Gina feel after the date?" and the pool has
-    "felt magical", ADD it (the Selector may have wrongly dropped it).
+    sub-question is "How did Alice feel after the meeting?" and the pool
+    has "felt magical", ADD it (the Selector may have wrongly dropped it).
 
   ATTRIBUTION/COMPARISON MODE — when the question is "What does X say
   about Y", "What does X compare/represent/mean", "What plans/advice
@@ -67,17 +67,17 @@ The recall ranks lexical / embedding match, so phrasing closer to the
 likely memory text surfaces more.
 
 Examples of GOOD probes:
-  - "Jon's job before he became a banker"
-  - "the address of Gina's dance studio"
-  - "what Marley supplied for the studio floor"
-  - "Gina worked with artist limited edition pieces"  (synonym-aware probe
-                                                       for "promote")
+  - "Alice's job before her current role"
+  - "the address of Bob's office"
+  - "what the specialty supplier provided for the project"
+  - "Alice worked with vendor on limited edition pieces"  (synonym-aware
+                                                            probe for "promote")
 Examples of BAD probes (skip these — they're already in the pool or vague):
-  - "any memory about Gina"
-  - "more facts about the festival"
+  - "any memory about Alice"
+  - "more facts about the conference"
 
 Return JSON only — one object with optional probe field:
-{{"keep": ["memory_id_1", "memory_id_2"], "probe": "Jon's prior job"}}
+{{"keep": ["memory_id_1", "memory_id_2"], "probe": "Alice's prior job"}}
 (Omit the "probe" field entirely when no probe is needed.)
 
 Question: {question}

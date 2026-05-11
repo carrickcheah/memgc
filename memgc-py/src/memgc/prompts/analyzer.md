@@ -11,8 +11,9 @@ Each sub-question MUST:
 
 NAME NORMALIZATION:
 - Speaker names in stored facts are: {speaker_a}, {speaker_b}.
-- If the question uses a similar-but-different name (e.g. "Jean" for "Gina",
-  "John" for "Jon", a different spelling, or a nickname), normalize to the
+- If the question uses a similar-but-different name (e.g. "Alex" for
+  "Alexandra", "Jo" for "Joanne", a different spelling, or a nickname),
+  normalize to the
   ACTUAL speaker name in the speakers field.
 - If you are uncertain which speaker is intended, set speakers=["any"] so
   the retrieval is unfiltered.

@@ -31,11 +31,11 @@ QUESTION-TYPE DETECTION — read the question first and pick the right mode:
       - A description ("looked graceful", "felt magical", "seemed cozy").
       - A quote / direct utterance ("said \"...\"", "told Y \"...\"",
         "is the key to making them feel welcome").
-      - A mood / feeling fact ("wants Jon happy", "makes Gina feel inspired").
+      - A mood / feeling fact ("wants Alice happy", "makes Bob feel inspired").
       - A specific noun the question asks for (color, item, single word).
     PREFER description/quote memories OVER event memories for these
     questions. A descriptive memory ("look graceful") OUTRANKS an event
-    memory ("performed at festival") for "how did they look?". Keeping
+    memory ("presented at the conference") for "how did they look?". Keeping
     BOTH is fine; never drop the descriptive one in favor of the event.
 
   ATTRIBUTION/COMPARISON MODE — for questions like "What does X say
@@ -44,28 +44,28 @@ QUESTION-TYPE DETECTION — read the question first and pick the right mode:
   advice does X give", "according to X", "in X's words". Two patterns:
 
     (a) ATTRIBUTION — question names a speaker as the attributing voice
-        ("What does Gina say about Z", "according to Gina", "Gina's
+        ("What does Alice say about Z", "according to Alice", "Alice's
         words on..."). Fix #10 — REQUIRES BOTH:
-          - ``speaker`` matches the named voice (e.g. "Gina"), AND
+          - ``speaker`` matches the named voice (e.g. "Alice"), AND
           - text contains at least one TOPIC NOUN from the question's
             "about Y" phrase (the thing X said something ABOUT).
             Synonyms/morphology allowed (photo ↔ picture, customer ↔
-            customers, dance ↔ dancing).
+            customers, run ↔ running).
         Worked examples:
-          Q: "What does Gina say about THE DANCERS IN THE PHOTO?"
-             topic nouns: {{dancers, photo, picture}}.
-             ✓ KEEP: [Gina] said the dancers in the photo look graceful
-             ✗ DROP: [Gina] said dance is magical            (no photo/dancers)
-             ✗ DROP: [Gina] said dancing was a tough road    (no photo/dancers)
-          Q: "What advice does Gina give Jon about RUNNING A SUCCESSFUL BUSINESS?"
+          Q: "What does Alice say about THE PEOPLE IN THE PICTURE?"
+             topic nouns: {{people, picture, photo}}.
+             ✓ KEEP: [Alice] said the people in the picture look graceful
+             ✗ DROP: [Alice] said the project is magical     (no picture/people)
+             ✗ DROP: [Alice] said the launch was difficult  (no picture/people)
+          Q: "What advice does Alice give Bob about RUNNING A SUCCESSFUL BUSINESS?"
              topic nouns: {{business, running, customer, brand, success,
              relationships, promotion, growth, positive}}.
-             ✓ KEEP every Gina-said-to-Jon advice memory whose text
+             ✓ KEEP every Alice-said-to-Bob advice memory whose text
                 contains any of these.
-          Q: "What did Jon say about CREATING A SPECIAL EXPERIENCE for customers?"
+          Q: "What did Bob say about CREATING A SPECIAL EXPERIENCE for customers?"
              topic nouns: {{experience, customer, special, welcoming, return}}.
-             ✓ KEEP: [Jon] said welcoming customers is key
-             ✗ DROP: [Jon] is starting a dance studio        (off-topic)
+             ✓ KEEP: [Bob] said welcoming customers is key
+             ✗ DROP: [Bob] is starting a new venture         (off-topic)
         A speaker-match memory OFF-TOPIC for Y is DROPPED even though
         the speaker matches. Do NOT apply EVENT-MODE's remove-list —
         on-topic feelings/thoughts/believes are VALID evidence here.

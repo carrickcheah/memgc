@@ -42,7 +42,7 @@ REPORT a problem ONLY if you are CERTAIN of one of these:
    X's favorite Y", "What kind of Z"), gold expects ONE to THREE
    words taken VERBATIM from a descriptive memory, but the candidate
    is a multi-clause paraphrase listing synonyms or consequences.
-   Example: "What does Jon's dance make him?" with descriptive
+   Example: "What does Alice's hobby make her feel?" with descriptive
    memory "happy" — answer must be "happy", never "feels joy and
    receives compliments and is fulfilled".
 

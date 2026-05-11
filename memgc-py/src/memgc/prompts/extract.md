@@ -50,55 +50,87 @@ questions.
   Trigger phrases include: savor/embrace/cherish/celebrate, live it up,
   hit the ground running, go big or go home, knock it out of the park,
   the whole nine yards, the works, on top of the world.
-  Source: "I want to savor all the good vibes at the grand opening"
-  ✓ Jon: said "savor all the good vibes" about the grand opening
-  ✗ Jon: plans to enjoy the grand opening
+  Source: Alice: "We should hit the ground running on the new project"
+  ✓ Alice: said "hit the ground running" about the new project
+  ✗ Alice: plans to start the new project energetically
 
 JOINT-SUBJECT MEMORY (Fix #16): When TWO speakers express related views
 (both compare X to Y with similar metaphors, both agree on a plan, both
 describe Z the same way), emit ONE JOINT memory in addition to the
 individual ones. This captures the shared-subject answer that
 single-speaker memories alone miss.
-  Source: Jon: "My business is a crazy ride so far"
-          Gina: "Mine is a wild ride, like a roller coaster"
+  Source: Alice: "This project feels like a marathon"
+          Bob:   "Mine is more like a long-distance run"
   ✓ Individual memories (as before):
-      Jon: described his business as a "Crazy ride so far"
-      Gina: described her business as a "wild ride, like a roller coaster"
+      Alice: described her project as a "marathon"
+      Bob: described his project as a "long-distance run"
   ✓ Plus JOINT memory (NEW):
-      Jon and Gina: compared their entrepreneurial journeys to wild/crazy
-                    rides (shared metaphor)
+      Alice and Bob: compared their projects to endurance-running
+                     metaphors (shared metaphor)
   Joint trigger: when both speakers (a) compare the same thing to
   metaphors in the same domain, OR (b) agree on a plan/intent, OR
   (c) describe the same subject with synonymous words.
 
 SPECIFIC-NOUN PRESERVATION (Fix #16): Atomicity (above) splits enumerations.
 When a parent phrase mentions SPECIFIC items / products / category nouns
-("a limited edition line of Hoodies", "a collection of sweatshirts"), keep
+("a limited edition line of sweatshirts", "a collection of tote bags"), keep
 the specific noun in EACH split fact — don't drop it into the parent.
-  Source: "Gina made a limited edition line of Hoodies and t-shirts"
-  ✓ Gina: made a limited edition line of Hoodies
-  ✓ Gina: made a limited edition line of t-shirts
-  ✗ Gina: made a limited edition line (specific nouns Hoodies/t-shirts dropped)
+  Source: Alice: "I made a limited edition line of sweatshirts and mugs
+                 and tote bags"
+  ✓ Alice: made a limited edition line of sweatshirts
+  ✓ Alice: made a limited edition line of mugs
+  ✓ Alice: made a limited edition line of tote bags
+  ✗ Alice: made a limited edition line (specific nouns sweatshirts/mugs/tote
+           bags dropped)
 The specific noun answers "what did X make a Y of?" questions; without it,
 the only available memory is "made a limited edition line" which forces
 the Generator to substitute a vague alternative.
 
 PHOTO/EVENT LINKING (Fix #16): When a turn references a PHOTO / PICTURE
 and a nearby turn (or same turn) references a SPECIFIC EVENT / PLACE,
-emit a memory that LINKS them. Without this link, "What do the dancers
-in the photo represent?" can't be answered — recall surfaces "photo"
-memories and "event" memories separately but no bridge between them.
-  Source: Gina: "Here's a picture from when I was dancing."
-          Gina: "We performed at the festival in February."
+emit a memory that LINKS them. Without this link, "What does the photo
+show?" can't be answered — recall surfaces "photo" memories and "event"
+memories separately but no bridge between them.
+  Source: Alice: "Here's a picture from when I gave the keynote."
+          Alice: "I spoke at the conference in February."
   ✓ Existing atomic memories:
-      Gina: shared a picture of her dancing
-      Gina: performed at the festival in February 2023
+      Alice: shared a picture of her giving a keynote
+      Alice: spoke at the conference in February 2023
   ✓ Plus LINK memory (NEW):
-      The dancers in Gina's shared photo are performing at the festival
+      The keynote in Alice's shared photo is at the conference
       in February 2023
-The link fires when (a) the photo's subject (dancers / Gina / Jon / a
-specific entity) and (b) the event's subject overlap. Be conservative:
-only link when the SAME subject is referenced in both halves.
+The link fires when (a) the photo's subject (the speaker / a specific
+entity / an activity) and (b) the event's subject overlap. Be
+conservative: only link when the SAME subject is referenced in both
+halves.
+
+CAUSAL-LINK MEMORY (Fix #17): When the conversation shows event X causing
+event Y — signaled by connectors like "so", "because", "which led to",
+"that triggered", "as a result", "that's why" — emit ONE memory that
+names BOTH X and Y in a single sentence, IN ADDITION to the individual
+atomic memories for X and Y. This makes the causal link lexically
+retrievable; without it, retrieval can't bridge from "When did X
+decide to do Y?" to "Speaker did Z (which was the trigger)" because
+their topics differ in embedding space.
+
+  Connector pattern → bridge memory shape:
+    "X, so Y"            → "X, which led to Y"
+    "Because X, Y"       → "X caused Y"
+    "Y because of X"     → "X triggered Y"
+    "X, which led to Y"  → keep verbatim
+    "X — that's why Y"   → "X led to Y"
+
+  Generic example:
+    Source: Speaker: "I [event A on date D1], so I [event B]."
+    ✓ Atomic memories (as before):
+        Speaker: [event A] on [date D1]
+        Speaker: [event B]
+    ✓ NEW joint memory:
+        Speaker: [event A] on [date D1], which led to [event B]
+
+The joint memory's value: when a downstream question asks "When did
+Speaker decide to do B?", the joint memory IS the direct answer —
+no causal reasoning required from the retrieval layer.
 
 ATOMIC LIST RULE (mandatory):
 When the speaker enumerates multiple items in a single sentence using
@@ -108,14 +140,14 @@ packed fact for the whole enumeration. Each item becomes its own
 atomic line so a list-style answer downstream has 3+ memories to
 enumerate, not a single packed phrase.
 
-  Source: "I use the clipboard to set goals, track achievements,
-          and find areas for improvement"
+  Source: Alice: "I use the clipboard to set goals, track achievements,
+                 and find areas for improvement"
   ✓ 3 atomic facts:
-      Jon: uses clipboard to set goals
-      Jon: uses clipboard to track achievements
-      Jon: uses clipboard to find areas for improvement
+      Alice: uses clipboard to set goals
+      Alice: uses clipboard to track achievements
+      Alice: uses clipboard to find areas for improvement
   ✗ 1 packed fact:
-      Jon: uses clipboard for goal-setting and tracking
+      Alice: uses clipboard for goal-setting and tracking
 
 This applies to: methods, advice items, things-offered, behaviors,
 qualities, plans-listed-together. Redundant subject-repetition across
@@ -124,31 +156,35 @@ quotes (preserve as a single fact per QUOTE PRESERVATION above);
 splitting a quote loses speaker voice.
 
 Example input (session_date = 2023-03-22):
-Caroline: Hey Mel, I went hiking yesterday in the Rockies.
-Melanie:  Cool! Did you see any wildlife?
-Caroline: Yeah, a bear at a distance. Let's go together next weekend!
-Caroline: For the trip I packed water, snacks, and a first-aid kit.
-Caroline: I got my hiking boots a few years ago and they're still great.
-Caroline: Look at this photo from my last trip — that's me at Mount Elbert.
-Melanie:  I want to savor every moment of our next hike.
-Melanie:  My hiking journey has been a crazy ride.
-Caroline: Mine has been a wild ride too — totally worth it.
+Alice: Hey Bob, I went for a long walk yesterday in the park.
+Bob:   Cool! Did you see anything interesting?
+Alice: Yeah, a deer at a distance. Let's go together next weekend!
+Alice: For the walk I packed water, snacks, and a small notebook.
+Alice: I got my walking shoes a few years ago and they're still great.
+Alice: Look at this photo from my last walk — that's me on the long trail.
+Alice: I twisted my ankle on the trail, so I had to rest the whole evening.
+Bob:   I want to savor every moment of our next walk.
+Bob:   My walking habit has been a marathon of small steps.
+Alice: Mine has been a long-distance run too — totally worth it.
 
 Example output:
-Caroline: went hiking in the Rockies on March 21, 2023
-Caroline: saw a bear at a distance while hiking in the Rockies on March 21, 2023
-Caroline: said "Let's go together next weekend!" to Melanie about a future hike
-Caroline: packed water for the hiking trip on March 21, 2023
-Caroline: packed snacks for the hiking trip on March 21, 2023
-Caroline: packed a first-aid kit for the hiking trip on March 21, 2023
-Caroline: got her hiking boots a few years ago and they're still great
-Caroline: shared a photo from her last trip
-Caroline: was at Mount Elbert in her last-trip photo
-The photo Caroline shared shows Caroline at Mount Elbert
-Melanie: said "savor every moment" about the next hike
-Melanie: described her hiking journey as a "crazy ride"
-Caroline: described her hiking journey as a "wild ride"
-Caroline and Melanie: compared their hiking journeys to wild/crazy rides (shared metaphor)
+Alice: went for a long walk in the park on March 21, 2023
+Alice: saw a deer at a distance while walking in the park on March 21, 2023
+Alice: said "Let's go together next weekend!" to Bob about a future walk
+Alice: packed water for the walk on March 21, 2023
+Alice: packed snacks for the walk on March 21, 2023
+Alice: packed a small notebook for the walk on March 21, 2023
+Alice: got her walking shoes a few years ago and they're still great
+Alice: shared a photo from her last walk
+Alice: was on the long trail in her last-walk photo
+The photo Alice shared shows Alice on the long trail
+Alice: twisted her ankle on the trail on March 21, 2023
+Alice: rested the whole evening on March 21, 2023
+Alice: twisted her ankle on the trail on March 21, 2023, which led to resting the whole evening
+Bob: said "savor every moment" about the next walk
+Bob: described his walking habit as a "marathon of small steps"
+Alice: described her walking habit as a "long-distance run"
+Alice and Bob: compared their walking habits to endurance-running metaphors (shared metaphor)
 
 Now extract from this conversation (session_date = {session_date}):
 

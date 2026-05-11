@@ -4,6 +4,35 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Hard rules — do not violate
 
+### Prompts must stay GENERIC — memgc is a library, not a LoCoMo bench harness
+
+Every prompt under `memgc-py/src/memgc/prompts/` ships in the public package
+and runs on **any** user's data. Examples in these prompts must work for
+ANY domain — medical histories, legal depositions, customer-support tickets,
+agent task logs, recipe planning — not just dance-studio dialogues.
+
+| Forbidden in prompts | Use instead |
+| --- | --- |
+| Speaker names from the bench (Jon, Gina, Caroline, Mel) | Generic role-play (Alice, Bob, Speaker A/B, X/Y) |
+| Specific items from the bench (Hoodies, Marley flooring, Finding Freedom, DoorDash) | Abstract placeholders (`<specific item>`, `<branded thing>`) or rotate across domains |
+| Specific places from the bench (festival, dance studio, regional competition) | Generic (`<specific event>`, `<branded place>`, "the conference") |
+| Specific titles/quotes from the bench ("Let's live it up", "savor all the good vibes") | Universal idioms ("Let's make today count", "hit the ground running") |
+
+Universal language is OK and encouraged — feelings ("happy", "magical"),
+universal places ("Paris", "Rome"), generic dates ("19 January, 2023"),
+generic answers ("Yes", "No"), and abstract concepts ("specialty supplier",
+"new venture") all stay because they could apply to any user's data.
+
+**The smell test:** if a fresh user installs `uv add memgc` and never
+touches LoCoMo, would these examples confuse them? If yes, the example
+is too specific. If a future bench in a different domain (medical chart
+review) ran against the same prompts, would they work? If no, the
+example is too specific.
+
+When writing or editing a prompt, default to abstract `[event A]` /
+`[date D1]` / `Speaker:` shapes. Concrete examples are fine but should
+rotate across domains so no single bench dominates the prompt's voice.
+
 ### No dead code — wire it or delete it
 
 If a function, constant, prompt, or feature exists in the source tree but is not exercised by the public API or by an active test, it is dead. Dead code is forbidden:

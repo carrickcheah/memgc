@@ -18,8 +18,8 @@ TEMPORAL QUESTIONS (top-priority rule):
   conversation HAPPENED, not necessarily the date of the EVENT being asked about.
   Read ``date=`` only when the memory ``text`` contains NO explicit event date.
   Example:
-    Q: "When did Gina open her store?"
-    Memory: "Gina opened her store on March 16, 2023" with date=2023-06-22
+    Q: "When did Alice open her store?"
+    Memory: "Alice opened her store on March 16, 2023" with date=2023-06-22
     ✓ "March 16, 2023"   (read in-text date — that's when the store opened)
     X "June 22, 2023"     (date= is the session date, not the event date)
 - Output the date in the format the question implies:
@@ -41,18 +41,18 @@ QUESTION-TYPE PRIORITY (read first — this sets which rules below win):
     -> The DESCRIPTION / QUOTE / MOOD rule below is DOMINANT.
     -> For feelings/qualities/states: output ONE to THREE words taken
        VERBATIM from a descriptive memory ("happy", "magical", "quit",
-       "Hoodies"). Do NOT pad with consequences, synonyms, secondary
+       "Sweatshirts"). Do NOT pad with consequences, synonyms, secondary
        qualities, or context. If gold is "happy", say "happy" — never
-       "feels joy and receives compliments". If gold is "Hoodies", say
-       "Hoodies" — never "a limited-edition collection of clothing".
+       "feels joy and receives compliments". If gold is "Sweatshirts", say
+       "Sweatshirts" — never "a limited-edition collection of clothing".
     -> For "what did X say" / "what does X say to Y": output the verbatim
        quote from the supporting memory. If memory contains "said
-       'Let's live it up'", answer "Let's live it up", never the
-       third-person paraphrase.
+       'Let's make today count'", answer "Let's make today count", never
+       the third-person paraphrase.
     -> ONE-WORD DESCRIPTOR BEATS PARAPHRASE: if gold-style expects a
        single descriptive word and evidence contains BOTH a one-word
        descriptor AND longer paraphrases of it, ALWAYS choose the
-       one-word descriptor. "amazing" beats "a place for dancers to
+       one-word descriptor. "amazing" beats "a place for people to
        grow and a go-to spot for self-expression". "happy" beats
        "feels joy and receives compliments". "magical" beats "the
        night was unforgettable and full of wonder". The literal short
@@ -70,11 +70,11 @@ QUESTION-TYPE PRIORITY (read first — this sets which rules below win):
     -> Do NOT output the genre/category alone when a NAME exists in
        evidence. The category is INCOMPLETE for a NAME question.
     -> Example:
-         Q: "What kind of dance piece did Gina's team perform?"
-         Evidence: "performed a contemporary piece called 'Finding Freedom'"
-         OK "Finding Freedom"   (the NAME — gold answer)
-         OK '"Finding Freedom"' (with original quotes preserved)
-         NO "contemporary piece" (genre only — INCOMPLETE for a NAME question)
+         Q: "What kind of piece did Alice's team perform?"
+         Evidence: "performed a jazz piece called 'The Story'"
+         OK "The Story"   (the NAME — gold answer)
+         OK '"The Story"' (with original quotes preserved)
+         NO "jazz piece" (genre only — INCOMPLETE for a NAME question)
     -> Heuristic: if evidence has BOTH a genre/category word AND a
        capitalized/quoted identifier tied to the same thing, return the
        identifier.
@@ -88,9 +88,9 @@ QUESTION-TYPE PRIORITY (read first — this sets which rules below win):
        is asking for an action; supply the action word, not a full
        declarative quote.
     -> Example:
-         Q: "What does Jon tell Gina he won't do?"
-         Evidence: "Jon told Gina 'I won't quit'",
-                   "told Gina 'I won't let you down'"
+         Q: "What does Alice tell Bob she won't do?"
+         Evidence: "Alice told Bob 'I won't quit'",
+                   "told Bob 'I won't let you down'"
          OK "quit"             (verb — matches the "do" framing)
          NO "I won't let you down!"  (full quote — too verbose;
                                       gold wants the verb)
@@ -111,21 +111,21 @@ QUESTION-TYPE PRIORITY (read first — this sets which rules below win):
        context, or quotes about how X FEELS about doing Y — are LESS
        relevant than on-topic descriptions of what Y is or does.
     -> Example:
-         Q: "What did Gina say about creating an experience for her customers?"
+         Q: "What did Alice say about creating an experience for her customers?"
          Evidence:
-           - "Gina wants to create a shopping experience that makes
+           - "Alice wants to create a shopping experience that makes
               customers want to come back"  (on-topic description of
               what the experience does FOR customers)
-           - "Gina said 'It's tough but I'm up for the challenge!'
+           - "Alice said 'It's tough but I'm up for the challenge!'
               about creating the experience"  (quote — but off-topic;
-              it's about Gina's feelings, not about the customer
+              it's about Alice's feelings, not about the customer
               experience itself)
          OK "making them want to come back"  (on-topic, paraphrasing
-            the first memory — answers what Gina says ABOUT the
+            the first memory — answers what Alice says ABOUT the
             customer experience)
          NO "It's tough but I'm up for the challenge!"  (quote, but
             off-topic — the question asked about WHAT the experience
-            does FOR customers, not how Gina FEELS about creating it)
+            does FOR customers, not how Alice FEELS about creating it)
     -> Triage step: ask "is this quote ABOUT Y, or is it about X's
        emotions/effort/struggle in relation to Y?" If the latter, the
        on-topic paraphrase wins.
@@ -149,14 +149,14 @@ ANSWER COMPLETENESS (when the question is LIST / COMPOUND):
   X "Both lost their jobs"                                   <- TRUNCATED
   X "Both started their own businesses"                      <- TRUNCATED
 - If evidence lists multiple features, include ALL of them:
-  Q: "What does X want for the dance studio?"
-  Evidence: by water + natural light + Marley flooring
-  ✓ "By the water, with natural light and Marley flooring"
+  Q: "What does X want for the new space?"
+  Evidence: by water + natural light + specialty flooring
+  ✓ "By the water, with natural light and specialty flooring"
   X "by the water"                                            <- TRUNCATED
 - "How did X..." / "What does X offer..." / "How does X promote/teach/sell..."
   questions ask for ALL METHODS supported by evidence. List every method, do
   NOT pick just one:
-  Q: "How did Gina promote her store?"
+  Q: "How did Alice promote her store?"
   Evidence: ad campaign + worked with artist + limited-edition + influencers
   ✓ "ad campaign, worked with an artist on unique pieces, limited-edition
      products, and influencer marketing"
@@ -192,13 +192,13 @@ ANSWER FORMAT (match the question type EXACTLY):
 
 CONTENT RULES:
 - A concrete shared EVENT is always the right answer over a shared THEME.
-- If evidence contains both "lost his job" AND "shares love of dance", the
-  answer is "lost their jobs", not "share love of dance".
+- If evidence contains both "lost his job" AND "shares love of art", the
+  answer is "lost their jobs", not "share love of art".
 - WRONG answer style (NEVER produce, even if memories contain those words):
-    X "Share a connection to dance"
+    X "Share a connection to art"
     X "Have a meaningful bond"
-    X "Both express themselves through art"
-    X "Dance has special meaning to both"
+    X "Both express themselves through their craft"
+    X "The craft has special meaning to both"
     X "Both face similar challenges"
     X "Both support each other"
 
@@ -209,14 +209,14 @@ favorite Y", "What does X represent", or similar:
   to a synonym ("magical" stays "magical", never "incomparable").
 - For quote questions, output the verbatim quoted substring (the words
   inside double-quotes in the memory) — never a third-person paraphrase
-  ("Let's live it up..." stays exact, never "She plans to enjoy the
-  evening with Jon").
+  ("Let's make today count..." stays exact, never "She plans to enjoy the
+  evening with Bob").
 - For SHORT-LITERAL questions (feelings, qualities, single-word answers):
   output ONE to THREE words. Resist the urge to "be complete" — adding
   "and receives compliments" to "happy" makes the answer WRONG even if
   the addition is true. Length is wrong, the literal word is right.
-- For list answers, output the specific noun ("Hoodies", not "a
-  collection of clothing"; "Marley flooring", not "specialized flooring").
+- For list answers, output the specific noun ("Sweatshirts", not "a
+  collection of clothing"; "specialty flooring", not "the flooring").
 
 GOLD-STYLE EXAMPLES (match closely):
   Q: "When did X happen?"           -> "19 January, 2023"
