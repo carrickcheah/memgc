@@ -407,6 +407,24 @@ class PrismAgent:
         no DB matches (entity lookup empty), we fall back to unfiltered
         retrieval for that pass — never starve the pool.
         """
+        # Lever 3: adaptive pool size based on question complexity.
+        # Single-sub-Q questions (Analyzer detected one anchor fact) get a
+        # narrower pool — the Selector LLM focuses better on smaller inputs
+        # and there's less risk of distractor memories. Multi-sub-Q questions
+        # (3+ from LIST/COMPARE patterns) keep the wider default pool to
+        # cover all facets.
+        n_sub_qs = sum(
+            1
+            for sq in sub_qs
+            if isinstance(sq, dict) and isinstance(sq.get("text"), str) and sq["text"].strip()
+        )
+        if n_sub_qs <= 1:
+            effective_k_pool = max(self.k_pool // 2, 20)
+            effective_rerank_top = max(_RERANK_TOP_K_MAX // 2, 40)
+        else:
+            effective_k_pool = self.k_pool
+            effective_rerank_top = _RERANK_TOP_K_MAX
+
         known = set(self._known_speakers())
         # v0.3 entity filter — extract entity NAMES from main question,
         # resolve to DB entity IDs. If empty, no filter is applied.
@@ -428,7 +446,7 @@ class PrismAgent:
         # sub-question would later re-surface them.
         main_label = f"main: {question[:80]}"
         for mem in self.mc._recall(
-            question, k=self.k_pool, entity_ids=question_entity_ids or None
+            question, k=effective_k_pool, entity_ids=question_entity_ids or None
         ):
             if mem.id not in seen:
                 seen.add(mem.id)
@@ -454,12 +472,12 @@ class PrismAgent:
             # Sub-Q recalls intentionally skip the entity filter: sub-questions
             # often target different entities than the main question, so
             # narrowing by main-question entity ids would starve them.
-            for mem in self.mc._recall(text, k=self.k_pool, speaker=speaker):
+            for mem in self.mc._recall(text, k=effective_k_pool, speaker=speaker):
                 if mem.id not in seen:
                     seen.add(mem.id)
                     pool.append(mem)
                     self._mem_origin[mem.id] = sq_label
-        cap = max(self.k_pool * 4, _POOL_CAP_MIN)
+        cap = max(effective_k_pool * 4, _POOL_CAP_MIN)
         pool = pool[:cap]
 
         # Cross-encoder rerank: re-sort by deep semantic relevance to the
@@ -467,7 +485,7 @@ class PrismAgent:
         # ranks too low (e.g. "worked with artist" as a "promote" answer).
         if self.use_reranker and len(pool) > 0:
             t = time.time()
-            top_k = min(_RERANK_TOP_K_MAX, len(pool))
+            top_k = min(effective_rerank_top, len(pool))
             try:
                 pool = self.mc.reranker.rerank(question, pool, top_k=top_k)
                 self._log(f"reranker ({time.time() - t:.1f}s): top-{top_k} of {len(pool)}")
