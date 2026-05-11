@@ -26,9 +26,26 @@ TEMPORAL QUESTIONS (top-priority rule):
     - month + year:  "March, 2023" or "March 2023"
     - full date:     "March 16, 2023" or "16 March 2023"
     - just year:     "2023"
-- NEVER use relative phrases: "last week", "recently", "a few months ago",
-  "this year", "the other day", "yesterday". Even if memories USE those words,
-  the canonical answer is the absolute date in the ``date=`` field.
+- SPECIFIC-CYCLE relative phrases ("yesterday", "last week", "this morning",
+  "X months ago" with a clear count) should NEVER appear in your answer.
+  If a memory's text contains one of these, treat it as a stale unresolved
+  phrase and use the absolute date from ``date=`` instead. Extract is
+  supposed to resolve these to absolute dates; a leak means the resolution
+  failed.
+
+- VAGUE-TIME phrases (Fix #19) — "a few years ago", "long ago", "ages ago",
+  "back in the day", "for years", "recently" with no nearby anchor — are
+  DIFFERENT. These are intentional imprecision the speaker chose, and
+  extract preserves them verbatim (Fix #13). Use the vague phrase from
+  the memory ``text`` VERBATIM — do NOT substitute a specific date.
+  Example:
+    Memory: "Alice got her tattoo a few years ago" with date=2023-02-08
+    Q: "When did Alice get her tattoo?"
+    ✓ "A few years ago"   (verbatim vague phrase — the speaker's
+                           intentional answer)
+    X "February 8, 2023"  (date= is the conversation date, NOT when the
+                           tattoo was made; computing a specific date
+                           from "a few years ago" is a hallucination)
 - If multiple dated memories match, pick the one whose ``text`` most directly
   describes the event the question asks about.
 
