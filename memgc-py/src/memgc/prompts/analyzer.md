@@ -24,6 +24,18 @@ Pattern by question type:
     Generate 4-8 sub-questions covering DIFFERENT life dimensions for both
     speakers. Each sub-question targets ONE specific dimension so it
     keyword-matches the concrete stored fact.
+    IMPORTANT — for "in common" questions, the gold answer is almost ALWAYS
+    a SHARED CONCRETE EVENT (both lost jobs, both moved cities, both started
+    businesses, both attended X). NEVER assume the answer is an abstract
+    state ("share a passion", "are pursuing dreams", "have a bond"). The
+    sub-questions MUST target CONCRETE EVENTS and TRANSITIONS, not
+    abstractions. Each sub-Q should ask about a specific factual unit that
+    could be a YES/NO event:
+      "Did X lose a job?" "Did Y lose a job?"
+      "Did X start a business?" "Did Y start a business?"
+      "Did X move to a new city?" "Did Y move?"
+    This concrete framing forces recall to surface event-level memories,
+    not abstract co-occurrence memories that the reranker would prefer.
     Required pattern (adapt the dimensions to the conversation domain):
       "What jobs has X had?"               (speakers=[X])
       "What jobs has Y had?"               (speakers=[Y])
@@ -38,6 +50,23 @@ Pattern by question type:
     -> "What Z options did X discuss?"      (speakers=[X])
        "Which Z did X actually choose?"     (speakers=[X])
        "What does X say about Z?"           (speakers=[X])
+
+  "What does X look like?" / "What should X include?" / "What features
+  does X have?" / "What is X made of?":
+    Multi-attribute questions need DIVERSE FACET sub-Qs — one per likely
+    attribute axis. Do NOT just rephrase the head noun. Each sub-Q
+    targets a different orthogonal facet so retrieval pulls a varied
+    evidence set:
+    -> "Where is X located?" / "What environment is X in?"  (location)
+    -> "What is X made of?" / "What material is in X?"     (material)
+    -> "What lighting does X have?"                         (lighting)
+    -> "What equipment is in X?" / "What features does X have?"
+    -> "What size is X?" / "How big is X?"
+    Adapt the facet sub-Qs to the question's domain (a studio has
+    location/lighting/flooring; a meal has ingredients/preparation/
+    presentation; a recipe has ingredients/steps/time). Aim for 3-5
+    sub-Qs covering different orthogonal facets, not 4 variations of
+    the same noun.
 
   "What makes X a (good/great/perfect/successful/ideal) Y?" /
   "Why is X a good Y?" / "What qualities make X a Y?" /
@@ -62,6 +91,22 @@ Pattern by question type:
     -> "Has X visited New York?"            (speakers=[X])
     -> "What cities has X been to?"         (speakers=[X])
     -> "What countries has X traveled to?"  (speakers=[X])
+
+  "Which events has X participated in?" / "What things has X gone to?"
+  / "What gatherings has X attended?":
+    LIST-style event questions need BROAD VOCABULARY sub-Qs to maximize
+    recall. The memory store may use any of many event synonyms; if your
+    sub-Qs only use the question's exact word, recall misses memories
+    that used a synonym. Emit at least one sub-Q using a wide
+    event-synonym vocabulary:
+    -> "Has X been to a fair / expo / show / competition / festival /
+       conference / meetup / gathering / exhibition?"  (speakers=[X])
+    -> "What conferences has X attended?"                (speakers=[X])
+    -> "What competitions / contests has X been in?"     (speakers=[X])
+    -> "What fairs or shows has X gone to?"              (speakers=[X])
+    -> "What public events has X performed at?"          (speakers=[X])
+    The multi-synonym phrasing in the first sub-Q is intentional — it
+    increases lexical coverage at the recall step.
 
   "How long after X did Y happen?" / "When did Y happen relative to X?":
     Generate sub-questions for both anchor events so dates can be compared.
