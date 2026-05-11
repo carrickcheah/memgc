@@ -52,10 +52,26 @@ run a targeted recall and the results appear in the next iteration's
 candidate pool. Use sparingly: only when a sub-question genuinely demands
 a fact none of the visible candidates contains. Do NOT probe when good
 evidence is already in the pool — the Selector will pick it on the next
-pass. Examples of GOOD probes:
+pass.
+
+SYNONYM-AWARE PROBES (Fix #15): when probing for a verb/action, INCLUDE
+SYNONYMS so the recall surfaces lateral memories phrased differently:
+  - probe "X promoted Y" → also try "X advertised", "X marketed", "X
+    campaigned for", "X collaborated on Y"
+  - probe "X plans Y" → also try "X intends to", "X wants to", "X will"
+  - probe "X compared Z to" → also try "X said Z is like", "X called Z"
+  - probe "X decided to" → also try "X started", "X chose to", "X
+    committed to"
+Pick the synonym most likely to appear LITERALLY in stored memory text.
+The recall ranks lexical / embedding match, so phrasing closer to the
+likely memory text surfaces more.
+
+Examples of GOOD probes:
   - "Jon's job before he became a banker"
   - "the address of Gina's dance studio"
   - "what Marley supplied for the studio floor"
+  - "Gina worked with artist limited edition pieces"  (synonym-aware probe
+                                                       for "promote")
 Examples of BAD probes (skip these — they're already in the pool or vague):
   - "any memory about Gina"
   - "more facts about the festival"

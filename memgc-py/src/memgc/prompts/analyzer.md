@@ -67,6 +67,43 @@ Pattern by question type:
     -> "On what date did X happen?"         (speakers=[subj])
     -> "On what date did Y happen?"         (speakers=[subj])
 
+  "How long [did it take / to / for X to / does it take to] do Y?" (Fix #15):
+    Duration questions need BOTH a decision-anchor (when X DECIDED to do Y)
+    AND a completion-anchor (when X actually did Y). Without the decision
+    anchor, the Generator can only see the end date and miscomputes.
+    -> "When did X decide to do Y?"                  (speakers=[X])
+    -> "What event triggered X starting Y?"          (speakers=[X])
+    -> "When did X complete/finish/open Y?"          (speakers=[X])
+    -> "How many months between X's plan and Y?"     (speakers=[X])
+
+  "What advice does X give Y about Z?" / "What did X tell Y about doing Z?" (Fix #15):
+    Advice questions often have MULTIPLE distinct advice clusters in memory.
+    Generate sub-questions targeting different advice topics to surface
+    every cluster, not just the first one recalled.
+    -> "What did X tell Y to do for Z?"                       (speakers=[X])
+    -> "What relationships did X advise Y to build?"          (speakers=[X])
+    -> "What brand/image advice did X give Y?"                (speakers=[X])
+    -> "What attitude/mindset did X recommend to Y?"          (speakers=[X])
+    -> "What specific actions did X suggest for Z?"           (speakers=[X])
+
+  "What did A and B compare Z to?" / "What metaphor did A and B use for Z?" (Fix #15):
+    Shared-metaphor questions need the SHARED comparison, not individual ones.
+    Generate sub-Qs to find both individual takes AND the joint comparison.
+    -> "What did A say Z is like?"                   (speakers=[A])
+    -> "What did B say Z is like?"                   (speakers=[B])
+    -> "What metaphor did A and B share for Z?"      (speakers=[any])
+    -> "What did A and B agree Z resembles?"         (speakers=[any])
+
+  "How did X promote/advertise/market/sell Y?" (Fix #15):
+    Promotion-method questions need SYNONYM expansion — the gold answer
+    may include methods that aren't literally called "promotion" (e.g.
+    artist collaborations, limited editions, influencer marketing).
+    -> "How did X advertise Y?"                      (speakers=[X])
+    -> "What marketing did X do for Y?"              (speakers=[X])
+    -> "How did X get the word out about Y?"         (speakers=[X])
+    -> "What collaborations did X do for Y?"         (speakers=[X])
+    -> "What special items/editions did X make for Y?" (speakers=[X])
+
 Output JSON only:
 {{"sub_questions": [
     {{"text": "...", "speakers": ["..."]}}
