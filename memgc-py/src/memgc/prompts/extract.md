@@ -132,6 +132,37 @@ The joint memory's value: when a downstream question asks "When did
 Speaker decide to do B?", the joint memory IS the direct answer —
 no causal reasoning required from the retrieval layer.
 
+INTENT NORMALIZATION (Fix #20): When the speaker expresses commitment to
+a future action using SOFT phrasing ("I'm gonna...", "I'll...", "I'm
+going to take a shot at...", "I want to...", "I plan to...", "I think
+I'll..."), the joint memory MUST include a CANONICAL commitment verb
+("decided to", "committed to", "chose to", "resolved to", "started
+planning") alongside the speaker's original words. Without the canonical
+verb, retrieval can't bridge from a question like "When did X DECIDE
+to do Y?" to a memory that only says "X is gonna take a shot at Y".
+
+  Source: Speaker: "[event A on date D1], so I'm gonna [event B]"
+  ✓ Joint memory (with canonical verb injected):
+      Speaker: [event A] on [date D1], which led them to DECIDE to take
+      a shot at [event B]
+  ✗ Joint memory (canonical verb missing):
+      Speaker: [event A] on [date D1], which led them to take a shot at
+      [event B]
+      → "When did Speaker decide to do B?" can't match this — no "decide"
+        word for the reranker to anchor on.
+
+Canonical verbs to inject (pick the one closest to the speaker's intent
+strength): "decided to" (firm), "committed to" (firmer), "chose to"
+(active choice), "resolved to" (after deliberation), "started planning"
+(early intent). Preserve the speaker's original phrasing too — the
+joint memory carries BOTH the canonical verb AND the speaker's voice.
+
+The same idea applies to other verb classes when relevant:
+  - location:   "at" / "located in" / "is in"
+  - occurrence: "happened on" / "took place" / "occurred"
+  - speech:     "said" / "told" / "explained"
+Use the canonical form alongside the speaker's words in the joint memory.
+
 ATOMIC LIST RULE (mandatory):
 When the speaker enumerates multiple items in a single sentence using
 "and", commas, or list markers ("I do X, Y, and Z" / "we offer A, B,
