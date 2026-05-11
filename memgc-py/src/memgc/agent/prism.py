@@ -245,6 +245,29 @@ class PrismAgent:
                 }
             )
 
+            # Lever 1 (Safer): early-exit AFTER iter 2 if the loop is stable.
+            # Skips iter 3 only — iters 1+2 always run so the Adder probe path
+            # in iter 2 is preserved (probe still fires when Adder names a gap).
+            # Conditions for exit:
+            #   - we just finished iter 2 (i == 1 in zero-indexed loop)
+            #   - no probe pending (any probe iter-2 emitted would fire next iter)
+            #   - Adder added 0 new memories (loop has converged)
+            #   - Selector keep count is in healthy range [5, 15]
+            # Saves ~15s/Q on ~50% of Qs; ~10-13 min on the 81-Q bench.
+            stable_after_iter_2 = (
+                i == 1
+                and not probe
+                and not added
+                and _MIN_EVIDENCE_FLOOR <= len(selected) <= 15
+            )
+            if stable_after_iter_2:
+                self._log(
+                    f"early-exit after iter 2: stable "
+                    f"(kept={len(selected)}, +0 new, no probe) — skipping iter 3"
+                )
+                trace["early_exit_iter"] = i + 1
+                break
+
         selected_set = set(selected)
         evidence = [m for m in pool if m.id in selected_set] or ranked_pool[:5]
         # v0.3.7 evidence floor: when the Selector<->Adder loop prunes too
@@ -283,8 +306,19 @@ class PrismAgent:
 
         # Self-verification: if the verifier flags a clear issue, regenerate
         # ONCE with the fix hint (single-sample, with feedback).
-        verdict = self._verify(question, evidence, answer)
-        trace["verifier_verdict"] = verdict
+        #
+        # Lever 2: skip Verifier when Generator's N samples are all UNANIMOUS
+        # (identical answer strings after strip). Verifier can't productively
+        # flip a unanimous vote, and occasionally it makes correct answers
+        # worse (see Fix #18 LIST-ANSWER EXCEPTION). Skipping saves ~3-5s/Q
+        # on ~60% of Qs where the Generator is high-confidence.
+        if self._candidates_unanimous(candidates):
+            self._log("verifier: SKIP (unanimous Generator vote)")
+            verdict: dict[str, Any] = {"verdict": "PASS", "skipped_unanimous": True}
+            trace["verifier_verdict"] = verdict
+        else:
+            verdict = self._verify(question, evidence, answer)
+            trace["verifier_verdict"] = verdict
         if verdict.get("verdict") == "REGENERATE":
             hint = verdict.get("fix_hint", "")
             self._log(f"verifier: REGENERATE -- {hint[:120]}")
@@ -577,6 +611,20 @@ class PrismAgent:
             # semaphore leaks and zombie threads.
             executor.shutdown(wait=False, cancel_futures=True)
         return candidates or [NOT_ANSWERABLE]
+
+    @staticmethod
+    def _candidates_unanimous(candidates: list[str]) -> bool:
+        """Lever 2 helper: true when all N samples produce the same string.
+
+        Compares stripped text equality (case-sensitive). When all candidates
+        are identical, the Generator is high-confidence and the Verifier has
+        no productive role — it can't flip a unanimous vote, and Fix #11/#18
+        showed that aggressive Verifier intervention can degrade good answers.
+        """
+        if len(candidates) < 2:
+            return False
+        first = candidates[0].strip()
+        return all(c.strip() == first for c in candidates[1:])
 
     @staticmethod
     def _vote(candidates: list[str]) -> str:
