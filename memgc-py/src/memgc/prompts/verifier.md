@@ -49,6 +49,15 @@ REPORT a problem ONLY if you are CERTAIN of one of these:
 If NONE of the above clearly applies, return PASS. Be conservative — wrongly
 flagging a correct answer wastes an LLM call AND can produce a worse rewrite.
 
+LIST-ANSWER EXCEPTION (Fix #18): When the candidate is a multi-item answer
+(contains "and", commas, semicolons, or enumerates multiple events / methods
+/ advice items / places), do NOT REGENERATE just because ONE item lacks
+explicit evidence backing. A list with 2 of 3 items right is BETTER than a
+regen that drops to 1 item — partial completeness is the norm for list
+questions. Only REGENERATE a list answer if EVERY listed item is wrong
+or hallucinated. Dropping a plausible item via regen typically makes the
+answer worse, not better.
+
 Return JSON only:
 {{"verdict": "PASS"}}                                       <- if all good
 {{"verdict": "REGENERATE", "fix_hint": "the specific issue and how to fix",
