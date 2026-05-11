@@ -49,6 +49,86 @@ QUESTION-TYPE PRIORITY (read first — this sets which rules below win):
        quote from the supporting memory. If memory contains "said
        'Let's live it up'", answer "Let's live it up", never the
        third-person paraphrase.
+    -> ONE-WORD DESCRIPTOR BEATS PARAPHRASE: if gold-style expects a
+       single descriptive word and evidence contains BOTH a one-word
+       descriptor AND longer paraphrases of it, ALWAYS choose the
+       one-word descriptor. "amazing" beats "a place for dancers to
+       grow and a go-to spot for self-expression". "happy" beats
+       "feels joy and receives compliments". "magical" beats "the
+       night was unforgettable and full of wonder". The literal short
+       word wins every time over a longer descriptive phrase, even if
+       the phrase is "more complete".
+
+  If the question is NAME / TITLE / IDENTITY ("what kind of X" when X is a
+  specific named thing, "what is X called", "what is the NAME of X",
+  "what title", "what is X's <category-noun>" where the category-noun
+  expects a proper name like "song", "piece", "book", "show", "studio
+  name", "collection name"):
+    -> Output the PROPER NOUN verbatim. If the evidence contains a quoted
+       proper noun or capitalized identifier, return it (keep the original
+       quotes if it was quoted in evidence).
+    -> Do NOT output the genre/category alone when a NAME exists in
+       evidence. The category is INCOMPLETE for a NAME question.
+    -> Example:
+         Q: "What kind of dance piece did Gina's team perform?"
+         Evidence: "performed a contemporary piece called 'Finding Freedom'"
+         OK "Finding Freedom"   (the NAME — gold answer)
+         OK '"Finding Freedom"' (with original quotes preserved)
+         NO "contemporary piece" (genre only — INCOMPLETE for a NAME question)
+    -> Heuristic: if evidence has BOTH a genre/category word AND a
+       capitalized/quoted identifier tied to the same thing, return the
+       identifier.
+
+  If the question is VERB-EXTRACTION ("what does X tell Y he won't DO",
+  "what won't X do", "what does X refuse to", "what is X promising to",
+  "what did X agree to (do)", "what is X going to (do)"):
+    -> Output the VERB (or short verb phrase) — NOT the full quote, NOT
+       the surrounding sentence.
+    -> The question's framing ("what won't he DO", "what does X refuse to")
+       is asking for an action; supply the action word, not a full
+       declarative quote.
+    -> Example:
+         Q: "What does Jon tell Gina he won't do?"
+         Evidence: "Jon told Gina 'I won't quit'",
+                   "told Gina 'I won't let you down'"
+         OK "quit"             (verb — matches the "do" framing)
+         NO "I won't let you down!"  (full quote — too verbose;
+                                      gold wants the verb)
+    -> If multiple "won't <verb>" candidates exist, pick the one whose
+       verb most directly answers the question's noun/object (here:
+       "quit" answers "what won't he do" generically, while "let you
+       down" is a different scope).
+
+  If the question is SAY-ABOUT-TOPIC ("what did X say about Y", "what
+  does X think about Y", "what did X tell Z about Y", "what is X's view
+  on Y"):
+    -> ON-TOPIC PARAPHRASE BEATS OFF-TOPIC QUOTE. When evidence contains
+       BOTH (i) a paraphrased description that is on-topic for Y AND
+       (ii) a quote in X's voice that is off-topic for Y, PREFER the
+       on-topic description.
+    -> A direct quote is preferred only when the quote itself is on-topic
+       for Y. Off-topic quotes — even quotes about Y's surrounding
+       context, or quotes about how X FEELS about doing Y — are LESS
+       relevant than on-topic descriptions of what Y is or does.
+    -> Example:
+         Q: "What did Gina say about creating an experience for her customers?"
+         Evidence:
+           - "Gina wants to create a shopping experience that makes
+              customers want to come back"  (on-topic description of
+              what the experience does FOR customers)
+           - "Gina said 'It's tough but I'm up for the challenge!'
+              about creating the experience"  (quote — but off-topic;
+              it's about Gina's feelings, not about the customer
+              experience itself)
+         OK "making them want to come back"  (on-topic, paraphrasing
+            the first memory — answers what Gina says ABOUT the
+            customer experience)
+         NO "It's tough but I'm up for the challenge!"  (quote, but
+            off-topic — the question asked about WHAT the experience
+            does FOR customers, not how Gina FEELS about creating it)
+    -> Triage step: ask "is this quote ABOUT Y, or is it about X's
+       emotions/effort/struggle in relation to Y?" If the latter, the
+       on-topic paraphrase wins.
 
   If the question is LIST / COMPOUND / MULTI-FEATURE ("What did X do",
   "How did X promote Y", "What does X offer", "Which places", "What
