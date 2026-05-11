@@ -38,6 +38,18 @@ Pattern by question type:
        "Which Z did X actually choose?"     (speakers=[X])
        "What does X say about Z?"           (speakers=[X])
 
+  "What makes X a (good/great/perfect/successful/ideal) Y?" /
+  "Why is X a good Y?" / "What qualities make X a Y?" /
+  "What's special about X (as a Y)?" / "According to Z, what makes X a Y?":
+    Target QUALITIES and TRAITS, NOT CV facts (jobs, studies, travel).
+    -> "What qualities does X have as a Y?"        (speakers=[any])
+    -> "What positive traits does X show?"         (speakers=[any])
+    -> "What does Z admire about X?"               (speakers=[Z])  [if Z named]
+    -> "How does Z describe X?"                    (speakers=[Z])  [if Z named]
+    -> "What does Z say X is good at?"             (speakers=[Z])  [if Z named]
+    Do NOT emit sub-Qs about jobs/studies/travel/performances — those
+    surface CV facts, not the qualities the question asks about.
+
   "When did X do Y?"
     -> "When did X do Y?"                   (speakers=[X])
 
