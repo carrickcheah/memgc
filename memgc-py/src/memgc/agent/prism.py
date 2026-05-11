@@ -656,6 +656,28 @@ class PrismAgent:
                 file=sys.stderr,
             )
             return {"verdict": "REGENERATE", "fix_hint": "verifier non-dict response"}
+
+        # Fix #11: evidence-binding guard. If the Verifier flags REGENERATE,
+        # require it to cite a memory id from the evidence. A cite_memory_id
+        # outside the evidence set is a hallucinated rewrite (the regen would
+        # be told to draw from a memory the Generator never saw) — downgrade
+        # to PASS to prevent the regen from making the answer worse.
+        if parsed.get("verdict") == "REGENERATE":
+            cite_id = str(parsed.get("cite_memory_id", "") or "")
+            evidence_ids = {m.id for m in evidence}
+            if cite_id not in evidence_ids:
+                print(
+                    f"  [prism] WARN: verifier cited memory_id={cite_id!r} "
+                    f"not in evidence ({len(evidence_ids)} ids); "
+                    "downgrading REGENERATE -> PASS to prevent hallucinated regen",
+                    file=sys.stderr,
+                )
+                return {
+                    "verdict": "PASS",
+                    "downgraded_from_regenerate": True,
+                    "original_fix_hint": parsed.get("fix_hint", ""),
+                    "rejected_cite_memory_id": cite_id,
+                }
         return parsed
 
     def _chat(self, prompt: str, *, json_mode: bool, label: str = "") -> str:
