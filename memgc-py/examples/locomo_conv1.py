@@ -164,6 +164,13 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--skip-ingest", action="store_true")
     parser.add_argument(
+        "--db-path",
+        type=str,
+        default=DB_PATH,
+        help="Override the SQLite path (default: /tmp/memgc-py-locomo1.db). "
+        "Use a separate path to run a parallel bench against a copied DB.",
+    )
+    parser.add_argument(
         "--category",
         choices=["multi-hop", "temporal", "single-hop", "all"],
         default="all",
@@ -216,7 +223,7 @@ def main() -> int:
     speaker_a = conv["conversation"]["speaker_a"]
     speaker_b = conv["conversation"]["speaker_b"]
 
-    db_path = Path(DB_PATH)
+    db_path = Path(args.db_path)
     if not args.skip_ingest:
         db_path.unlink(missing_ok=True)
 

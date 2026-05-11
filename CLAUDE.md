@@ -219,14 +219,31 @@ recall → Selector⇔Adder×3 → Generator (N=7 self-consistency) →
 Verifier and returns an `Answer` dataclass with the synthesized text
 plus the supporting evidence.
 
-Current state (2026-05-10): Python implementation v0.2 is the active
-codebase at `memgc-py/`. Public API: 5 methods. Bench numbers on
-LoCoMo conv-1 (lenient judge, 81 scored Qs):
+Current state (2026-05-11): Python implementation v0.4-rc is the active
+codebase at `memgc-py/` on branch `feat/prism-prompt-fixes` (~17 commits
+ahead of `main`, pushed to origin). Public API: 5 methods. Today's stack
+ships **Fix #1 through #16** across the full PRISM pipeline:
 
-- multi-hop: 8/11 (72.7%)
-- temporal:  26/26 (100%)
-- single-hop: 30/44 (68.2%)
-- overall:   60/81 (74.1%)
+- **Extract write-side** — #3 (date+quote capture), #6b (atomicity tightening),
+  #13 (vague-time normalization), #16 (expanded quote + joint subject +
+  specific noun + photo-event capture).
+- **Storage** — #8 (bge-m3 embedder swap, 1024-d vectors).
+- **Recall** — **B** (k_pool=40), #4 (style vocab + `entity_hops=1`),
+  #7 (bge-reranker-v2-m3).
+- **Analyzer** — #14 ("what makes X a Y" pattern), #15 (how-long, advice,
+  compare, promote-synonyms).
+- **Selector + Adder** — #1 (ATTRIBUTION mode), #10 (topic-anchored selection),
+  #15 (synonym probes).
+- **Generator** — #2 (priority + list-floor), #5 (in-text date),
+  **C** (tree-grouped evidence), #9 (specificity vote),
+  #12 (NAME / VERB / SAY-ABOUT-TOPIC).
+- **Verifier** — #6a (3 new failure modes), #11 (conservativeness +
+  evidence-binding + `cite_memory_id` guard).
+
+Latest focused 16-Q bench (the hardest previously-wrong cluster):
+**9 of 16 recovered (56.2%)**. Full 81-Q re-bench is running in the
+background with all 16 fixes active (re-ingest in progress); overall
+score pending.
 
 v0.3 (entity index — Mem0-style) is **shipped**: `extract()` tags entities
 on every memory, `answer()` narrows recall by entity-id JOIN before vec/BM25
