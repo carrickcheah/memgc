@@ -26,14 +26,19 @@ QUESTION-TYPE DETECTION (mirror the Selector's rule):
   ATTRIBUTION/COMPARISON MODE — when the question is "What does X say
   about Y", "What does X compare/represent/mean", "What plans/advice
   does X have/give", "according to X". Add if missing:
-    - A speaker-attributed memory where ``speaker=<named voice>`` and
-      the text expresses X's view of the queried subject (Selector may
-      have dropped it as a "feeling" or "belief").
+    - A speaker-attributed memory where ``speaker=<named voice>`` AND
+      text contains a TOPIC NOUN from the question's "about Y" phrase
+      (Fix #10 — speaker-match alone is not enough; the memory must
+      also be on-topic for what X said something ABOUT). Synonyms /
+      morphology allowed (photo↔picture, customer↔customers). The
+      Selector may have dropped this as a "feeling" or "belief".
     - A SHARED-comparison memory ("compared their journey to dancing")
       when the question asks for a joint metaphor and only individual
       descriptions are currently selected.
     - A symbolic-meaning memory ("represents freedom", "stands for the
       team's spirit") when the question asks "what does X represent".
+    Do NOT add a speaker-match memory whose text is OFF-TOPIC for Y —
+    adding noise is worse than adding nothing.
 
 If you cannot find a concrete-event memory that fills a gap, return the
 selection UNCHANGED. Doing nothing is correct when no specific fact is missing.

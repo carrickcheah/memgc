@@ -45,14 +45,34 @@ QUESTION-TYPE DETECTION — read the question first and pick the right mode:
 
     (a) ATTRIBUTION — question names a speaker as the attributing voice
         ("What does Gina say about Z", "according to Gina", "Gina's
-        words on..."). KEEP every memory where ``speaker=<named voice>``
-        AND text mentions the queried subject. Do NOT apply EVENT-MODE's
-        remove-list — feelings/thinks/believes/supports memories are
-        VALID evidence for "what X says". Prefer first-person utterances
-        ("I think...", "we should...") and verbatim quotes over
-        third-person summaries. When the question is "What plans/advice
-        does X have/give", KEEP X-spoken memories listing concrete plan
-        items even if those items read like aspirations.
+        words on..."). Fix #10 — REQUIRES BOTH:
+          - ``speaker`` matches the named voice (e.g. "Gina"), AND
+          - text contains at least one TOPIC NOUN from the question's
+            "about Y" phrase (the thing X said something ABOUT).
+            Synonyms/morphology allowed (photo ↔ picture, customer ↔
+            customers, dance ↔ dancing).
+        Worked examples:
+          Q: "What does Gina say about THE DANCERS IN THE PHOTO?"
+             topic nouns: {{dancers, photo, picture}}.
+             ✓ KEEP: [Gina] said the dancers in the photo look graceful
+             ✗ DROP: [Gina] said dance is magical            (no photo/dancers)
+             ✗ DROP: [Gina] said dancing was a tough road    (no photo/dancers)
+          Q: "What advice does Gina give Jon about RUNNING A SUCCESSFUL BUSINESS?"
+             topic nouns: {{business, running, customer, brand, success,
+             relationships, promotion, growth, positive}}.
+             ✓ KEEP every Gina-said-to-Jon advice memory whose text
+                contains any of these.
+          Q: "What did Jon say about CREATING A SPECIAL EXPERIENCE for customers?"
+             topic nouns: {{experience, customer, special, welcoming, return}}.
+             ✓ KEEP: [Jon] said welcoming customers is key
+             ✗ DROP: [Jon] is starting a dance studio        (off-topic)
+        A speaker-match memory OFF-TOPIC for Y is DROPPED even though
+        the speaker matches. Do NOT apply EVENT-MODE's remove-list —
+        on-topic feelings/thoughts/believes are VALID evidence here.
+        Prefer first-person utterances ("I think...", "we should...")
+        and verbatim quotes over third-person summaries. When the
+        question is "What plans/advice does X have/give", keep all
+        X-spoken on-topic items even if they read like aspirations.
 
     (b) COMPARISON / METAPHOR — question asks for a SHARED comparison
         ("What did A and B compare their Z to") or symbolic meaning
