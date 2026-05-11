@@ -54,6 +54,28 @@ questions.
   ✓ Alice: said "hit the ground running" about the new project
   ✗ Alice: plans to start the new project energetically
 
+  EXPLICIT PATTERN — "savor [all/the/this/that] X":
+  This pattern triggers MANDATORY verbatim preservation. The word "savor"
+  itself MUST stay in the memory text — do NOT paraphrase to "enjoy",
+  "cherish", "appreciate", or "make the most of". The full phrase IS the
+  fact, not just the verb.
+    Source: Alice: "I want to savor all the good vibes at the keynote"
+    ✓ Alice: said "savor all the good vibes" about the keynote
+    ✗ Alice: wants to enjoy the keynote
+    ✗ Alice: plans to cherish the keynote experience
+
+  ADDITIONAL TRIGGER PHRASES (preserve verbatim, do NOT paraphrase):
+    "savor moments" / "savor vibes" / "savor memories" / "savor joy"
+    "make memories" / "make this count" / "make every moment matter"
+    "make it count" / "do it right" / "make the most of it"
+    "live in the moment" / "soak it all in" / "drink it in"
+  Whenever any of these multi-word phrases appears, the WHOLE PHRASE is
+  the fact — preserve it inside double quotes, do not collapse it to a
+  single common verb like "enjoy" or "celebrate".
+    Source: Bob: "Let's make memories at the team retreat"
+    ✓ Bob: said "make memories" about the team retreat
+    ✗ Bob: wants to enjoy the team retreat
+
 JOINT-SUBJECT MEMORY (Fix #16): When TWO speakers express related views
 (both compare X to Y with similar metaphors, both agree on a plan, both
 describe Z the same way), emit ONE JOINT memory in addition to the
@@ -85,6 +107,29 @@ the specific noun in EACH split fact — don't drop it into the parent.
 The specific noun answers "what did X make a Y of?" questions; without it,
 the only available memory is "made a limited edition line" which forces
 the Generator to substitute a vague alternative.
+
+SINGLE-ITEM NOUN-FIRST DUPLICATION: The rule ALSO applies when the source
+mentions just ONE specific noun (no enumeration). Emit BOTH the parent
+phrase AND a noun-first version. The noun-first variant lets a question
+like "What did X make a [category] of?" match lexically on the specific
+noun, not just on the parent category word.
+  Format pattern: source contains
+    "X did/made/created [adjective] line/collection/series/batch of Y"
+    OR "X did/made [adjective/category] of Y"
+  → emit BOTH:
+    (a) parent phrase memory:    "X made a limited edition line of Y"
+    (b) noun-first memory:       "X made Y as a limited edition product"
+                                 (or: "Y is X's limited edition product")
+  Source: Alice: "I made a limited edition line of sweatshirts for the launch"
+  ✓ Alice: made a limited edition line of sweatshirts for the launch
+  ✓ Alice: made sweatshirts as a limited edition product for the launch
+  ✗ (only one of the two) — the noun-first form is what lets retrieval
+    surface "sweatshirts" when a question asks
+    "What did Alice make a limited edition of?".
+The noun-first version puts the specific noun (Y) closer to the verb so
+the reranker scores it high on noun-anchored queries. Do this for any
+"line of Y" / "collection of Y" / "batch of Y" / "series of Y" pattern,
+whether Y is one item or many.
 
 PHOTO/EVENT LINKING (Fix #16): When a turn references a PHOTO / PICTURE
 and a nearby turn (or same turn) references a SPECIFIC EVENT / PLACE,

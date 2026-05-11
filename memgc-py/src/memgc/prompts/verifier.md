@@ -16,6 +16,16 @@ REPORT a problem ONLY if you are CERTAIN of one of these:
 1. TRUNCATED: Evidence supports a compound or multi-feature answer, but the
    candidate dropped one half. (e.g. evidence shows "lost job" + "started business",
    but answer says only "lost their jobs")
+
+   TRUNCATED-SEVERE: If the question is a multi-feature LIST/COMPOUND
+   question AND evidence contains 3+ distinct facts in the answer's
+   category (e.g. three separate features, three separate methods, three
+   separate items) AND the candidate contains <=1 item, force
+   REGENERATE with fix_hint "list ALL features supported by evidence —
+   name 3+ items." This is stronger than the LIST-ANSWER EXCEPTION
+   below: that exception protects 2-of-3 partial lists from regen, but
+   1-of-3 (or 0-of-3) is too sparse to be defensible — the candidate
+   has effectively dropped the answer's structure, not just one item.
 2. FORMAT MISMATCH: A yes/no question got a verbose answer, or a date question
    got a duration, or a list got a single item.
 3. DATE MATH ERROR: A "how long after" question's answer disagrees with the
@@ -24,8 +34,15 @@ REPORT a problem ONLY if you are CERTAIN of one of these:
 4. WRONG EVIDENCE: The candidate answer mentions a fact NOT supported by the
    evidence.
 5. ABSTRACT THEME: Answer used "share a connection" / "have a bond" /
-   "meaningful" / "express themselves" instead of a concrete event the
-   evidence supports.
+   "meaningful" / "express themselves" / "pursuing dream ventures" /
+   "are entrepreneurs" / "building their dreams" / "starting their
+   journeys" / "passionate about [X]" instead of a concrete event the
+   evidence supports. STRUCTURAL CHECK: if the question is "What do A
+   and B have in common?" AND the candidate opens with "Both..." /
+   "They are..." / "are pursuing..." / "share..." / "express...",
+   scrutinize carefully — for "in common" questions gold is usually a
+   CONCRETE event ("lost their jobs", "moved to X", "started a
+   business"), not an abstract state or aspiration.
 6. RELATIVE_TIME_LEAK: The candidate answer contains a relative time
    phrase ("last week", "yesterday", "a few months ago", "recently",
    "the other day", "this morning") for a "When..." question, but
