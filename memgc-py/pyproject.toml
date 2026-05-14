@@ -1,6 +1,6 @@
 [project]
 name = "memgc"
-version = "0.1.0"
+version = "0.4.0a1"
 description = "Self-hostable agentic memory for production agents — PRISM-based recall, calibrated decay, audit trail."
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
