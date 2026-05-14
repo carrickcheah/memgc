@@ -33,8 +33,7 @@ function Home() {
           <h1 className="h1">AI memory that stays accurate, private, and cost-effective <em>at scale.</em></h1>
           <p className="lede">
             <strong>Bring your own database.</strong> MemGC retrieves the right memories —
-            accurate at any scale. <strong>Your data stays on your server.</strong>{' '}
-            Self-hosted, open source.
+            accurate at any scale. <strong>Your data stays on your server.</strong>
           </p>
 
           <div style={{display:'flex', gap:10, marginBottom:36, flexWrap:'wrap'}}>
