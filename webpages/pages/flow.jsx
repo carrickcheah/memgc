@@ -201,12 +201,14 @@ Then pure-code post-processing: FORCE-INCLUDE + LIST WIDENING
           <div className="eyebrow">Concepts · Architecture</div>
           <h1 className="h1">The PRISM <em>answer()</em> flow.</h1>
           <p className="lede">
-            <code>mc.answer(question)</code> is MemGC's spearhead. One question goes in, a
-            synthesized <code>Answer</code> comes out — but underneath it runs a five-step
-            agentic loop that decomposes the question, narrows the candidate pool with an
-            entity filter, picks evidence via two adversarial LLMs, drafts seven answers in
-            parallel, votes, and verifies the winner. Total cost:{' '}
-            <strong>10-13 LLM calls per question</strong> (+1 on regenerate).
+            Most memory libraries return memories. <code>mc.answer(question)</code> returns
+            an <em>answer</em>. Underneath, a five-step agentic loop decomposes the
+            question, narrows the pool with an entity filter, picks evidence via two
+            adversarial LLMs (one cutter, one safety net), drafts seven candidate answers
+            in parallel, votes, then verifies — so you get synthesized text{' '}
+            <em>plus</em> the evidence that justifies it. Cost:{' '}
+            <strong>10-13 LLM calls per question</strong> (+1 on regenerate). The price of
+            being best-in-world for the category.
           </p>
 
           <div style={{display:'flex', gap:10, marginBottom:36, flexWrap:'wrap'}}>
