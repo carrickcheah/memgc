@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <title>API Reference — MemGC</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="The MemGC handle, the Memory row, the Storage and Embedder traits — every public type you'll touch from Rust or Python." />
+  <meta name="description" content="The MemGC handle (5 primitives + lifecycle), Memory and Answer dataclasses, SweepStats, and the four pluggable Protocols (Storage, LlmClient, Embedder, Reranker). Pure Python." />
 
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <meta name="theme-color" content="#FAF7F2" media="(prefers-color-scheme: light)" />
@@ -13,15 +13,15 @@
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="MemGC" />
   <meta property="og:title" content="API Reference — MemGC" />
-  <meta property="og:description" content="MemGC handle, Memory row, Storage trait, Embedder trait." />
+  <meta property="og:description" content="5 primitives: open, extract, consolidate, sweep, answer. Pure Python." />
   <meta property="og:url" content="https://docs.memgc.dev/api.html" />
   <meta property="og:image" content="https://docs.memgc.dev/og-image.svg" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="API Reference — MemGC" />
-  <meta name="twitter:description" content="The full public API surface." />
+  <meta name="twitter:description" content="The full public API surface — pure Python." />
   <meta name="twitter:image" content="https://docs.memgc.dev/og-image.svg" />
 
-  <link rel="stylesheet" href="styles.css?v=docs-v1" />
+  <link rel="stylesheet" href="styles.css?v=docs-v2" />
   <script>
     const saved = localStorage.getItem('memgc-theme');
     document.documentElement.setAttribute('data-theme', saved || 'light');
@@ -32,7 +32,7 @@
   <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
   <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
   <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
-  <script type="text/babel" src="shell.jsx?v=docs-v1"></script>
-  <script type="text/babel" src="pages/api.jsx?v=docs-v1"></script>
+  <script type="text/babel" src="shell.jsx?v=docs-v2"></script>
+  <script type="text/babel" src="pages/api.jsx?v=docs-v2"></script>
 </body>
 </html>

@@ -2,98 +2,88 @@
 function Audit() {
   const shell = useShell();
   const tocItems = [
-    { id: 'two-layers', label: 'Two layers of audit' },
+    { id: 'tldr', label: 'TL;DR' },
     { id: 'lineage', label: 'Per-row lineage' },
-    { id: 'log', label: 'Persistent operations log' },
-    { id: 'enable', label: 'Enabling the SQL log' },
-    { id: 'schema', label: 'Schema' },
-    { id: 'api', label: 'Read API' },
+    { id: 'columns', label: 'The three columns', level: 3 },
+    { id: 'updates', label: 'How updates work', level: 3 },
+    { id: 'history', label: 'Reading the chain', level: 3 },
+    { id: 'roadmap', label: 'Operations log (roadmap)' },
     { id: 'compliance', label: 'Compliance posture' },
   ];
 
-  const enableCode = {
-    code: `<span style="color:oklch(0.62 0.14 45)">use</span> memgc_core::{MemGC, storage::SqliteStorage, llm::AzureOpenAIClient};
+  const memoryStatusCode = {
+    code: `<span style="color:#7A6E63"># Every Memory row carries a status / version / lineage_id triple.</span>
+<span style="color:oklch(0.50 0.14 250)">from</span> typing <span style="color:oklch(0.50 0.14 250)">import</span> Literal
 
-<span style="color:oklch(0.62 0.14 45)">let</span> gc = MemGC::<span style="color:#1B1714">new</span>(storage, llm, <span style="color:#A89B8E">"gpt-5.5"</span>)
-    .with_audit_log(<span style="color:#7A6E63">1000</span>)            <span style="color:#7A6E63">// in-memory ring buffer (live UI tail)</span>
-    .with_persistent_audit_log();  <span style="color:#7A6E63">// SQL log (forensic record)</span>
+Status = Literal[<span style="color:oklch(0.55 0.14 30)">"active"</span>, <span style="color:oklch(0.55 0.14 30)">"archived"</span>]
 
-<span style="color:#7A6E63">// Both are independent — call either, both, or neither.</span>`,
-    raw: `use memgc_core::{MemGC, storage::SqliteStorage, llm::AzureOpenAIClient};
+<span style="color:oklch(0.50 0.14 250)">class</span> <span style="color:#1B1714"><strong>Memory</strong></span>(BaseModel):
+    id:         <span style="color:#1B1714">str</span>
+    text:       <span style="color:#1B1714">str</span>
+    <span style="color:#7A6E63"># ... other fields ...</span>
+    status:     Status = <span style="color:oklch(0.55 0.14 30)">"active"</span>     <span style="color:#7A6E63"># 'archived' rows are kept, not destroyed</span>
+    version:    <span style="color:#1B1714">int</span> = <span style="color:#7A6E63">1</span>                  <span style="color:#7A6E63"># monotonic per lineage; starts at 1</span>
+    lineage_id: <span style="color:#1B1714">str</span> = <span style="color:oklch(0.55 0.14 30)">""</span>                 <span style="color:#7A6E63"># shared id across every version</span>`,
+    raw: `# Every Memory row carries a status / version / lineage_id triple.
+from typing import Literal
 
-let gc = MemGC::new(storage, llm, "gpt-5.5")
-    .with_audit_log(1000)            // in-memory ring buffer (live UI tail)
-    .with_persistent_audit_log();  // SQL log (forensic record)
+Status = Literal["active", "archived"]
 
-// Both are independent — call either, both, or neither.`,
+class Memory(BaseModel):
+    id:         str
+    text:       str
+    # ... other fields ...
+    status:     Status = "active"     # 'archived' rows are kept, not destroyed
+    version:    int = 1               # monotonic per lineage; starts at 1
+    lineage_id: str = ""              # shared id across every version`,
   };
 
-  const schemaCode = {
-    code: `<span style="color:oklch(0.62 0.14 45)">CREATE TABLE</span> memgc_audit_log (
-    id           <span style="color:oklch(0.62 0.14 45)">INTEGER PRIMARY KEY</span> AUTOINCREMENT,
-    op           <span style="color:oklch(0.62 0.14 45)">TEXT</span>    NOT NULL,        <span style="color:#7A6E63">-- "extract" / "retrieve" / "consolidate" / "sweep" / etc.</span>
-    scope_or_id  <span style="color:oklch(0.62 0.14 45)">TEXT</span>    NOT NULL,        <span style="color:#7A6E63">-- target scope or memory/lineage id</span>
-    at_ms        <span style="color:oklch(0.62 0.14 45)">INTEGER</span> NOT NULL,        <span style="color:#7A6E63">-- unix epoch ms</span>
-    duration_ms  <span style="color:oklch(0.62 0.14 45)">INTEGER</span> NOT NULL,
-    ok           <span style="color:oklch(0.62 0.14 45)">INTEGER</span> NOT NULL,        <span style="color:#7A6E63">-- 0 / 1</span>
-    error_msg    <span style="color:oklch(0.62 0.14 45)">TEXT</span>                      <span style="color:#7A6E63">-- nullable; populated only when ok = 0</span>
-);
+  const updateFlowCode = {
+    code: `<span style="color:#7A6E63"># v1: brand-new memory. status='active', version=1, lineage_id=id.</span>
+m1 = mc.storage.save(Memory(text=<span style="color:oklch(0.55 0.14 30)">"User prefers dark mode"</span>))
 
-<span style="color:oklch(0.62 0.14 45)">CREATE INDEX</span> idx_memgc_audit_log_at
-    <span style="color:oklch(0.62 0.14 45)">ON</span> memgc_audit_log(at_ms <span style="color:oklch(0.62 0.14 45)">DESC</span>);
+<span style="color:#7A6E63"># Later, the user changes their mind. extract() detects a semantic overlap</span>
+<span style="color:#7A6E63"># and supersedes m1 with a new row carrying the SAME lineage_id, version+1.</span>
+m2 = mc.storage.save(Memory(
+    text=<span style="color:oklch(0.55 0.14 30)">"User prefers light mode in the morning, dark at night"</span>,
+    lineage_id=m1.lineage_id,
+    version=m1.version + <span style="color:#7A6E63">1</span>,
+))
+<span style="color:#7A6E63"># m1.status auto-flips to 'archived' at the same time.</span>
 
-<span style="color:oklch(0.62 0.14 45)">CREATE INDEX</span> idx_memgc_audit_log_scope_op_at
-    <span style="color:oklch(0.62 0.14 45)">ON</span> memgc_audit_log(scope_or_id, op, at_ms <span style="color:oklch(0.62 0.14 45)">DESC</span>);`,
-    raw: `CREATE TABLE memgc_audit_log (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    op           TEXT    NOT NULL,        -- "extract" / "retrieve" / "consolidate" / "sweep" / etc.
-    scope_or_id  TEXT    NOT NULL,        -- target scope or memory/lineage id
-    at_ms        INTEGER NOT NULL,        -- unix epoch ms
-    duration_ms  INTEGER NOT NULL,
-    ok           INTEGER NOT NULL,        -- 0 / 1
-    error_msg    TEXT                      -- nullable; populated only when ok = 0
-);
+<span style="color:#7A6E63"># Result: lineage has 2 rows. version 1 (archived) + version 2 (active).</span>
+<span style="color:#7A6E63"># Nothing is destroyed; the old value is recoverable.</span>`,
+    raw: `# v1: brand-new memory. status='active', version=1, lineage_id=id.
+m1 = mc.storage.save(Memory(text="User prefers dark mode"))
 
-CREATE INDEX idx_memgc_audit_log_at
-    ON memgc_audit_log(at_ms DESC);
+# Later, the user changes their mind. extract() detects a semantic overlap
+# and supersedes m1 with a new row carrying the SAME lineage_id, version+1.
+m2 = mc.storage.save(Memory(
+    text="User prefers light mode in the morning, dark at night",
+    lineage_id=m1.lineage_id,
+    version=m1.version + 1,
+))
+# m1.status auto-flips to 'archived' at the same time.
 
-CREATE INDEX idx_memgc_audit_log_scope_op_at
-    ON memgc_audit_log(scope_or_id, op, at_ms DESC);`,
+# Result: lineage has 2 rows. version 1 (archived) + version 2 (active).
+# Nothing is destroyed; the old value is recoverable.`,
   };
 
-  const readCode = {
-    code: `<span style="color:#7A6E63">// Read newest 100 entries</span>
-<span style="color:oklch(0.62 0.14 45)">let</span> entries = gc.persistent_audit_log(<span style="color:#7A6E63">100</span>, <span style="color:oklch(0.62 0.14 45)">None</span>).<span style="color:oklch(0.62 0.14 45)">await</span>?;
+  const historyCode = {
+    code: `<span style="color:#7A6E63"># Read the full chain (active + archived) for one lineage:</span>
+chain = mc.storage.history(lineage_id=m1.lineage_id)
 
-<span style="color:#7A6E63">// Page 2 — entries older than the cursor (the at_ms of the last row from page 1)</span>
-<span style="color:oklch(0.62 0.14 45)">let</span> cursor = entries.last().<span style="color:#1B1714">unwrap</span>().at.<span style="color:#1B1714">timestamp_millis</span>();
-<span style="color:oklch(0.62 0.14 45)">let</span> older = gc.persistent_audit_log(<span style="color:#7A6E63">100</span>, <span style="color:oklch(0.62 0.14 45)">Some</span>(cursor)).<span style="color:oklch(0.62 0.14 45)">await</span>?;
+<span style="color:oklch(0.50 0.14 250)">for</span> m <span style="color:oklch(0.50 0.14 250)">in</span> chain:
+    <span style="color:oklch(0.50 0.14 250)">print</span>(<span style="color:oklch(0.55 0.14 30)">f"v</span><span style="color:oklch(0.55 0.14 30)">{m.version}</span><span style="color:oklch(0.55 0.14 30)"> [</span><span style="color:oklch(0.55 0.14 30)">{m.status}</span><span style="color:oklch(0.55 0.14 30)">] </span><span style="color:oklch(0.55 0.14 30)">{m.created_at}</span><span style="color:oklch(0.55 0.14 30)"> — </span><span style="color:oklch(0.55 0.14 30)">{m.text}</span><span style="color:oklch(0.55 0.14 30)">"</span>)
+<span style="color:#7A6E63"># v1 [archived] 2026-04-12T09:14:02Z — User prefers dark mode
+# v2 [active]   2026-05-01T17:22:48Z — User prefers light mode in the morning, dark at night</span>`,
+    raw: `# Read the full chain (active + archived) for one lineage:
+chain = mc.storage.history(lineage_id=m1.lineage_id)
 
-<span style="color:#7A6E63">// Each entry is an AuditEntry:</span>
-<span style="color:oklch(0.62 0.14 45)">pub struct</span> AuditEntry {
-    <span style="color:oklch(0.62 0.14 45)">pub</span> op: &amp;<span style="color:oklch(0.62 0.14 45)">'static</span> <span style="color:oklch(0.62 0.14 45)">str</span>,           <span style="color:#7A6E63">// e.g. "extract"</span>
-    <span style="color:oklch(0.62 0.14 45)">pub</span> scope_or_id: String,
-    <span style="color:oklch(0.62 0.14 45)">pub</span> at: DateTime&lt;Utc&gt;,
-    <span style="color:oklch(0.62 0.14 45)">pub</span> duration_ms: u64,
-    <span style="color:oklch(0.62 0.14 45)">pub</span> ok: bool,
-    <span style="color:oklch(0.62 0.14 45)">pub</span> error_msg: Option&lt;String&gt;,
-}`,
-    raw: `// Read newest 100 entries
-let entries = gc.persistent_audit_log(100, None).await?;
-
-// Page 2 — entries older than the cursor (the at_ms of the last row from page 1)
-let cursor = entries.last().unwrap().at.timestamp_millis();
-let older = gc.persistent_audit_log(100, Some(cursor)).await?;
-
-// Each entry is an AuditEntry:
-pub struct AuditEntry {
-    pub op: &'static str,           // e.g. "extract"
-    pub scope_or_id: String,
-    pub at: DateTime<Utc>,
-    pub duration_ms: u64,
-    pub ok: bool,
-    pub error_msg: Option<String>,
-}`,
+for m in chain:
+    print(f"v{m.version} [{m.status}] {m.created_at} — {m.text}")
+# v1 [archived] 2026-04-12T09:14:02Z — User prefers dark mode
+# v2 [active]   2026-05-01T17:22:48Z — User prefers light mode in the morning, dark at night`,
   };
 
   return (
@@ -110,162 +100,127 @@ pub struct AuditEntry {
             <span>Audit & lineage</span>
           </div>
 
-          <div className="eyebrow">Concepts · v0.0.2</div>
+          <div className="eyebrow">Concepts · v0.3</div>
           <h1 className="h1">Audit & <em>lineage.</em></h1>
           <p className="lede">
-            Two layers of forensic record. The first is automatic — every memory carries a version
-            chain. The second is opt-in — every operation can persist to a SQL audit log. Together
-            they answer the compliance review's hardest question:{' '}
-            <em style={{color:'var(--ink-3)', fontStyle:'italic'}}> "show me what your agent knew on Tuesday at 3pm, and what it did about it."</em>
+            Every memory carries a built-in version chain. Updates archive the prior row rather
+            than overwrite it, so MemGC can always answer the compliance review's hardest
+            question: <em style={{color:'var(--ink-3)', fontStyle:'italic'}}> "show me what your agent knew about X at any point in the past."</em>{' '}
+            One <code>SELECT</code> per row, no extra instrumentation.
           </p>
 
-          <h2 id="two-layers" className="h2">Two layers of audit</h2>
-          <p>
-            The two layers answer different questions and have different costs:
-          </p>
-
-          <figure style={{margin:'16px 0 32px', padding:'24px 28px', background:'var(--bg-elev)', border:'1px solid var(--line)', borderRadius:12}}>
-            <table style={{width:'100%', borderCollapse:'collapse', fontSize:14}}>
-              <thead>
-                <tr style={{borderBottom:'1px solid var(--line-2)', color:'var(--ink-3)', textAlign:'left'}}>
-                  <th style={{padding:'10px 14px 10px 0'}}></th>
-                  <th style={{padding:'10px 14px'}}>Per-row lineage</th>
-                  <th style={{padding:'10px 14px'}}>Persistent operations log</th>
-                </tr>
-              </thead>
-              <tbody style={{fontSize:13}}>
-                {[
-                  ['Question it answers', 'What did the row say at version N?', 'What operations ran when?'],
-                  ['Granularity', 'Per memory', 'Per operation'],
-                  ['Storage', 'memgc_memories table', 'memgc_audit_log table'],
-                  ['Default state', 'Always on', 'Off — opt in via with_persistent_audit_log()'],
-                  ['Cost per write', 'Free (already in the schema)', '~1-3 ms SQLite, 5-15 ms Postgres'],
-                  ['Read API', 'gc.history(lineage_id)', 'gc.persistent_audit_log(limit, before)'],
-                ].map(([k, lin, log]) => (
-                  <tr key={k} style={{borderBottom:'1px solid var(--line)'}}>
-                    <td style={{padding:'10px 14px 10px 0', color:'var(--ink-3)', fontSize:12.5}}>{k}</td>
-                    <td style={{padding:'10px 14px'}}>{lin}</td>
-                    <td style={{padding:'10px 14px'}}>{log}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </figure>
+          <h2 id="tldr" className="h2">TL;DR</h2>
+          <ul>
+            <li>Every <code>Memory</code> row has <code>status</code>, <code>version</code>, and <code>lineage_id</code>.</li>
+            <li>When a fact changes, MemGC writes a <em>new</em> row at <code>version + 1</code> with the same <code>lineage_id</code>; the prior row's <code>status</code> flips to <code>archived</code>.</li>
+            <li><code>mc.storage.history(lineage_id)</code> returns the full chain (active + archived), ordered by version.</li>
+            <li>The default <code>answer()</code> pipeline only reads <code>status='active'</code> rows; archived rows stay queryable for audit.</li>
+          </ul>
 
           <h2 id="lineage" className="h2">Per-row lineage</h2>
           <p>
-            Every <code>Memory</code> row carries three columns that together form an audit chain:
-          </p>
-          <ul>
-            <li><strong><code>status</code></strong> — <code>active</code>, <code>archived</code>, or <code>deleted</code>. The default <code>query()</code> returns Active rows only.</li>
-            <li><strong><code>version</code></strong> — monotonic counter starting at 1. Each update produces a new row at <code>version + 1</code>.</li>
-            <li><strong><code>lineage_id</code></strong> — shared identifier across every version of the chain. For a brand-new memory, defaults to the row's own id (chain of length 1).</li>
-          </ul>
-          <p>
-            When a memory is updated, MemGC inserts a <em>new row</em> with the same{' '}
-            <code>lineage_id</code>, the next <code>version</code> number, and{' '}
-            <code>status = 'active'</code>; the prior row gets flipped to <code>archived</code>.
-            A partial unique index on <code>(lineage_id, status='active')</code> enforces "at
-            most one active row per lineage" at the database level.
-          </p>
-          <p>
-            <code>history(lineage_id)</code> returns every version (Active + Archived + Deleted)
-            ordered by <code>version</code> ascending. This is the answer to "what did the
-            agent know about X at any point in the past?"
+            The audit chain lives inside the same SQLite table as the rest of the data. No
+            separate journal, no second store to keep in sync — three columns on the{' '}
+            <code>memory</code> table do the job.
           </p>
 
-          <Callout type="note" title="Why archive instead of update-in-place">
-            An update-in-place destroys the prior value. Archive-on-update preserves it. The cost
-            is one extra row per change; the gain is a complete audit trail with no extra
+          <h3 id="columns" className="h3">The three columns</h3>
+          <CodeBlock filename="memgc.schema.Memory" code={memoryStatusCode.code} raw={memoryStatusCode.raw} />
+          <ul>
+            <li><strong><code>status</code></strong> — <code>'active'</code> or <code>'archived'</code>. The default <code>_recall()</code>, <code>answer()</code>, and <code>sweep()</code> read only <code>'active'</code>.</li>
+            <li><strong><code>version</code></strong> — monotonic counter per lineage, starting at <code>1</code>. Each update produces a new row at <code>version + 1</code>.</li>
+            <li><strong><code>lineage_id</code></strong> — shared id across every version of the chain. For a brand-new memory, defaults to the row's own <code>id</code> (chain of length 1).</li>
+          </ul>
+
+          <h3 id="updates" className="h3">How updates work</h3>
+          <p>
+            An update is an <em>insert</em>, not a write-in-place. The new row inherits the
+            lineage_id, bumps the version, and starts <code>active</code>; the prior row flips to{' '}
+            <code>archived</code> in the same transaction.
+          </p>
+          <CodeBlock filename="example.py" code={updateFlowCode.code} raw={updateFlowCode.raw} />
+          <Callout type="note" title="Why archive instead of update-in-place?">
+            Update-in-place destroys the prior value. Archive-on-update preserves it. The cost is
+            one extra row per change; the gain is a complete audit trail with zero extra
             instrumentation. Compliance asks "show me what changed when" — your answer is a
             single SELECT.
           </Callout>
 
-          <h2 id="log" className="h2">Persistent operations log</h2>
+          <h3 id="history" className="h3">Reading the chain</h3>
           <p>
-            The lineage chain answers "what changed". The operations log answers{' '}
-            <em>"who did what when"</em>. Every public method on the <code>MemGC</code> handle
-            (<code>extract</code>, <code>recall</code>, <code>consolidate</code>,{' '}
-            <code>sweep</code>) records an entry after returning.
+            <code>storage.history(lineage_id)</code> returns every version in order. Use it to
+            replay the agent's knowledge at any past point — find the row with the largest{' '}
+            <code>version</code> whose <code>created_at</code> ≤ the timestamp you care about.
           </p>
+          <CodeBlock filename="example.py" code={historyCode.code} raw={historyCode.raw} />
+
+          <h2 id="roadmap" className="h2">Operations log (roadmap)</h2>
           <p>
-            Two sinks, configured independently:
+            v0.3 ships per-row lineage. A second layer — a persistent operations log recording
+            every <code>extract</code> / <code>consolidate</code> / <code>sweep</code> /{' '}
+            <code>answer</code> call with its timestamp, duration, and success/error — is on the
+            roadmap for v0.4. Until it lands, drive your own logging at the call site:
           </p>
-          <ol>
-            <li>
-              <strong>In-memory ring buffer</strong> — opt-in via{' '}
-              <code>with_audit_log(1000)</code>. Fast (microseconds), bounded, cleared on
-              process restart. Ideal for live UI tailing.
-            </li>
-            <li>
-              <strong>Persistent SQL log</strong> — opt-in via{' '}
-              <code>with_persistent_audit_log()</code>. Survives restarts, queryable
-              after-the-fact, paginatable. The forensic record. ~1-3 ms per op on SQLite, 5-15 ms
-              on Postgres remote.
-            </li>
-          </ol>
+          <CodeBlock
+            filename="ad-hoc operations log"
+            code={`<span style="color:oklch(0.50 0.14 250)">import</span> logging, time
 
-          <h2 id="enable" className="h2">Enabling the SQL log</h2>
-          <CodeBlock filename="rust" code={enableCode.code} raw={enableCode.raw} />
+log = logging.getLogger(<span style="color:oklch(0.55 0.14 30)">"memgc.audit"</span>)
 
-          <Callout type="info" title="Schema migration is automatic">
-            On first <code>SqliteStorage::open</code> the migration creates the{' '}
-            <code>memgc_audit_log</code> table if it doesn't exist. Same for{' '}
-            <code>PostgresStorage::open</code>. No manual schema step.
-          </Callout>
+t0 = time.perf_counter()
+ans = mc.answer(question)
+log.info(<span style="color:oklch(0.55 0.14 30)">"answer"</span>, extra={<span style="color:oklch(0.55 0.14 30)">"question"</span>: question,
+    <span style="color:oklch(0.55 0.14 30)">"tokens"</span>: ans.tokens, <span style="color:oklch(0.55 0.14 30)">"elapsed_s"</span>: ans.elapsed_s,
+    <span style="color:oklch(0.55 0.14 30)">"n_memories"</span>: <span style="color:#1B1714">len</span>(ans.memories)})`}
+            raw={`import logging, time
 
-          <h2 id="schema" className="h2">Schema</h2>
-          <p>SQLite shape (Postgres mirrors with BIGSERIAL / BOOLEAN):</p>
-          <CodeBlock filename="migrations/sqlite/20260507000001_audit_log.sql" code={schemaCode.code} raw={schemaCode.raw} />
+log = logging.getLogger("memgc.audit")
 
-          <p>
-            Two indexes cover the dominant access patterns. <code>at_ms DESC</code> for "show me
-            the last 100 ops" and "what happened between 9am and 10am". <code>(scope_or_id, op,
-            at_ms)</code> for "every <code>retrieve</code> on scope <code>user:alice</code>{' '}
-            yesterday" — the forensic-query shape.
-          </p>
-
-          <Callout type="warn" title="What the log does NOT contain">
-            We deliberately do <strong>not</strong> log the request payload or the LLM response.
-            Two reasons: (1) it would balloon the log into terabytes for any real production
-            agent, and (2) it would re-introduce the data-residency concern this whole layer is
-            meant to keep clean. The log records that a <code>consolidate</code> happened on
-            agent <code>foo</code> and took 3.2 seconds; not what was consolidated.
-          </Callout>
-
-          <h2 id="api" className="h2">Read API</h2>
-          <CodeBlock filename="rust" code={readCode.code} raw={readCode.raw} />
-
-          <p>
-            Pagination is keyset-based via <code>before_at_ms</code>. Pass <code>None</code> for
-            the first page. The cursor is the <code>at.timestamp_millis()</code> of the last row
-            from the previous page. <code>(at_ms DESC, id DESC)</code> ordering means the cursor
-            is unambiguous even when ops collide on the same millisecond.
-          </p>
+t0 = time.perf_counter()
+ans = mc.answer(question)
+log.info("answer", extra={"question": question,
+    "tokens": ans.tokens, "elapsed_s": ans.elapsed_s,
+    "n_memories": len(ans.memories)})`}
+          />
 
           <h2 id="compliance" className="h2">Compliance posture</h2>
           <p>
-            Together, the two layers address most of the questions a SOC 2 / ISO 27001 / HIPAA
+            The lineage chain alone answers most of the questions a SOC 2 / ISO 27001 / HIPAA
             audit will ask:
           </p>
           <ul>
-            <li><strong>Tamper-evidence</strong>: append-only schema, monotonic <code>id</code>, plus the option to mirror the log to a write-only sink (S3 Object Lock, etc.) at the Storage trait level.</li>
-            <li><strong>Replay any past state</strong>: <code>history(lineage_id)</code> + the audit log together let you reconstruct what the agent saw + did at any point.</li>
-            <li><strong>Data-residency</strong>: everything stays inside the Storage backend you already chose. No external service, no egress.</li>
-            <li><strong>Auditable forgetting</strong>: the GC step's score is deterministic (<code>ScoreBreakdown</code>) — given the same row + config, the same delete decision is reproducible. No LLM-as-judge non-determinism.</li>
+            <li>
+              <strong>Replay any past state.</strong>{' '}
+              <code>storage.history(lineage_id)</code> reconstructs every value the row has ever
+              held. Combined with <code>created_at</code> you can answer "what did the agent know
+              about X on Tuesday at 3pm."
+            </li>
+            <li>
+              <strong>Data residency.</strong> Everything stays in the SQLite file (Tier 1) or
+              your Postgres database (Tier 2 roadmap). No external service, no egress, no daemon
+              phoning home.
+            </li>
+            <li>
+              <strong>Auditable forgetting.</strong> <code>sweep()</code>'s decay score is
+              deterministic — given the same row + weights + threshold, the same archive decision
+              is reproducible. No LLM-as-judge non-determinism. Archived rows are queryable, not
+              destroyed.
+            </li>
+            <li>
+              <strong>Verbatim dedup.</strong> Every row carries a SHA-1 content hash. Re-running{' '}
+              <code>extract()</code> on the same input is idempotent at insert time.
+            </li>
           </ul>
-
           <Callout type="note" title="What we don't claim">
-            MemGC isn't itself SOC 2 certified — it's a library, not a service. What we ship is
-            the <em>primitives</em> a SOC 2 environment needs. Wiring them into your audit
-            pipeline is your job; we just guarantee the primitives behave the way they're
-            documented.
+            MemGC isn't itself SOC 2 certified — it's a library, not a service. What ships is the
+            <em> primitives</em> a SOC 2 environment needs. Wiring them into your audit pipeline
+            is your job; we just guarantee the primitives behave the way they're documented.
           </Callout>
 
           <Feedback />
           <PageFoot
             prev={{ label: 'API reference', href: 'api.html' }}
-            next={{ label: 'License', href: 'license.html' }}
+            next={{ label: 'LoCoMo benchmark', href: 'locomo.html' }}
           />
         </article>
         <TOC items={tocItems} />

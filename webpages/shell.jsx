@@ -59,7 +59,7 @@ function Topbar({ onSearch, theme, setTheme, section, onMenuToggle }) {
   const sections = [
     { id: 'docs', label: 'Documentation', href: 'index.html' },
     { id: 'api', label: 'API Reference', href: 'api.html' },
-    { id: 'benchmark', label: 'Benchmark', href: 'longmemeval.html' },
+    { id: 'benchmark', label: 'Benchmark', href: 'locomo.html' },
     { id: 'github', label: 'GitHub', href: 'https://github.com/carrickcheah/memgc' },
   ];
   return (
@@ -74,7 +74,7 @@ function Topbar({ onSearch, theme, setTheme, section, onMenuToggle }) {
       <a className="brand" href="index.html">
         <div className="brand-mark">G</div>
         <span>MemGC</span>
-        <span className="brand-tag">v0.0.2</span>
+        <span className="brand-tag">v0.3</span>
       </a>
       <nav className="topnav">
         {sections.map(s => (
@@ -115,10 +115,10 @@ const NAV = [
     title: 'Concepts',
     items: [
       { label: 'How it works', href: 'index.html#how', id: 'how' },
-      { label: 'Calibrated decay', href: 'index.html#decay', id: 'decay' },
-      { label: 'Hybrid recall', href: 'index.html#hybrid', id: 'hybrid' },
-      { label: 'Audit & lineage', href: 'audit.html', id: 'audit', badge: 'new' },
-      { label: 'Injection safety', href: 'index.html#injection', id: 'injection' },
+      { label: 'answer() — spearhead', href: 'index.html#spearhead', id: 'spearhead' },
+      { label: 'PRISM answer() flow', href: 'flow.html', id: 'flow', badge: 'new' },
+      { label: 'Calibrated decay (sweep)', href: 'index.html#sweep', id: 'sweep' },
+      { label: 'Audit & lineage', href: 'audit.html', id: 'audit' },
       { label: 'Storage backends', href: 'index.html#storage', id: 'storage' },
     ]
   },
@@ -127,15 +127,17 @@ const NAV = [
     items: [
       { label: 'Public API', href: 'api.html', id: 'api' },
       { label: 'MemGC handle', href: 'api.html#memgc', id: 'api-memgc' },
+      { label: 'answer()', href: 'api.html#memgc-answer', id: 'api-answer' },
+      { label: 'Answer dataclass', href: 'api.html#answer', id: 'api-answer-cls' },
       { label: 'Memory', href: 'api.html#memory', id: 'api-memory' },
-      { label: 'Storage trait', href: 'api.html#storage', id: 'api-storage' },
-      { label: 'Embedder trait', href: 'api.html#embedder', id: 'api-embedder' },
+      { label: 'SweepStats', href: 'api.html#sweepstats', id: 'api-sweepstats' },
+      { label: 'Pluggable Protocols', href: 'api.html#protocols', id: 'api-protocols' },
     ]
   },
   {
     title: 'Validation',
     items: [
-      { label: 'LongMemEval R@5 = 0.984', href: 'longmemeval.html', id: 'longmemeval', badge: 'new' },
+      { label: 'LoCoMo conv-1 (74.1%)', href: 'locomo.html', id: 'locomo', badge: 'new' },
     ]
   },
   {
@@ -415,27 +417,28 @@ function PageFoot({ prev, next }) {
 const SEARCH_INDEX = [
   // Getting started
   { group: 'Getting started', title: 'Introduction — self-hostable AI memory for production agents', path: '/', href: 'index.html', icon: 'book' },
-  { group: 'Getting started', title: 'Quickstart — uv add memgc and your first call', path: '/quickstart', href: 'quickstart.html', icon: 'rocket' },
+  { group: 'Getting started', title: 'Quickstart — uv add memgc and your first answer() call', path: '/quickstart', href: 'quickstart.html', icon: 'rocket' },
 
   // Concepts
-  { group: 'Concepts', title: 'How it works — extract, retrieve, consolidate, sweep', path: '/concepts/how', href: 'index.html#how', icon: 'puzzle' },
-  { group: 'Concepts', title: 'Calibrated decay — 6-component score + half-life', path: '/concepts/decay', href: 'index.html#decay', icon: 'cpu' },
-  { group: 'Concepts', title: 'Hybrid recall — vector + BM25 via tokio::join', path: '/concepts/hybrid', href: 'index.html#hybrid', icon: 'zap' },
-  { group: 'Concepts', title: 'Audit & lineage — version chain + persistent SQL log', path: '/concepts/audit', href: 'audit.html', icon: 'shield' },
-  { group: 'Concepts', title: 'Injection safety — six prompt-injection defenses', path: '/concepts/injection', href: 'index.html#injection', icon: 'shield' },
-  { group: 'Concepts', title: 'Storage backends — SQLite, Postgres, in-memory', path: '/concepts/storage', href: 'index.html#storage', icon: 'database' },
+  { group: 'Concepts', title: 'How it works — extract, consolidate, sweep, answer', path: '/concepts/how', href: 'index.html#how', icon: 'puzzle' },
+  { group: 'Concepts', title: 'answer() — the agentic spearhead (PRISM loop)', path: '/concepts/answer', href: 'index.html#spearhead', icon: 'sparkle' },
+  { group: 'Concepts', title: 'PRISM answer() flow — Analyzer, Recall, Selector⇔Adder, Generator, Verifier', path: '/flow', href: 'flow.html', icon: 'puzzle' },
+  { group: 'Concepts', title: 'Calibrated decay — 4-component score + half-life (sweep)', path: '/concepts/sweep', href: 'index.html#sweep', icon: 'cpu' },
+  { group: 'Concepts', title: 'Audit & lineage — per-row version chain', path: '/concepts/audit', href: 'audit.html', icon: 'shield' },
+  { group: 'Concepts', title: 'Storage backends — sqlite-vec (Tier 1) + Postgres / Qdrant (roadmap)', path: '/concepts/storage', href: 'index.html#storage', icon: 'database' },
 
   // Reference
   { group: 'Reference', title: 'Public API overview', path: '/api', href: 'api.html', icon: 'code' },
-  { group: 'Reference', title: 'MemGC handle — extract, retrieve, consolidate, sweep', path: '/api/memgc', href: 'api.html#memgc', icon: 'code' },
-  { group: 'Reference', title: 'Memory — id, scope, content, tags, embedding', path: '/api/memory', href: 'api.html#memory', icon: 'database' },
-  { group: 'Reference', title: 'Storage trait — SQLite, Postgres, InMemory', path: '/api/storage', href: 'api.html#storage', icon: 'database' },
-  { group: 'Reference', title: 'Embedder trait — OpenAI, Azure, Voyage, Mock', path: '/api/embedder', href: 'api.html#embedder', icon: 'cpu' },
-  { group: 'Reference', title: 'AuditEntry — op, scope_or_id, at, duration_ms, ok', path: '/api/audit', href: 'audit.html#api', icon: 'list' },
+  { group: 'Reference', title: 'MemGC handle — open, extract, consolidate, sweep, answer', path: '/api/memgc', href: 'api.html#memgc', icon: 'code' },
+  { group: 'Reference', title: 'answer() — Analyzer + Recall + Selector⇔Adder + Generator + Verifier', path: '/api/answer', href: 'api.html#memgc-answer', icon: 'sparkle' },
+  { group: 'Reference', title: 'Answer dataclass — text, memories, elapsed_s, tokens', path: '/api/answer-cls', href: 'api.html#answer', icon: 'list' },
+  { group: 'Reference', title: 'Memory — id, text, speaker, date, status, version, lineage_id', path: '/api/memory', href: 'api.html#memory', icon: 'database' },
+  { group: 'Reference', title: 'SweepStats — scanned, archived, kept, elapsed_s', path: '/api/sweepstats', href: 'api.html#sweepstats', icon: 'list' },
+  { group: 'Reference', title: 'Pluggable Protocols — Storage, LlmClient, Embedder, Reranker', path: '/api/protocols', href: 'api.html#protocols', icon: 'cpu' },
 
   // Validation
-  { group: 'Validation', title: 'LongMemEval R@5 = 0.984 on 450-question held-out', path: '/longmemeval', href: 'longmemeval.html', icon: 'sparkle' },
-  { group: 'Validation', title: 'Benchmark integrity disclosure — what we tuned, what we measured', path: '/longmemeval#integrity', href: 'longmemeval.html#integrity', icon: 'shield' },
+  { group: 'Validation', title: 'LoCoMo conv-1 — 74.1% end-to-end QA with v0.3 entity-index PRISM loop', path: '/locomo', href: 'locomo.html', icon: 'sparkle' },
+  { group: 'Validation', title: 'Benchmark integrity disclosure — what we tuned, what we measured', path: '/locomo#integrity', href: 'locomo.html#integrity', icon: 'shield' },
 
   // Project
   { group: 'Project', title: 'License — Apache 2.0 (with patent grant)', path: '/license', href: 'license.html', icon: 'leaf' },

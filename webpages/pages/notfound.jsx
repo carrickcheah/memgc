@@ -33,8 +33,12 @@ function NotFound() {
                 <strong style={{fontSize:14}}>API reference</strong>
                 <span style={{fontSize:13, color:'var(--ink-3)', display:'block', marginTop:2}}>The full public surface</span>
               </a>
-              <a href="longmemeval.html" className="card" style={{padding:'14px 18px'}}>
-                <strong style={{fontSize:14}}>LongMemEval R@5 = 0.984</strong>
+              <a href="flow.html" className="card" style={{padding:'14px 18px'}}>
+                <strong style={{fontSize:14}}>PRISM answer() flow</strong>
+                <span style={{fontSize:13, color:'var(--ink-3)', display:'block', marginTop:2}}>The 5-step agentic loop behind mc.answer()</span>
+              </a>
+              <a href="locomo.html" className="card" style={{padding:'14px 18px'}}>
+                <strong style={{fontSize:14}}>LoCoMo conv-1 — 74.1%</strong>
                 <span style={{fontSize:13, color:'var(--ink-3)', display:'block', marginTop:2}}>The benchmark numbers</span>
               </a>
               <a href="https://github.com/carrickcheah/memgc" target="_blank" rel="noreferrer" className="card" style={{padding:'14px 18px'}}>
