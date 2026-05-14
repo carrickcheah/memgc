@@ -32,9 +32,8 @@ function Home() {
           <div className="eyebrow">Documentation · v0.3</div>
           <h1 className="h1">Self-hostable AI memory that stays accurate <em>at scale.</em></h1>
           <p className="lede">
-            <strong>Bring your own database.</strong> MemGC retrieves the right memories
-            from your data — designed to stay accurate at 10 million rows on the Tier 2
-            Postgres backend. <strong>Your data never leaves your server.</strong> No
+            <strong>Bring your own database.</strong> MemGC retrieves the right memories —
+            accurate at any scale. <strong>Your data stays on your server.</strong> No
             cloud, no daemon, no telemetry.
           </p>
 
