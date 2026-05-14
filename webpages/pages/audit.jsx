@@ -197,7 +197,7 @@ log.info("answer", extra={"question": question,
             </li>
             <li>
               <strong>Data residency.</strong> Everything stays in the SQLite file (Tier 1) or
-              your Postgres database (Tier 2 roadmap). No external service, no egress, no daemon
+              your Postgres database (Tier 2 roadmap). No external service, no background
               phoning home.
             </li>
             <li>

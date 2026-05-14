@@ -33,8 +33,8 @@ function Home() {
           <h1 className="h1">Self-hostable AI memory that stays accurate <em>at scale.</em></h1>
           <p className="lede">
             <strong>Bring your own database.</strong> MemGC retrieves the right memories —
-            accurate at any scale. <strong>Your data stays on your server.</strong> No
-            cloud, no daemon, no telemetry.
+            accurate at any scale. <strong>Your data stays on your server.</strong>{' '}
+            Self-hosted, open source.
           </p>
 
           <div style={{display:'flex', gap:10, marginBottom:36, flexWrap:'wrap'}}>
@@ -59,7 +59,7 @@ function Home() {
             {[
               {ico:'database', title:'Bring your own database',     body:'sqlite-vec + FTS5 ships today. Postgres + pgvector + HNSW (v0.4 roadmap) and Qdrant / Pinecone / Weaviate (community) plug in behind the same Storage Protocol — same answer() API, swap the backend without code changes.'},
               {ico:'sparkle',  title:'Accurate at scale',           body:'PRISM agentic answer() loop with v0.3 entity-index pre-narrowing. 74.1% on LoCoMo conv-1 end-to-end QA — ahead of Mem0 / MemMachine / Backboard on the same dataset. Designed to stay accurate at 10M+ rows on Tier 2.'},
-              {ico:'shield',   title:'Privacy by design',           body:'Pure Python library. Runs in your process. Reads and writes only the database you point it at. No daemon, no SaaS, no telemetry, no egress. Your data stays with your storage.'},
+              {ico:'shield',   title:'Privacy by design',           body:'Pure Python library. Runs in your process. Reads and writes only the database you point it at. No background service, no SaaS, your data never leaves your storage.'},
               {ico:'puzzle',   title:'Agentic retrieval (PRISM)',   body:'mc.answer(question) runs Analyzer → entity-filtered Recall → Selector⇔Adder → Generator (N=7 self-consistency) → Verifier. Returns synthesized text plus the evidence that justifies it.'},
               {ico:'cpu',      title:'Entity-filtered recall',      body:'v0.3 spaCy-style regex extractor tags entities on every Memory row. answer() narrows the candidate pool by entity-id JOIN before vec/BM25 fusion — drops the search universe from millions to hundreds.'},
               {ico:'list',     title:'Audit-trail by default',      body:'Every Memory row carries (status, version, lineage_id). Updates archive the prior row instead of overwriting. Replay any past agent state with one SELECT.'},
@@ -156,9 +156,9 @@ function Home() {
           <h2 id="privacy" className="h2">Privacy by design</h2>
           <p>
             MemGC is a Python library, not a service. It runs in your process. It reads and
-            writes only the database you point it at. There is no daemon, no SaaS endpoint,
-            no telemetry beacon, no analytics ping. Drop the database and the entire MemGC
-            state is gone — there's no separate cache or remote endpoint to clean up.
+            writes only the database you point it at. There is no background service, no
+            SaaS endpoint, no separate cache. Drop the database and the entire MemGC state
+            is gone.
           </p>
           <ul>
             <li><strong>Your storage stays yours.</strong> Tier 1 writes to a SQLite file you own. Tier 2 writes to a Postgres database you own. Same for Tier 3.</li>
@@ -277,8 +277,8 @@ function Home() {
               hundreds per query — the mechanism that keeps accuracy high at scale.
             </li>
             <li>
-              <strong>Privacy by construction.</strong> Pure Python library, no daemon, no
-              telemetry, no SaaS endpoint. Drop the database and the entire MemGC state is
+              <strong>Privacy by construction.</strong> Pure Python library. No background
+              service, no SaaS endpoint. Drop the database and the entire MemGC state is
               gone.
             </li>
             <li>
@@ -371,8 +371,7 @@ function Home() {
             MemGC stores nothing of its own. Your data lives in <em>your</em> SQLite file
             (Tier 1) or <em>your</em> Postgres database (Tier 2, roadmap). MemGC manages
             the tables inside it and never touches the rest. Drop the database, the entire
-            MemGC state is gone — there's no separate cache, no daemon, no remote endpoint
-            phoning home.
+            MemGC state is gone — there's no separate cache and no remote service.
           </p>
 
           <Feedback />
