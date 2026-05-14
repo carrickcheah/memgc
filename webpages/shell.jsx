@@ -114,12 +114,15 @@ const NAV = [
   {
     title: 'Concepts',
     items: [
+      { label: 'Capabilities', href: 'index.html#capabilities', id: 'capabilities' },
+      { label: 'Scale (BYO database)', href: 'index.html#scale', id: 'scale' },
+      { label: 'Accuracy (LoCoMo)', href: 'index.html#accuracy', id: 'accuracy' },
+      { label: 'Privacy by design', href: 'index.html#privacy', id: 'privacy' },
       { label: 'How it works', href: 'index.html#how', id: 'how' },
       { label: 'answer() — spearhead', href: 'index.html#spearhead', id: 'spearhead' },
       { label: 'PRISM answer() flow', href: 'flow.html', id: 'flow', badge: 'new' },
       { label: 'Calibrated decay (sweep)', href: 'index.html#sweep', id: 'sweep' },
       { label: 'Audit & lineage', href: 'audit.html', id: 'audit' },
-      { label: 'Storage backends', href: 'index.html#storage', id: 'storage' },
     ]
   },
   {
@@ -420,12 +423,15 @@ const SEARCH_INDEX = [
   { group: 'Getting started', title: 'Quickstart — uv add memgc and your first answer() call', path: '/quickstart', href: 'quickstart.html', icon: 'rocket' },
 
   // Concepts
+  { group: 'Concepts', title: 'Capabilities — bring your own DB, accurate at scale, privacy by design', path: '/concepts/capabilities', href: 'index.html#capabilities', icon: 'list' },
+  { group: 'Concepts', title: 'Scale — Tier 1 sqlite-vec (500K) + Tier 2 Postgres (10M+, roadmap) + Tier 3 (100M+)', path: '/concepts/scale', href: 'index.html#scale', icon: 'database' },
+  { group: 'Concepts', title: 'Accuracy — 74.1% on LoCoMo conv-1 (ahead of Mem0 / MemMachine / Backboard)', path: '/concepts/accuracy', href: 'index.html#accuracy', icon: 'sparkle' },
+  { group: 'Concepts', title: 'Privacy by design — pure Python, no daemon, no telemetry, your DB stays yours', path: '/concepts/privacy', href: 'index.html#privacy', icon: 'shield' },
   { group: 'Concepts', title: 'How it works — extract, consolidate, sweep, answer', path: '/concepts/how', href: 'index.html#how', icon: 'puzzle' },
   { group: 'Concepts', title: 'answer() — the agentic spearhead (PRISM loop)', path: '/concepts/answer', href: 'index.html#spearhead', icon: 'sparkle' },
   { group: 'Concepts', title: 'PRISM answer() flow — Analyzer, Recall, Selector⇔Adder, Generator, Verifier', path: '/flow', href: 'flow.html', icon: 'puzzle' },
   { group: 'Concepts', title: 'Calibrated decay — 4-component score + half-life (sweep)', path: '/concepts/sweep', href: 'index.html#sweep', icon: 'cpu' },
   { group: 'Concepts', title: 'Audit & lineage — per-row version chain', path: '/concepts/audit', href: 'audit.html', icon: 'shield' },
-  { group: 'Concepts', title: 'Storage backends — sqlite-vec (Tier 1) + Postgres / Qdrant (roadmap)', path: '/concepts/storage', href: 'index.html#storage', icon: 'database' },
 
   // Reference
   { group: 'Reference', title: 'Public API overview', path: '/api', href: 'api.html', icon: 'code' },
