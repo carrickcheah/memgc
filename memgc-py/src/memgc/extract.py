@@ -8,31 +8,12 @@ from __future__ import annotations
 
 import sqlite3
 
-from .embedding.openai import Embedder
+from .embedding import Embedder
 from .entity import extract_entities
 from .llm.base import ChatMessage, LlmClient
+from .prompts import EXTRACT_PROMPT
 from .schema import Memory
 from .storage import Storage
-
-EXTRACT_PROMPT = """You extract atomic facts from a conversation. One fact per line.
-Each fact must be a single, self-contained statement understandable on its own.
-Skip greetings, small talk, and questions. Format each line as:
-SPEAKER: fact text
-
-Example input:
-Caroline: Hey Mel, I went hiking yesterday in the Rockies.
-Melanie: Cool! Did you see any wildlife?
-Caroline: Yeah, a bear at a distance, super cool.
-
-Example output:
-Caroline: went hiking in the Rockies yesterday
-Caroline: saw a bear at a distance while hiking in the Rockies
-
-Now extract from this conversation:
-
-{transcript}
-
-Output:"""
 
 
 def _format_transcript(messages: list[dict[str, str]]) -> str:
@@ -77,12 +58,22 @@ def extract(
     if not messages:
         return []
 
-    prompt = EXTRACT_PROMPT.format(transcript=_format_transcript(messages))
+    prompt = EXTRACT_PROMPT.format(
+        transcript=_format_transcript(messages),
+        session_date=session_date or "(unknown)",
+    )
     response = llm.chat([ChatMessage(role="user", content=prompt)])
     facts = _parse_facts(response.content)
     if not facts:
         return []
 
+    # v0.4.0 audit: on verbatim duplicate (hash match) we currently SKIP the
+    # candidate entirely — the existing row's ``version`` is NOT bumped.
+    # Consequence: every memory has version=1 in practice, and sweep's
+    # "consolidation" score component (weight 0.20) reads 0 for every row.
+    # The score still works correctly because the other three components
+    # carry the signal; this component is reserved for a future "bump
+    # version on dedup hit" wiring.
     candidates: list[Memory] = []
     for speaker, text in facts:
         memory = Memory(text=text, speaker=speaker, date=session_date)

@@ -16,23 +16,51 @@ Watch live from another shell:
 Flags:
     --limit N       Only run the first N questions (smoke test).
     --skip-ingest   Reuse the existing DB (default removes & re-ingests).
+
+Sweep bench (commit 1 of the 5-commit sweep-full rollout):
+    --sweep-bench               Backdate a fraction of memories, run sweep,
+                                then answer. Captures the "sweep-on-aged-DB"
+                                baseline. See docs/plans/2026-05-12-sweep-full
+                                -implementation.md §7 for details.
+    --sweep-bench-seed N        RNG seed for the backdate sample (default: 42).
+    --sweep-bench-fraction F    Fraction of memories to backdate (default: 0.5).
+    --sweep-bench-days N        Days to backdate by (default: 250).
+                                The 250d default is calibrated so today's
+                                2-factor sweep at threshold=0.1, half_life=90d
+                                actually archives the aged rows
+                                (score = exp(-250/90) ≈ 0.062 < 0.1). Drop to
+                                200 to test the threshold-boundary case
+                                (score ≈ 0.108 > 0.1; sweep archives ~zero).
+    --sweep-bench-threshold F   Sweep threshold (default: DEFAULT_THRESHOLD).
+    --sweep-bench-half-life N   Half-life days (default: DEFAULT_HALF_LIFE_DAYS).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import random
 import sys
 import time
 from collections import defaultdict
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from statistics import median
 from typing import Any
 
+# Force HF cache-only mode by default. sentence-transformers does a Hub
+# round-trip even for cached models, which fails when HF auth is stale or
+# the host can't reach huggingface.co. Both BAAI/bge-m3 and bge-reranker-v2-m3
+# are cached at ~/.cache/huggingface/ after first use. Set via setdefault so
+# external HF_HUB_OFFLINE=0 still wins for users who want online verification.
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+
 from memgc import MemGC
 from memgc.llm.azure_openai import AzureOpenAIClient
 from memgc.llm.base import ChatMessage, ChatResponse, LlmClient
+from memgc.sweep import DEFAULT_HALF_LIFE_DAYS, DEFAULT_THRESHOLD
 
 DATASET = (
     "/Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/"
@@ -42,8 +70,8 @@ DATASET = (
 # Bold yellow for the per-Q completion line so it stands out when tailing the log.
 _YELLOW = "\033[1;33m"
 _RESET = "\033[0m"
-DB_PATH = "/tmp/memgc-py-locomo1.db"
-CONV_INDEX = 1
+CONV_INDEX_DEFAULT = 1
+DB_PATH = f"/tmp/memgc-py-locomo{CONV_INDEX_DEFAULT}.db"
 
 CATEGORY_NAME = {
     1: "multi-hop",
@@ -54,6 +82,17 @@ CATEGORY_NAME = {
 }
 NAME_TO_CODE = {v: k for k, v in CATEGORY_NAME.items()}
 SCORED_CATEGORIES = (1, 2, 4)  # exclude open-domain (3) and adversarial (5)
+
+# Q-id presets for fast iteration. Indices are 1-based across the SCORED set
+# (matches the bench's per-Q output line, e.g. "[Q40/81]"). Update when new
+# bench logs reveal additional weak spots; today these come from
+# docs/logs/conv1-full-2026-05-10-60of81.md and 59of81-snippet-probe.md.
+WRONG_SINGLEHOP_QIDS: tuple[int, ...] = (
+    40, 41, 44, 45, 49, 53, 57, 58, 61, 63, 68, 69, 74, 75, 76, 78, 79, 80,
+)
+PRESETS: dict[str, tuple[int, ...]] = {
+    "wrong-singlehop": WRONG_SINGLEHOP_QIDS,
+}
 
 JUDGE_PROMPT = """You are an LLM judge for QA. Decide if the prediction correctly
 answers the question, given the gold reference.
@@ -92,6 +131,50 @@ def parse_session_date(s: str) -> str | None:
         )
     except (ValueError, AttributeError):
         return None
+
+
+def _synthetic_age(
+    mc: MemGC,
+    *,
+    fraction: float,
+    days: int,
+    seed: int,
+) -> int:
+    """Backdate ``fraction`` of active memories by ``days`` (UPDATE created_at).
+
+    Activation energy for the sweep bench: LoCoMo ingests fresh memories with
+    ``created_at = today``; the decay score is 1.0 for every row and sweep at
+    any reasonable threshold archives 0. Backdating creates the realistic
+    "old DB, fresh activity on some rows" contrast that sweep is designed for.
+
+    Only touches ``created_at`` — ``last_recalled_at`` is left alone so sweep
+    scores off the natural recall pattern produced by answer() itself. Uses
+    a seeded RNG so runs are reproducible across bench invocations.
+
+    Returns the number of rows backdated.
+    """
+    if fraction <= 0:
+        return 0
+    rng = random.Random(seed)
+    rows = mc.storage.conn.execute(
+        "SELECT id, created_at FROM memory WHERE status = 'active'"
+    ).fetchall()
+    if not rows:
+        return 0
+    sample_size = max(1, int(len(rows) * fraction))
+    sample = rng.sample(list(rows), k=min(sample_size, len(rows)))
+    cur = mc.storage.conn.cursor()
+    for r in sample:
+        old_dt = datetime.fromisoformat(r["created_at"])
+        if old_dt.tzinfo is None:
+            old_dt = old_dt.replace(tzinfo=UTC)
+        new_dt = old_dt - timedelta(days=days)
+        cur.execute(
+            "UPDATE memory SET created_at = ? WHERE id = ?",
+            (new_dt.isoformat(), r["id"]),
+        )
+    mc.storage.conn.commit()
+    return len(sample)
 
 
 class TokenTracker:
@@ -153,15 +236,30 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--skip-ingest", action="store_true")
     parser.add_argument(
+        "--conv-index",
+        type=int,
+        default=CONV_INDEX_DEFAULT,
+        help="Index into locomo10.json (0-9). Default: 1 (Jon & Gina, 81 scored Qs). "
+        "Use 2 for John & Maria (144 scored Qs), etc.",
+    )
+    parser.add_argument(
+        "--db-path",
+        type=str,
+        default=None,
+        help="Override the SQLite path (default: /tmp/memgc-py-locomo<conv_index>.db). "
+        "Use a separate path to run a parallel bench against a copied DB.",
+    )
+    parser.add_argument(
         "--category",
         choices=["multi-hop", "temporal", "single-hop", "all"],
         default="all",
         help="Restrict to one category (default: all scored categories).",
     )
     parser.add_argument(
-        "--verbose",
+        "--quiet",
         action="store_true",
-        help="Print per-step PRISM trace (analyzer/selector/adder/generator) to stderr.",
+        help="Suppress per-step PRISM trace (default: verbose, prints "
+        "analyzer/selector/adder/generator/verifier steps to stderr).",
     )
     parser.add_argument(
         "--trace-dir",
@@ -175,21 +273,61 @@ def main() -> int:
         default=None,
         help="Comma-separated Q indices (1-based) to run, e.g. '40,41,44,45'.",
     )
+    parser.add_argument(
+        "--preset",
+        choices=tuple(PRESETS),
+        default=None,
+        help=(
+            "Run a named subset of Q-ids. 'wrong-singlehop' = the 18 single-hop "
+            "questions wrong in past bench runs (Q40,41,44,45,49,53,57,58,61,"
+            "63,68,69,74,75,76,78,79,80). Mutually exclusive with --qids."
+        ),
+    )
+    parser.add_argument(
+        "--sweep-bench",
+        action="store_true",
+        help="Run sweep between ingest and answer (after synthetically aging "
+        "a fraction of memories). Captures the 'sweep-on-aged-DB' baseline. "
+        "See docs/plans/2026-05-12-sweep-full-implementation.md.",
+    )
+    parser.add_argument("--sweep-bench-seed", type=int, default=42)
+    parser.add_argument("--sweep-bench-fraction", type=float, default=0.5)
+    parser.add_argument(
+        "--sweep-bench-days",
+        type=int,
+        default=250,
+        help="Days to backdate by (default: 250 — past the boundary where the "
+        "v0.4.0 4-component sweep at threshold=0.05, half_life=90d starts "
+        "archiving cold-and-entity-less rows. score ~= 0.30*exp(-ln(2)*250/90) "
+        "~= 0.044 < 0.05 -> archived).",
+    )
+    parser.add_argument(
+        "--sweep-bench-threshold", type=float, default=DEFAULT_THRESHOLD
+    )
+    parser.add_argument(
+        "--sweep-bench-half-life", type=float, default=DEFAULT_HALF_LIFE_DAYS
+    )
     args = parser.parse_args()
+    if args.preset and args.qids:
+        parser.error("--preset and --qids are mutually exclusive")
     trace_dir = Path(args.trace_dir) if args.trace_dir else None
     if trace_dir:
         trace_dir.mkdir(parents=True, exist_ok=True)
-    qid_filter = (
-        {int(x) for x in args.qids.split(",")} if args.qids else None
-    )
+    if args.preset:
+        qid_filter: set[int] | None = set(PRESETS[args.preset])
+    elif args.qids:
+        qid_filter = {int(x) for x in args.qids.split(",")}
+    else:
+        qid_filter = None
 
     with open(DATASET) as f:
         data = json.load(f)
-    conv = data[CONV_INDEX]
+    conv_index = args.conv_index
+    conv = data[conv_index]
     speaker_a = conv["conversation"]["speaker_a"]
     speaker_b = conv["conversation"]["speaker_b"]
 
-    db_path = Path(DB_PATH)
+    db_path = Path(args.db_path or f"/tmp/memgc-py-locomo{conv_index}.db")
     if not args.skip_ingest:
         db_path.unlink(missing_ok=True)
 
@@ -201,7 +339,7 @@ def main() -> int:
 
     # 1. INGEST
     if not args.skip_ingest:
-        print(f"=== Ingesting conv-{CONV_INDEX} ({speaker_a} & {speaker_b}) ===", flush=True)
+        print(f"=== Ingesting conv-{conv_index} ({speaker_a} & {speaker_b}) ===", flush=True)
         session_keys = sorted(
             (
                 k
@@ -235,6 +373,43 @@ def main() -> int:
     else:
         print(f"=== Skipping ingest, using existing DB at {db_path} ===\n", flush=True)
         ingest_in = ingest_out = 0
+
+    # 1.5 SWEEP BENCH (optional)
+    sweep_summary: dict[str, Any] | None = None
+    if args.sweep_bench:
+        print("=== SWEEP BENCH ===", flush=True)
+        total_before = len(mc.storage.list_active())
+        aged = _synthetic_age(
+            mc,
+            fraction=args.sweep_bench_fraction,
+            days=args.sweep_bench_days,
+            seed=args.sweep_bench_seed,
+        )
+        print(
+            f"Backdated: {aged}/{total_before} memories aged "
+            f"{args.sweep_bench_days} days (seed={args.sweep_bench_seed}, "
+            f"fraction={args.sweep_bench_fraction})",
+            flush=True,
+        )
+        stats = mc.sweep(
+            threshold=args.sweep_bench_threshold,
+            half_life_days=args.sweep_bench_half_life,
+        )
+        # v0.4.0: sweep() now returns SweepStats. Print the structured summary
+        # directly (its __str__ is the one-line operator-friendly form).
+        print(str(stats) + "\n", flush=True)
+        sweep_summary = {
+            "backdated": aged,
+            "scanned": stats.scanned,
+            "archived": stats.archived,
+            "kept": stats.kept,
+            "elapsed_s": stats.elapsed_s,
+            "threshold": stats.threshold,
+            "half_life_days": stats.half_life_days,
+            "fraction": args.sweep_bench_fraction,
+            "days": args.sweep_bench_days,
+            "seed": args.sweep_bench_seed,
+        }
 
     # 2. RUN QUESTIONS
     wanted = (
@@ -285,7 +460,7 @@ def main() -> int:
         try:
             result = mc.answer(
                 qa["question"],
-                verbose=args.verbose,
+                verbose=not args.quiet,
                 trace_path=trace_path,
             )
             predicted = result.text
@@ -354,6 +529,19 @@ def main() -> int:
         )
         print(f"Latency (per Q): p50={p50:.2f}s  p95={p95:.2f}s")
     print(f"Elapsed: {elapsed:.1f}s")
+    if sweep_summary is not None:
+        archived_pct = (
+            100.0 * sweep_summary["archived"] / sweep_summary["scanned"]
+            if sweep_summary["scanned"] else 0.0
+        )
+        print(
+            f"Sweep:   archived {sweep_summary['archived']}/{sweep_summary['scanned']} "
+            f"({archived_pct:.1f}%) after backdating "
+            f"{sweep_summary['backdated']} memories by {sweep_summary['days']}d "
+            f"(threshold={sweep_summary['threshold']} "
+            f"half_life={sweep_summary['half_life_days']}d, "
+            f"seed={sweep_summary['seed']})"
+        )
     print(
         f"Bench tokens total: in={bench_llm.input_tokens - ingest_in:,} "
         f"out={bench_llm.output_tokens - ingest_out:,} "

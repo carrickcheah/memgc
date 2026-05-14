@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from memgc import Answer, MemGC, Memory
+from memgc.schema import EMBEDDING_DIM
 
 from .conftest import MockEmbedder, MockLlm, QueuedMockLlm
 
@@ -105,14 +106,16 @@ def test_sweep_wrapper_archives_below_threshold(tmp_path: Path) -> None:
             text="ancient fact",
             speaker="Jon",
             hash="h-old",
-            embedding=[0.0] * 3072,
+            embedding=[0.0] * EMBEDDING_DIM,
             created_at=old_ts,
             last_recalled_at=old_ts,
             recall_count=0,
         )
         mc.storage.insert(old)
-        archived = mc.sweep(threshold=0.5, half_life_days=30.0)
-        assert archived == 1
+        stats = mc.sweep(threshold=0.5, half_life_days=30.0)
+        assert stats.archived == 1
+        assert stats.scanned == 1
+        assert stats.kept == 0
         # Confirm wrapper actually defaults: calling with no args also works.
         # Insert another fresh memory and run with defaults — it shouldn't archive.
         fresh = Memory(
@@ -120,11 +123,13 @@ def test_sweep_wrapper_archives_below_threshold(tmp_path: Path) -> None:
             text="recent fact",
             speaker="Jon",
             hash="h-new",
-            embedding=[0.0] * 3072,
+            embedding=[0.0] * EMBEDDING_DIM,
             recall_count=10,
         )
         mc.storage.insert(fresh)
-        assert mc.sweep() == 0
+        stats = mc.sweep()
+        assert stats.archived == 0
+        assert stats.scanned == 1  # only the fresh one survived from prior sweep
     finally:
         mc.close()
 

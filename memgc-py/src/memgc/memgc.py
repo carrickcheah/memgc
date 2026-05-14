@@ -18,13 +18,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .consolidate import consolidate as _consolidate
-from .embedding.openai import Embedder
+from .embedding import Embedder
 from .extract import extract as _extract
 from .llm.azure_openai import AzureOpenAIClient
 from .llm.base import LlmClient
-from .schema import Answer, Memory
+from .schema import Answer, Memory, SweepStats
 from .storage import Storage
-from .sweep import DEFAULT_HALF_LIFE_DAYS, DEFAULT_THRESHOLD
+from .sweep import DEFAULT_HALF_LIFE_DAYS, DEFAULT_THRESHOLD, ScoreWeights
 from .sweep import sweep as _sweep
 
 if TYPE_CHECKING:
@@ -52,9 +52,22 @@ class MemGC:
 
     @property
     def embedder(self) -> Embedder:
-        """Lazy-load embedder from repo-root .env on first use (BYO via constructor)."""
+        """Lazy-load embedder on first use (default: local bge-m3 via
+        sentence-transformers).
+
+        Default since Fix #8: ``BgeEmbedder`` runs locally on M-series silicon
+        via MPS (~5s model load, ~50ms per text after that), no API key
+        required, no per-token cost. Output: 1024-d dense vectors.
+
+        For Azure / OpenAI ``text-embedding-3-large`` (3072-d, paid API),
+        pass ``embedder=Embedder.from_env()`` to ``MemGC.open()`` AND ensure
+        ``schema.EMBEDDING_DIM`` is 3072 — which means re-ingesting DBs
+        built under bge-m3.
+        """
         if self._embedder is None:
-            self._embedder = Embedder.from_env()
+            from .embedding.bge import BgeEmbedder
+
+            self._embedder = BgeEmbedder()
         return self._embedder
 
     @property
@@ -68,10 +81,16 @@ class MemGC:
     def reranker(self) -> Reranker:
         """Lazy-load cross-encoder reranker on first use.
 
-        Used by ``PrismAgent`` to re-sort the candidate pool by deep semantic
-        relevance to the question before the Selector LLM filters it. This
-        catches semantically-relevant memories that lexical / embedding-only
-        retrieval keeps dropping.
+        Default model: ``BAAI/bge-reranker-v2-m3`` — a retrieval-specialized
+        cross-encoder that beats general-purpose LLMs at the (query, doc)
+        scoring task while running ~10x faster (200-500ms on M-series
+        silicon vs 5-10s for an LLM call), with no per-Q token cost.
+
+        The model is downloaded once (~2.3GB) and cached at
+        ``~/.cache/huggingface/``. Subsequent runs load from cache.
+
+        For instruction-driven scoring or no-GPU environments, pass
+        ``reranker=LlmReranker(llm)`` to ``MemGC.open()`` instead.
         """
         if self._reranker is None:
             from .rerank import CrossEncoderReranker
@@ -120,15 +139,46 @@ class MemGC:
         self,
         threshold: float = DEFAULT_THRESHOLD,
         half_life_days: float = DEFAULT_HALF_LIFE_DAYS,
-    ) -> int:
-        """Decay-score every active memory and archive cold rows."""
-        return _sweep(self.storage, threshold=threshold, half_life_days=half_life_days)
+        *,
+        weights: ScoreWeights | None = None,
+        dry_run: bool = False,
+    ) -> SweepStats:
+        """Decay-score every active memory and archive cold rows.
+
+        v0.4.0 promotes the return type from ``int`` to ``SweepStats``,
+        replaces the v0.3.x 2-factor formula with a 4-component weighted-sum
+        score (frequency / recency / consolidation / conceptual), fixes the
+        half-life math (true half-life, not e-folding), and adds ``dry_run``
+        for previewing.
+
+            # Before (v0.3.x)
+            archived = mc.sweep()
+
+            # After (v0.4.0)
+            stats = mc.sweep()
+            archived = stats.archived   # or simply: print(stats)
+
+            # Preview a sweep config without touching the DB:
+            preview = mc.sweep(threshold=0.05, dry_run=True)
+            print(preview)  # 'sweep (dry-run): scanned=... archived=... ...'
+
+            # Override the default weights (must still sum to 1.0):
+            mc.sweep(weights=ScoreWeights(frequency=0.5, recency=0.3,
+                                          consolidation=0.15, conceptual=0.05))
+        """
+        return _sweep(
+            self.storage,
+            threshold=threshold,
+            half_life_days=half_life_days,
+            weights=weights,
+            dry_run=dry_run,
+        )
 
     def answer(
         self,
         question: str,
         *,
-        k_pool: int = 40,
+        k_pool: int = 100,
         n_iterations: int = 3,
         n_samples: int = 7,
         use_reranker: bool = True,
@@ -176,7 +226,11 @@ class MemGC:
         *,
         speaker: str | None = None,
         entity_ids: list[int] | None = None,
-        entity_hops: int = 0,
+        # Fix #4: default to 1-hop traversal. The style-vocab entities added
+        # in entity.py (e.g. "contemporary", "ballet") only help when the
+        # entity_edge graph is walked once to bridge Gina↔Contemporary,
+        # turning "favorite style of dance" into a Gina-tagged memory hit.
+        entity_hops: int = 1,
     ) -> list[Memory]:
         """Internal hybrid retrieval primitive (vec + BM25 fused via RRF).
 

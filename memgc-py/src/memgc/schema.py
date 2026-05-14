@@ -10,7 +10,11 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
-EMBEDDING_DIM = 3072  # text-embedding-3-large
+EMBEDDING_DIM = 1024  # BAAI/bge-m3 dense head (default since Fix #8)
+# Was 3072 (Azure text-embedding-3-large) before the swap to local bge-m3.
+# Existing DBs from before this commit have a vec_memory column sized for
+# 3072 floats; they MUST be wiped + re-ingested under the new dim. The
+# bench script does this automatically on default ingest path.
 
 Status = Literal["active", "archived"]
 
@@ -64,3 +68,45 @@ class Answer:
 
     def __str__(self) -> str:
         return self.text
+
+
+@dataclass(frozen=True)
+class SweepStats:
+    """Return value of ``MemGC.sweep()``.
+
+    Replaces the bare ``int`` return that ``sweep()`` had through v0.3.x.
+    Operators get the full picture of one sweep call without follow-up
+    queries: how many rows were scanned, how many were archived (and which
+    ones by ID), wall-clock cost, and the threshold/half-life used.
+
+    Attributes:
+        scanned:        Total active rows examined.
+        archived:       Rows whose status flipped to 'archived'
+                        (or *would* have, if ``dry_run`` is True).
+        kept:           ``scanned - archived``.
+        elapsed_s:      Wall-clock seconds for the call.
+        threshold:      The survival threshold used (echoed back for log
+                        clarity).
+        half_life_days: The half-life used (echoed back for log clarity).
+        archived_ids:   IDs of the archived rows. Empty when ``archived == 0``.
+        dry_run:        True when no DB writes were performed (preview mode).
+
+    ``__str__`` returns a single line suitable for stdout logging.
+    """
+
+    scanned: int
+    archived: int
+    kept: int
+    elapsed_s: float
+    threshold: float
+    half_life_days: float
+    archived_ids: list[str] = field(default_factory=list)
+    dry_run: bool = False
+
+    def __str__(self) -> str:
+        mode = " (dry-run)" if self.dry_run else ""
+        return (
+            f"sweep{mode}: scanned={self.scanned} archived={self.archived} "
+            f"kept={self.kept} elapsed={self.elapsed_s:.3f}s "
+            f"(threshold={self.threshold} half_life={self.half_life_days}d)"
+        )

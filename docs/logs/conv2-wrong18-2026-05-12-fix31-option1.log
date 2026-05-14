@@ -1,0 +1,965 @@
+=== Skipping ingest, using existing DB at /tmp/memgc-py-locomo2.db ===
+
+=== Running 18 questions through PRISM ===
+  [prism] [1;33m>>> answer: 'What martial arts has John done?'[0m
+  [prism] analyzer (13.79s): 3 sub-Qs
+             - What martial arts has John studied?
+             - What activities has John performed?
+             - What has John studied?
+  [prism] entity filter: 5 ids from 1 question entities
+Loading weights:   0%|          | 0/391 [00:00<?, ?it/s]Loading weights: 100%|██████████| 391/391 [00:00<00:00, 71903.41it/s]
+Loading weights:   0%|          | 0/393 [00:00<?, ?it/s]Loading weights: 100%|██████████| 393/393 [00:00<00:00, 35945.69it/s]
+  [prism] reranker (1.2s): top-150 of 150
+  [prism] pool built (3.72s): 150 candidate memories
+  [prism] selector iter 1/3 (11.43s): keep=7 of 150
+  [prism]     kept: [John|2023-07-22] said the studio offers kickboxing classes
+  [prism]     kept: [John|2023-07-22] has done weight training at the studio
+  [prism]     kept: [John|2023-04-07] said he "finally took the plunge" by trying yoga
+  [prism]     kept: [John|2023-04-07] attends a beginner yoga class
+  [prism]     kept: [John|2023-05-04] goes to boot camps with his family for getting fit
+  [prism]     ... +2 more
+  [prism] adder    iter 1/3 (16.27s): keep=7 (+0 new)
+  [prism] probe    iter 1/3 (0.09s): 'John studied kickboxing karate judo martial arts' -> +3 new memories
+  [prism]     probed: [John|2022-12-17] does kickboxing
+  [prism]     probed: [John|2022-12-17] said kickboxing gives him so much energy
+  [prism]     probed: [Maria|2023-08-11] said joining local organizations or volunteering programs could help John meet like-minded people
+  [prism] selector iter 2/3 (13.74s): keep=7 of 153
+  [prism]     kept: [John|2022-12-17] does kickboxing
+  [prism]     kept: [John|2022-12-17] said kickboxing gives him so much energy
+  [prism]     kept: [John|2023-07-22] said the studio offers kickboxing classes
+  [prism]     kept: [John|2023-04-07] said he "finally took the plunge" by trying yoga
+  [prism]     kept: [John|2023-04-07] attends a beginner yoga class
+  [prism]     ... +2 more
+  [prism] adder    iter 2/3 (15.67s): keep=7 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=7, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 25 memories passed to generator
+  [prism]              - [John|2023-07-22] has done weight training at the studio
+  [prism]              - [John|2023-04-07] said he "finally took the plunge" by trying yoga
+  [prism]              - [John|2023-04-07] attends a beginner yoga class
+  [prism]              - [John|2023-07-22] said the studio offers kickboxing classes
+  [prism]              - [John|2023-04-07] said his beginner yoga class focuses on fundamentals like poses
+  [prism] generator (9.52s, n=7): 'kickboxing'
+  [prism]              cand[1]: 'kickboxing'
+  [prism]              cand[2]: 'kickboxing'
+  [prism]              cand[3]: 'Kickboxing'
+  [prism]              cand[4]: 'Kickboxing'
+  [prism]              cand[5]: 'kickboxing'
+  [prism]              cand[6]: 'Kickboxing'
+  [prism]              cand[7]: 'Kickboxing'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q01/18] [multi-hop ] [WRONG ❌] | overall=0/1 (0.0%) | in=76565 out=3802 | t=86.2s | gold='Kickboxing, Taekwondo' pred='kickboxing'[0m
+  [prism] [1;33m>>> answer: 'What type of volunteering have John and Maria both done?'[0m
+  [prism] analyzer (10.04s): 4 sub-Qs
+             - What volunteering has John performed?
+             - What volunteering has Maria performed?
+             - What charity work has John performed?
+             - What charity work has Maria performed?
+  [prism] entity filter: 10 ids from 2 question entities
+  [prism] reranker (0.6s): top-150 of 150
+  [prism] pool built (0.75s): 150 candidate memories
+  [prism] selector iter 1/3 (24.73s): keep=11 of 150
+  [prism]     kept: [John|2023-04-02] said volunteering with Maria in 2022 made it "cool to see how our actions can make a big impact"
+  [prism]     kept: [Maria|2023-04-02] described volunteering with John in 2022 as "such a fulfilling experience"
+  [prism]     kept: [John|2023-08-16] said Maria was finding fulfillment through shelter volunteering
+  [prism]     kept: [Maria|2023-08-03] shared a picture connected to her volunteering at the homeless shelter that John said "shows a lot o
+  [prism]     kept: [John|2023-08-03] said Maria is making a difference through her work at the homeless shelter
+  [prism]     ... +6 more
+  [prism] adder    iter 1/3 (24.63s): keep=11 (+0 new)
+  [prism] selector iter 2/3 (31.83s): keep=6 of 150
+  [prism]     kept: [John|2023-04-02] said volunteering with Maria in 2022 made it "cool to see how our actions can make a big impact"
+  [prism]     kept: [Maria|2023-04-02] described volunteering with John in 2022 as "such a fulfilling experience"
+  [prism]     kept: [Maria|2023-08-03] shared a picture connected to her volunteering at the homeless shelter that John said "shows a lot o
+  [prism]     kept: [John|2023-08-16] thanked Maria for being part of the fire-fighting cause with him
+  [prism]     kept: [John|2023-07-31] said his fire brigade team has different talents
+  [prism]     ... +1 more
+  [prism] adder    iter 2/3 (22.8s): keep=6 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=6, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 8 memories passed to generator
+  [prism]              - [John|2023-04-02] said volunteering with Maria in 2022 made it "cool to see how our actions can make a big i
+  [prism]              - [Maria|2023-08-03] shared a picture connected to her volunteering at the homeless shelter that John said "sho
+  [prism]              - [Maria|2023-04-02] described volunteering with John in 2022 as "such a fulfilling experience"
+  [prism]              - [John|2023-08-16] thanked Maria for being part of the fire-fighting cause with him
+  [prism]              - [John and Maria|2023-05-20] agreed to work together on John's veterans-support project
+  [prism] generator (4.77s, n=7): 'Fire-fighting volunteering'
+  [prism]              cand[1]: 'Fire-fighting volunteering'
+  [prism]              cand[2]: 'Fire-fighting volunteering'
+  [prism]              cand[3]: 'Fire-fighting volunteering'
+  [prism]              cand[4]: 'Fire-fighting volunteering'
+  [prism]              cand[5]: 'Fire-fighting volunteering'
+  [prism]              cand[6]: 'Fire-fighting volunteering'
+  [prism]              cand[7]: 'fire-fighting'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q02/18] [multi-hop ] [WRONG ❌] | overall=0/2 (0.0%) | in=71456 out=6760 | t=121.5s | gold='Volunteering at a homeless shelter' pred='Fire-fighting volunteering'[0m
+  [prism] [1;33m>>> answer: 'When did Maria go to the beach?'[0m
+  [prism] analyzer (4.73s): 1 sub-Qs
+             - When did John and Maria traveled to the beach?
+  [prism] entity filter: 8 ids from 2 question entities
+  [prism] reranker (0.3s): top-75 of 75
+  [prism] pool built (0.37s): 75 candidate memories
+  [prism] selector iter 1/3 (9.37s): keep=5 of 75
+  [prism]     kept: [Maria|2023-01-01] took the picture at the beach in December 2022
+  [prism]     kept: [Maria|2023-01-01] watched the sunset at the beach in December 2022
+  [prism]     kept: [Maria|2023-06-16] shared a beach picture
+  [prism]     kept: [Maria's shared picture|2023-06-16] is from Maria's vacation in Florida
+  [prism]     kept: [John|2023-06-16] said the colors in Maria's Florida vacation photo are vivid
+  [prism] adder    iter 1/3 (10.36s): keep=5 (+0 new)
+  [prism] selector iter 2/3 (11.16s): keep=5 of 75
+  [prism]     kept: [Maria|2023-01-01] took the picture at the beach in December 2022
+  [prism]     kept: [Maria|2023-01-01] watched the sunset at the beach in December 2022
+  [prism]     kept: [Maria|2023-06-16] shared a beach picture
+  [prism]     kept: [Maria's shared picture|2023-06-16] is from Maria's vacation in Florida
+  [prism]     kept: [John|2023-06-16] said the colors in Maria's Florida vacation photo are vivid
+  [prism] adder    iter 2/3 (13.27s): keep=5 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=5, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Maria|2023-01-01] took the picture at the beach in December 2022
+  [prism]              - [Maria's shared picture|2023-06-16] is from Maria's vacation in Florida
+  [prism]              - [John|2023-06-16] said the colors in Maria's Florida vacation photo are vivid
+  [prism]              - [Maria|2023-06-16] shared a beach picture
+  [prism]              - [Maria|2023-01-01] watched the sunset at the beach in December 2022
+  [prism] generator (7.72s, n=7): 'December 2022'
+  [prism]              cand[1]: 'December 2022'
+  [prism]              cand[2]: 'December 2022'
+  [prism]              cand[3]: 'December 2022'
+  [prism]              cand[4]: 'December 2022'
+  [prism]              cand[5]: 'December 2022'
+  [prism]              cand[6]: 'December 2022'
+  [prism]              cand[7]: 'December 2022'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q03/18] [temporal  ] [CORRECT ✅] | overall=1/3 (33.3%) | in=52997 out=2519 | t=57.0s | gold='December 2022' pred='December 2022'[0m
+  [prism] [1;33m>>> answer: 'Where has Maria made friends?'[0m
+  [prism] analyzer (8.79s): 3 sub-Qs
+             - Where did Maria move?
+             - Where has Maria traveled?
+             - Where did Maria study?
+  [prism] entity filter: 7 ids from 1 question entities
+  [prism] reranker (0.3s): top-102 of 102
+  [prism] pool built (0.38s): 102 candidate memories
+  [prism] selector iter 1/3 (12.54s): keep=9 of 102
+  [prism]     kept: [John|2023-03-06] said Maria built awesome connections at the homeless shelter
+  [prism]     kept: [Maria|2023-01-09] is now friends with one of her fellow volunteers as of January 09, 2023
+  [prism]     kept: [Maria|2023-04-10] recently gave a few talks at the homeless shelter where she volunteers
+  [prism]     kept: [Maria|2023-07-22] wanted to make connections during the hike with her church friends in July 2023
+  [prism]     kept: [Maria|2023-07-22] was surrounded by supportive people while hiking with her church friends in July 2023
+  [prism]     ... +4 more
+  [prism] adder    iter 1/3 (16.17s): keep=9 (+0 new)
+  [prism] probe    iter 1/3 (0.06s): 'where Maria moved and studied' -> +0 new memories
+  [prism] selector iter 2/3 (15.4s): keep=9 of 102
+  [prism]     kept: [John|2023-03-06] said Maria built awesome connections at the homeless shelter
+  [prism]     kept: [Maria|2023-01-09] is now friends with one of her fellow volunteers as of January 09, 2023
+  [prism]     kept: [Maria|2023-04-10] recently gave a few talks at the homeless shelter where she volunteers
+  [prism]     kept: [Maria|2023-07-22] wanted to make connections during the hike with her church friends in July 2023
+  [prism]     kept: [Maria|2023-07-22] was surrounded by supportive people while hiking with her church friends in July 2023
+  [prism]     ... +4 more
+  [prism] adder    iter 2/3 (14.86s): keep=9 (+0 new)
+  [prism] probe    iter 2/3 (0.06s): 'where Maria moved and studied' -> +0 new memories
+  [prism] selector iter 3/3 (14.07s): keep=7 of 102
+  [prism]     kept: [John|2023-03-06] said Maria built awesome connections at the homeless shelter
+  [prism]     kept: [Maria|2023-01-09] is now friends with one of her fellow volunteers as of January 09, 2023
+  [prism]     kept: [Maria|2023-04-10] recently gave a few talks at the homeless shelter where she volunteers
+  [prism]     kept: [Maria|2023-07-22] wanted to make connections during the hike with her church friends in July 2023
+  [prism]     kept: [Maria|2023-06-12] went camping with friends from church in June 2023.
+  [prism]     ... +2 more
+  [prism] adder    iter 3/3 (16.49s): keep=7 (+0 new)
+  [prism] evidence: 7 memories passed to generator
+  [prism]              - [John|2023-03-06] said Maria built awesome connections at the homeless shelter
+  [prism]              - [Maria's shared picture|2023-06-16] is from Maria's vacation in Florida
+  [prism]              - [Maria|2023-07-22] wanted to make connections during the hike with her church friends in July 2023
+  [prism]              - [Maria|2023-01-09] is now friends with one of her fellow volunteers as of January 09, 2023
+  [prism]              - [Maria|2023-04-10] recently gave a few talks at the homeless shelter where she volunteers
+  [prism] generator (8.61s, n=7): 'the homeless shelter where she volunteers'
+  [prism]              cand[1]: 'the homeless shelter'
+  [prism]              cand[2]: 'the homeless shelter where she volunteers'
+  [prism]              cand[3]: 'the homeless shelter'
+  [prism]              cand[4]: 'the homeless shelter, church'
+  [prism]              cand[5]: 'the homeless shelter'
+  [prism]              cand[6]: 'the homeless shelter and church'
+  [prism]              cand[7]: 'the homeless shelter, church'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q04/18] [multi-hop ] [WRONG ❌] | overall=1/4 (25.0%) | in=73704 out=6099 | t=109.9s | gold='homeless shelter, gym, church' pred='the homeless shelter where she volunteers'[0m
+  [prism] [1;33m>>> answer: 'What people has Maria met and helped while volunteering?'[0m
+  [prism] analyzer (9.86s): 4 sub-Qs
+             - What people did Maria meet when she traveled for volunteering?
+             - What people did Maria help when she traveled for volunteering?
+             - Where did Maria travel for volunteering?
+             - Did Maria meet people while she studied or volunteered?
+  [prism] entity filter: 7 ids from 1 question entities
+  [prism] reranker (0.4s): top-114 of 114
+  [prism] pool built (0.52s): 114 candidate memories
+  [prism] selector iter 1/3 (11.15s): keep=10 of 114
+  [prism]     kept: [Maria|2023-02-25] met Jean while volunteering at a homeless shelter on February 24, 2023.
+  [prism]     kept: [Maria|2023-02-25] has been volunteering at a homeless shelter.
+  [prism]     kept: [Maria|2023-07-03] showed John the kids she met at the shelter
+  [prism]     kept: [John|2023-07-03] described the kids Maria met at the shelter as adorable
+  [prism]     kept: [Maria|2023-06-27] met someone special at the shelter
+  [prism]     ... +5 more
+  [prism] adder    iter 1/3 (16.46s): keep=10 (+0 new)
+  [prism] probe    iter 1/3 (0.09s): 'where Maria traveled went to volunteer' -> +1 new memories
+  [prism]     probed: [Maria|2023-04-10] recently gave a few talks at the homeless shelter where she volunteers
+  [prism] selector iter 2/3 (12.2s): keep=12 of 115
+  [prism]     kept: [Maria|2023-02-25] met Jean while volunteering at a homeless shelter on February 24, 2023.
+  [prism]     kept: [Maria|2023-02-25] has been volunteering at a homeless shelter.
+  [prism]     kept: [Maria|2023-07-03] showed John the kids she met at the shelter
+  [prism]     kept: [John|2023-07-03] described the kids Maria met at the shelter as adorable
+  [prism]     kept: [Maria|2023-06-27] met someone special at the shelter
+  [prism]     ... +7 more
+  [prism] adder    iter 2/3 (11.8s): keep=11 (+0 new)
+  [prism] probe    iter 2/3 (0.07s): 'Maria traveled volunteered helped people location' -> +0 new memories
+  [prism] selector iter 3/3 (11.98s): keep=11 of 115
+  [prism]     kept: [Maria|2023-02-25] met Jean while volunteering at a homeless shelter on February 24, 2023.
+  [prism]     kept: [Maria|2023-02-25] has been volunteering at a homeless shelter.
+  [prism]     kept: [Maria|2023-07-03] showed John the kids she met at the shelter
+  [prism]     kept: [John|2023-07-03] described the kids Maria met at the shelter as adorable
+  [prism]     kept: [Maria|2023-06-27] met someone special at the shelter
+  [prism]     ... +6 more
+  [prism] adder    iter 3/3 (17.17s): keep=11 (+0 new)
+  [prism] evidence: 25 memories passed to generator
+  [prism]              - [John|2023-07-03] described the kids Maria met at the shelter as adorable
+  [prism]              - [John|2023-03-06] said Maria built awesome connections at the homeless shelter
+  [prism]              - [Maria|2023-02-25] met Jean while volunteering at a homeless shelter on February 24, 2023.
+  [prism]              - [Maria|2023-02-25] has been volunteering at a homeless shelter.
+  [prism]              - [John|2023-04-10] said Maria's shelter work gave people hope
+  [prism] generator (8.71s, n=7): 'Jean, the kids at the shelter, someone special at the shelter, and people in need.'
+  [prism]              cand[1]: 'Jean, kids at the shelter, someone special, and people in need.'
+  [prism]              cand[2]: 'Jean, the kids at the shelter, someone special at the shelter, and people in need.'
+  [prism]              cand[3]: 'Jean, someone special at the shelter, kids, and people in need'
+  [prism]              cand[4]: 'Jean, kids at the shelter, someone special at the shelter, and people in need.'
+  [prism]              cand[5]: 'Jean, the kids at the shelter, someone special at the shelter, and people in need.'
+  [prism]              cand[6]: 'Jean, kids at the shelter, someone special at the shelter, and people in need.'
+  [prism]              cand[7]: 'Jean, the kids at the shelter, someone special at the shelter, and people in need.'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q05/18] [multi-hop ] [WRONG ❌] | overall=1/5 (20.0%) | in=86867 out=6898 | t=103.1s | gold='David, Jean, Cindy, Laura' pred='Jean, the kids at the shelter, someone special at the shelter, and people in need.'[0m
+  [prism] [1;33m>>> answer: 'When did John get his degree?'[0m
+  [prism] analyzer (4.46s): 1 sub-Qs
+             - When did John get his degree after he studied?
+  [prism] entity filter: 5 ids from 1 question entities
+  [prism] reranker (0.2s): top-75 of 75
+  [prism] pool built (0.33s): 75 candidate memories
+  [prism] selector iter 1/3 (11.54s): keep=10 of 75
+  [prism]     kept: [John|2023-04-02] John's degree and passion for "making a positive impact" caused him to consider going into policymak
+  [prism]     kept: [John|2023-04-02] described earning his degree as "quite a journey, but definitely worth it"
+  [prism]     kept: [John|2023-04-02] is considering going into policymaking because of his degree
+  [prism]     kept: [John|2023-07-05] the family picture John shared was from a 2022 trip for his daughter Sara's birthday
+  [prism]     kept: [John|2023-05-04] John and his family have had lots more energy since starting boot camps in April 2023
+  [prism]     ... +5 more
+  [prism] adder    iter 1/3 (17.32s): keep=10 (+0 new)
+  [prism] selector iter 2/3 (21.31s): keep=10 of 75
+  [prism]     kept: [John|2023-04-02] John's degree and passion for "making a positive impact" caused him to consider going into policymak
+  [prism]     kept: [John|2023-04-02] described earning his degree as "quite a journey, but definitely worth it"
+  [prism]     kept: [John|2023-04-02] is considering going into policymaking because of his degree
+  [prism]     kept: [John|2023-07-05] the family picture John shared was from a 2022 trip for his daughter Sara's birthday
+  [prism]     kept: [John|2023-05-04] John and his family have had lots more energy since starting boot camps in April 2023
+  [prism]     ... +5 more
+  [prism] adder    iter 2/3 (10.07s): keep=10 (+0 new)
+  [prism] probe    iter 2/3 (0.08s): 'John earned his degree graduated after studying' -> +1 new memories
+  [prism]     probed: [John|2023-04-02] graduated in March 2023
+  [prism] selector iter 3/3 (12.1s): keep=11 of 76
+  [prism]     kept: [John|2023-04-02] graduated in March 2023
+  [prism]     kept: [John|2023-04-02] described earning his degree as "quite a journey, but definitely worth it"
+  [prism]     kept: [John|2023-04-02] John's degree and passion for "making a positive impact" caused him to consider going into policymak
+  [prism]     kept: [John|2023-04-02] is considering going into policymaking because of his degree
+  [prism]     kept: [John|2023-07-05] the family picture John shared was from a 2022 trip for his daughter Sara's birthday
+  [prism]     ... +6 more
+  [prism] adder    iter 3/3 (11.06s): keep=11 (+0 new)
+  [prism] evidence: 11 memories passed to generator
+  [prism]              - [John|2023-04-02] John's degree and passion for "making a positive impact" caused him to consider going into
+  [prism]              - [John|2023-07-05] the family picture John shared was from a 2022 trip for his daughter Sara's birthday
+  [prism]              - [John|2023-04-02] described earning his degree as "quite a journey, but definitely worth it"
+  [prism]              - [John|2023-05-04] John and his family have had lots more energy since starting boot camps in April 2023
+  [prism]              - [John|2023-04-02] is considering going into policymaking because of his degree
+  [prism] generator (8.59s, n=7): 'March 2023'
+  [prism]              cand[1]: 'March 2023'
+  [prism]              cand[2]: 'March 2023'
+  [prism]              cand[3]: 'March 2023'
+  [prism]              cand[4]: 'March 2023'
+  [prism]              cand[5]: 'March 2023'
+  [prism]              cand[6]: 'March 2023'
+  [prism]              cand[7]: 'March 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q06/18] [temporal  ] [CORRECT ✅] | overall=2/6 (33.3%) | in=67171 out=5270 | t=96.9s | gold='The week before 2 April 2023' pred='March 2023'[0m
+  [prism] [1;33m>>> answer: "What damages have happened to John's car?"[0m
+  [prism] analyzer (9.92s): 3 sub-Qs
+             - What damage happened to John's car after John bought it?
+             - What damage happened to John's car when John traveled?
+             - What damage happened to John's car when John moved?
+  [prism] entity filter: 5 ids from 1 question entities
+  [prism] reranker (0.6s): top-150 of 150
+  [prism] pool built (0.69s): 150 candidate memories
+  [prism] selector iter 1/3 (22.98s): keep=11 of 150
+  [prism]     kept: [John|2023-04-10] his car broke down on April 7, 2023 on his way to work
+  [prism]     kept: [John|2023-04-10] said fixing his car was tough in April 2023
+  [prism]     kept: [John|2023-04-10] was trying to get his car fixed in April 2023
+  [prism]     kept: [John|2023-04-10] looked for a solution to his car trouble in April 2023
+  [prism]     kept: [John|2023-05-06] said the roadways could be damaging to cars.
+  [prism]     ... +6 more
+  [prism] adder    iter 1/3 (20.56s): keep=11 (+0 new)
+  [prism] selector iter 2/3 (23.73s): keep=8 of 150
+  [prism]     kept: [John|2023-04-10] his car broke down on April 7, 2023 on his way to work
+  [prism]     kept: [John|2023-04-10] said fixing his car was tough in April 2023
+  [prism]     kept: [John|2023-04-10] was trying to get his car fixed in April 2023
+  [prism]     kept: [John|2023-05-06] said the roadways could be damaging to cars.
+  [prism]     kept: [John|2023-01-09] had an unexpected incident on his way home in January 2023
+  [prism]     ... +3 more
+  [prism] adder    iter 2/3 (16.44s): keep=8 (+0 new)
+  [prism] probe    iter 2/3 (0.06s): "John's car damage when he moved relocated" -> +2 new memories
+  [prism]     probed: [Maria|2023-05-06] advised John to pause when he feels overwhelmed.
+  [prism]     probed: [Maria|2023-08-16] said John was enthusiastic about making a change
+  [prism] selector iter 3/3 (30.36s): keep=7 of 152
+  [prism]     kept: [John|2023-04-10] his car broke down on April 7, 2023 on his way to work
+  [prism]     kept: [John|2023-04-10] said fixing his car was tough in April 2023
+  [prism]     kept: [John|2023-04-10] was trying to get his car fixed in April 2023
+  [prism]     kept: [John|2023-05-06] said the roadways could be damaging to cars.
+  [prism]     kept: [John|2023-01-09] had an unexpected incident on his way home in January 2023
+  [prism]     ... +2 more
+  [prism] adder    iter 3/3 (17.35s): keep=6 (+0 new)
+  [prism] evidence: 25 memories passed to generator
+  [prism]              - [John|2023-04-10] his car broke down on April 7, 2023 on his way to work
+  [prism]              - [John|2023-07-07] poor infrastructure in John's former area during the nasty flood in June 2023 led to lots 
+  [prism]              - [John|2023-04-10] said fixing his car was tough in April 2023
+  [prism]              - [John|2023-04-10] was trying to get his car fixed in April 2023
+  [prism]              - [John|2023-01-09] had an unexpected incident on his way home in January 2023
+  [prism] generator (11.15s, n=7): 'John’s car had an unexpected incident on the way home, broke down on April 7, 2023, and had “bumps along the way” during'
+  [prism]              cand[1]: 'John’s car had an unexpected incident on the way home, bumps along the way during a 2022 road trip, '
+  [prism]              cand[2]: 'It broke down, had an unexpected incident on the way home after he bought it, and had “bumps along t'
+  [prism]              cand[3]: 'John’s car had an unexpected incident on the way home, broke down on April 7, 2023, and had “bumps a'
+  [prism]              cand[4]: 'An unexpected incident on the way home, bumps along the way during a 2022 road trip, and a breakdown'
+  [prism]              cand[5]: 'An unexpected incident on his way home, bumps along the 2022 road trip, and a breakdown on April 7, '
+  [prism]              cand[6]: 'His car broke down, he had an unexpected incident on his way home, and his 2022 road trip had “bumps'
+  [prism]              cand[7]: 'It broke down; he also had an unexpected incident on the way home and “bumps along the way” on a 202'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q07/18] [multi-hop ] [WRONG ❌] | overall=2/7 (28.6%) | in=96443 out=9548 | t=162.9s | gold='Broken windshield, Car broke down' pred='John’s car had an unexpected incident on the way home, broke down on April 7, 2023, and had “bumps a'[0m
+  [prism] [1;33m>>> answer: 'What areas of the U.S. has John been to or is planning to go to?'[0m
+  [prism] analyzer (10.05s): 6 sub-Qs
+             - What U.S. areas has John traveled to?
+             - What U.S. cities has John traveled to?
+             - Has John traveled to New York?
+             - Has John traveled to California?
+             - Has John traveled to Florida?
+             - What U.S. areas has John not traveled to yet but is planning to go to?
+  [prism] entity filter: 5 ids from 1 question entities
+  [prism] reranker (0.7s): top-150 of 150
+  [prism] pool built (0.93s): 150 candidate memories
+  [prism] selector iter 1/3 (13.56s): keep=9 of 150
+  [prism]     kept: [John|2023-04-18] is planning a trip to the East Coast
+  [prism]     kept: [John|2023-06-16] said "creating memories together" about his special vacation to California
+  [prism]     kept: [John|2023-06-16] had an awesome night strolling the shore during his special vacation to California
+  [prism]     kept: [John|2023-06-16] said Maria's beach picture reminded him of a special vacation to California
+  [prism]     kept: [John|2023-06-16] saw a gorgeous sunset during his special vacation to California
+  [prism]     ... +4 more
+  [prism] adder    iter 1/3 (15.87s): keep=8 (+0 new)
+  [prism] probe    iter 1/3 (0.07s): 'John visited traveled to New York Florida' -> +4 new memories
+  [prism]     probed: [Maria|2023-06-16] has a picture from a vacation in Florida
+  [prism]     probed: [Maria|2023-07-03] appreciated John's care
+  [prism]     probed: [Maria's shared picture|2023-06-16] is from Maria's vacation in Florida
+  [prism]     probed: [Maria|2023-07-03] appreciated John's kindness
+  [prism] selector iter 2/3 (13.65s): keep=8 of 154
+  [prism]     kept: [John|2023-04-18] is planning a trip to the East Coast
+  [prism]     kept: [John|2023-06-16] said "creating memories together" about his special vacation to California
+  [prism]     kept: [John|2023-06-16] had an awesome night strolling the shore during his special vacation to California
+  [prism]     kept: [John|2023-06-16] said Maria's beach picture reminded him of a special vacation to California
+  [prism]     kept: [John|2023-06-16] had a special vacation to California
+  [prism]     ... +3 more
+  [prism] adder    iter 2/3 (17.76s): keep=8 (+0 new)
+  [prism] probe    iter 2/3 (0.07s): 'John traveled to New York Florida cities' -> +1 new memories
+  [prism]     probed: [John|2023-08-09] coordinated with the city for the 5K charity run
+  [prism] selector iter 3/3 (23.69s): keep=7 of 155
+  [prism]     kept: [John|2023-04-18] is planning a trip to the East Coast
+  [prism]     kept: [John|2023-06-16] said "creating memories together" about his special vacation to California
+  [prism]     kept: [John|2023-06-16] had an awesome night strolling the shore during his special vacation to California
+  [prism]     kept: [John|2023-06-16] said Maria's beach picture reminded him of a special vacation to California
+  [prism]     kept: [John|2023-06-16] had a special vacation to California
+  [prism]     ... +2 more
+  [prism] adder    iter 3/3 (15.87s): keep=7 (+0 new)
+  [prism] evidence: 7 memories passed to generator
+  [prism]              - [John|2023-04-18] is planning a trip to the East Coast
+  [prism]              - [John|2023-06-16] said "creating memories together" about his special vacation to California
+  [prism]              - [John|2023-06-16] had an awesome night strolling the shore during his special vacation to California
+  [prism]              - [John|2023-06-16] said Maria's beach picture reminded him of a special vacation to California
+  [prism]              - [John|2023-04-10] explored the coast in the Pacific Northwest on a road trip in 2022
+  [prism] generator (8.08s, n=7): 'California, the Pacific Northwest coast, national parks, and the East Coast.'
+  [prism]              cand[1]: 'California, the Pacific Northwest coast, national parks, and the East Coast.'
+  [prism]              cand[2]: 'California, the Pacific Northwest coast, national parks, and the East Coast.'
+  [prism]              cand[3]: 'East Coast, California, the Pacific Northwest coast, national parks'
+  [prism]              cand[4]: 'California, the Pacific Northwest coast, national parks, and the East Coast'
+  [prism]              cand[5]: 'California, the Pacific Northwest coast, national parks, and the East Coast.'
+  [prism]              cand[6]: 'California, the Pacific Northwest coast, national parks, and the East Coast.'
+  [prism]              cand[7]: 'California, the Pacific Northwest, national parks, and the East Coast'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q08/18] [multi-hop ] [WRONG ❌] | overall=2/8 (25.0%) | in=90247 out=6441 | t=121.8s | gold='Pacific northwest, east coast' pred='California, the Pacific Northwest coast, national parks, and the East Coast.'[0m
+  [prism] [1;33m>>> answer: 'What desserts has Maria made?'[0m
+  [prism] analyzer (11.53s): 3 sub-Qs
+             - What desserts did John and Maria make for the store?
+             - What desserts did John and Maria make after they bought ingredients?
+             - What desserts did John and Maria make when they started business?
+  [prism] entity filter: 7 ids from 1 question entities
+  [prism] reranker (0.3s): top-131 of 131
+  [prism] pool built (0.47s): 131 candidate memories
+  [prism] selector iter 1/3 (8.94s): keep=5 of 131
+  [prism]     kept: [Maria|2022-12-22] said the peach cobbler she made recently was great
+  [prism]     kept: [Maria|2023-05-04] had homemade desserts in her dinner spread on May 03, 2023
+  [prism]     kept: [John|2023-05-04] made apple pie for his kids on May 03, 2023
+  [prism]     kept: [Maria|2023-07-22] was going to bake some cakes
+  [prism]     kept: [Maria|2022-12-22] made peach cobbler recently
+  [prism] adder    iter 1/3 (14.58s): keep=5 (+0 new)
+  [prism] probe    iter 1/3 (0.06s): 'John and Maria made desserts for the store' -> +1 new memories
+  [prism]     probed: [Maria|2023-01-09] said standing together can help Maria and John build a great community
+  [prism] selector iter 2/3 (11.09s): keep=5 of 132
+  [prism]     kept: [Maria|2022-12-22] said the peach cobbler she made recently was great
+  [prism]     kept: [Maria|2023-05-04] had homemade desserts in her dinner spread on May 03, 2023
+  [prism]     kept: [John|2023-05-04] made apple pie for his kids on May 03, 2023
+  [prism]     kept: [Maria|2023-07-22] was going to bake some cakes
+  [prism]     kept: [Maria|2022-12-22] made peach cobbler recently
+  [prism] adder    iter 2/3 (9.13s): keep=5 (+0 new)
+  [prism] probe    iter 2/3 (0.07s): 'John Maria made baked desserts for store business' -> +1 new memories
+  [prism]     probed: [John|2023-08-09] used different means to reach several businesses for sponsorships
+  [prism] selector iter 3/3 (19.69s): keep=5 of 133
+  [prism]     kept: [Maria|2022-12-22] said the peach cobbler she made recently was great
+  [prism]     kept: [Maria|2023-05-04] had homemade desserts in her dinner spread on May 03, 2023
+  [prism]     kept: [John|2023-05-04] made apple pie for his kids on May 03, 2023
+  [prism]     kept: [Maria|2023-07-22] was going to bake some cakes
+  [prism]     kept: [Maria|2022-12-22] made peach cobbler recently
+  [prism] adder    iter 3/3 (14.94s): keep=5 (+0 new)
+  [prism] evidence: 25 memories passed to generator
+  [prism]              - [Maria|2022-12-22] said the peach cobbler she made recently was great
+  [prism]              - [Maria|2023-05-04] had homemade desserts in her dinner spread on May 03, 2023
+  [prism]              - [John|2023-05-04] made apple pie for his kids on May 03, 2023
+  [prism]              - [Maria|2023-07-22] was going to bake some cakes
+  [prism]              - [Maria|2022-12-22] made peach cobbler recently
+  [prism] generator (8.34s, n=7): 'peach cobbler'
+  [prism]              cand[1]: 'peach cobbler'
+  [prism]              cand[2]: 'peach cobbler'
+  [prism]              cand[3]: 'Peach cobbler'
+  [prism]              cand[4]: 'peach cobbler'
+  [prism]              cand[5]: 'Peach cobbler'
+  [prism]              cand[6]: 'Peach cobbler'
+  [prism]              cand[7]: 'peach cobbler'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q09/18] [multi-hop ] [WRONG ❌] | overall=2/9 (22.2%) | in=89247 out=5611 | t=101.7s | gold='Banana split sundae, Peach cobbler' pred='peach cobbler'[0m
+  [prism] [1;33m>>> answer: 'What causes does John feel passionate about supporting?'[0m
+  [prism] analyzer (11.74s): 4 sub-Qs
+             - What causes did John support through jobs?
+             - What causes did John support when he performed?
+             - What causes did John support when he traveled?
+             - What causes did John support when he studied?
+  [prism] entity filter: 5 ids from 1 question entities
+  [prism] reranker (0.6s): top-150 of 150
+  [prism] pool built (0.71s): 150 candidate memories
+  [prism] selector iter 1/3 (29.07s): keep=15 of 150
+  [prism]     kept: [John|2023-05-20] is passionate about making sure veterans are supported in his community
+  [prism]     kept: [John|2023-05-20] has always been passionate about veterans and their rights
+  [prism]     kept: [John|2023-08-16] said "I feel like this is my true calling" about helping the fire-fighting cause
+  [prism]     kept: [John|2023-08-09] said "we've gotta do what we can" about supporting victims of domestic abuse
+  [prism]     kept: [John|2022-12-17] is passionate about improving education in his community
+  [prism]     ... +10 more
+  [prism] adder    iter 1/3 (40.18s): keep=15 (+0 new)
+  [prism] selector iter 2/3 (30.21s): keep=12 of 150
+  [prism]     kept: [John|2023-05-20] is passionate about making sure veterans are supported in his community
+  [prism]     kept: [John|2023-05-20] has always been passionate about veterans and their rights
+  [prism]     kept: [John|2023-08-16] said "I feel like this is my true calling" about helping the fire-fighting cause
+  [prism]     kept: [John|2023-08-09] said "we've gotta do what we can" about supporting victims of domestic abuse
+  [prism]     kept: [John|2022-12-22] said the amazing stories "fired up my passion" to make education better in his area
+  [prism]     ... +7 more
+  [prism] adder    iter 2/3 (43.88s): keep=12 (+0 new)
+  [prism] probe    iter 2/3 (0.06s): 'John traveled visited supported cause' -> +1 new memories
+  [prism]     probed: [John|2023-03-06] said symbols of travel memories in homes are cool
+  [prism] selector iter 3/3 (58.01s): keep=12 of 151
+  [prism]     kept: [John|2023-05-20] is passionate about making sure veterans are supported in his community
+  [prism]     kept: [John|2023-05-20] has always been passionate about veterans and their rights
+  [prism]     kept: [John|2023-08-16] said "I feel like this is my true calling" about helping the fire-fighting cause
+  [prism]     kept: [John|2023-08-09] said "we've gotta do what we can" about supporting victims of domestic abuse
+  [prism]     kept: [John|2022-12-22] said the amazing stories "fired up my passion" to make education better in his area
+  [prism]     ... +7 more
+  [prism] adder    iter 3/3 (44.67s): keep=13 (+1 new)
+  [prism]     added: [John|2023-08-09] the picture he shared is from the 5K charity run in his neighborhood
+  [prism] evidence: 25 memories passed to generator
+  [prism]              - [John|2023-05-20] is passionate about making sure veterans are supported in his community
+  [prism]              - [John|2022-12-17] is passionate about improving infrastructure in his community
+  [prism]              - [John|2023-04-02] John's degree and passion for "making a positive impact" caused him to consider going into
+  [prism]              - [John|2023-08-16] said "I feel like this is my true calling" about helping the fire-fighting cause
+  [prism]              - [John|2023-05-20] has always been passionate about veterans and their rights
+  [prism] generator (14.95s, n=7): 'Veterans and veterans’ rights, improving community infrastructure, helping the fire-fighting cause, supporting victims o'
+  [prism]              cand[1]: 'Veterans and veterans’ rights, improving community infrastructure, helping the fire-fighting cause, '
+  [prism]              cand[2]: 'Veterans and veterans’ rights, improving community infrastructure, helping the fire-fighting cause, '
+  [prism]              cand[3]: 'Veterans and veterans’ rights, improving community infrastructure, helping the fire-fighting cause, '
+  [prism]              cand[4]: 'Veterans and their rights, improving community infrastructure, helping the fire-fighting cause, supp'
+  [prism]              cand[5]: 'Veterans and veterans’ rights, improving community infrastructure and education, helping the fire-fi'
+  [prism]              cand[6]: 'Veterans and veterans’ rights, improving community infrastructure, firefighting, supporting victims '
+  [prism]              cand[7]: 'Veterans/veterans’ rights, improving community infrastructure, firefighting, domestic-abuse victims,'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q10/18] [multi-hop ] [WRONG ❌] | overall=2/10 (20.0%) | in=96727 out=18010 | t=279.6s | gold='Veterans, schools, infrastructure' pred='Veterans and veterans’ rights, improving community infrastructure, helping the fire-fighting cause, '[0m
+  [prism] [1;33m>>> answer: 'What events is Maria planning for the homeless shelter funraiser?'[0m
+  [prism] analyzer (103.46s): 4 sub-Qs
+             - What public events has John and Maria performed at or planned for the homeless s
+             - What fair / expo / show / competition / festival / conference / meetup / gatheri
+             - What store event is John and Maria planning for the homeless shelter fundraiser?
+             - What event decisions has John and Maria made for the homeless shelter fundraiser
+  [prism] entity filter: 7 ids from 1 question entities
+  [prism] reranker (1.1s): top-126 of 126
+  [prism] pool built (1.55s): 126 candidate memories
+  [prism] selector iter 1/3 (78.43s): keep=5 of 126
+  [prism]     kept: [Maria|2023-05-20] is planning a ring-toss tournament for the homeless shelter's fundraiser in May 2023
+  [prism]     kept: [Maria|2023-05-25] is busy at the shelter getting ready for a fundraiser in June 2023
+  [prism]     kept: [John|2023-05-25] said "We'll find some awesome people for the cause" about volunteers for Maria's fundraiser
+  [prism]     kept: [Maria|2023-05-25] hopes to raise enough at the June 2023 fundraiser to cover basic needs for the homeless
+  [prism]     kept: [Maria|2023-05-20] said "I can't wait to see the impact it will make" about the homeless shelter's fundraiser in May 20
+  [prism] adder    iter 1/3 (10.03s): keep=5 (+0 new)
+  [prism] probe    iter 1/3 (0.05s): 'Maria store event homeless shelter fundraiser' -> +0 new memories
+  [prism] selector iter 2/3 (32.31s): keep=7 of 126
+  [prism]     kept: [Maria|2023-05-20] is planning a ring-toss tournament for the homeless shelter's fundraiser in May 2023
+  [prism]     kept: [Maria|2023-05-25] is busy at the shelter getting ready for a fundraiser in June 2023
+  [prism]     kept: [John|2023-05-25] said "We'll find some awesome people for the cause" about volunteers for Maria's fundraiser
+  [prism]     kept: [Maria|2023-05-25] hopes to raise enough at the June 2023 fundraiser to cover basic needs for the homeless
+  [prism]     kept: [Maria|2023-04-07] participated in a 5K charity run for a homeless shelter in April 2023
+  [prism]     ... +2 more
+  [prism] adder    iter 2/3 (11.52s): keep=7 (+0 new)
+  [prism] probe    iter 2/3 (0.06s): 'Maria plans store event bake sale fundraiser' -> +1 new memories
+  [prism]     probed: [Maria|2023-07-22] was going to bake some cakes
+  [prism] selector iter 3/3 (10.64s): keep=5 of 127
+  [prism]     kept: [Maria|2023-05-20] is planning a ring-toss tournament for the homeless shelter's fundraiser in May 2023
+  [prism]     kept: [Maria|2023-05-25] is busy at the shelter getting ready for a fundraiser in June 2023
+  [prism]     kept: [Maria|2023-04-07] participated in a 5K charity run for a homeless shelter in April 2023
+  [prism]     kept: [Maria|2023-04-10] helped organize a meal for the shelter residents in April 2023
+  [prism]     kept: [Maria|2023-04-10] recently gave a few talks at the homeless shelter where she volunteers
+  [prism] adder    iter 3/3 (15.01s): keep=5 (+0 new)
+  [prism] evidence: 25 memories passed to generator
+  [prism]              - [Maria|2023-05-20] is planning a ring-toss tournament for the homeless shelter's fundraiser in May 2023
+  [prism]              - [Maria|2023-05-25] is busy at the shelter getting ready for a fundraiser in June 2023
+  [prism]              - [Maria|2023-04-07] participated in a 5K charity run for a homeless shelter in April 2023
+  [prism]              - [Maria|2023-04-10] recently gave a few talks at the homeless shelter where she volunteers
+  [prism]              - [Maria|2023-04-10] helped organize a meal for the shelter residents in April 2023
+  [prism] generator (6.7s, n=7): 'A ring-toss tournament'
+  [prism]              cand[1]: 'A ring-toss tournament'
+  [prism]              cand[2]: 'A ring-toss tournament'
+  [prism]              cand[3]: 'a ring-toss tournament'
+  [prism]              cand[4]: 'A ring-toss tournament'
+  [prism]              cand[5]: 'a ring-toss tournament'
+  [prism]              cand[6]: 'A ring-toss tournament'
+  [prism]              cand[7]: 'a ring-toss tournament'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q11/18] [multi-hop ] [WRONG ❌] | overall=2/11 (18.2%) | in=90060 out=6539 | t=271.7s | gold='Chili cook-off, ring-toss tournament' pred='A ring-toss tournament'[0m
+  [prism] [1;33m>>> answer: 'What states has Maria vacationed at?'[0m
+  [prism] analyzer (10.55s): 6 sub-Qs
+             - What states has Maria traveled to?
+             - Has Maria traveled to Florida?
+             - Has Maria traveled to Hawaii?
+             - Has Maria traveled to California?
+             - Has Maria traveled to New York?
+             - Has Maria traveled to Nevada?
+  [prism] entity filter: 7 ids from 1 question entities
+  [prism] reranker (0.3s): top-118 of 118
+  [prism] pool built (0.48s): 118 candidate memories
+  [prism] selector iter 1/3 (12.15s): keep=8 of 118
+  [prism]     kept: [Maria's shared picture|2023-06-16] is from Maria's vacation in Florida
+  [prism]     kept: [John|2023-06-16] said Maria's Florida vacation photo is stunning
+  [prism]     kept: [John|2023-06-16] said the colors in Maria's Florida vacation photo are vivid
+  [prism]     kept: [Maria|2023-06-16] has a picture from a vacation in Florida
+  [prism]     kept: [Maria|2023-06-16] said "make the best memories" about moments like her Florida vacation
+  [prism]     ... +3 more
+  [prism] adder    iter 1/3 (9.38s): keep=7 (+0 new)
+  [prism] selector iter 2/3 (9.59s): keep=7 of 118
+  [prism]     kept: [Maria's shared picture|2023-06-16] is from Maria's vacation in Florida
+  [prism]     kept: [John|2023-06-16] said Maria's Florida vacation photo is stunning
+  [prism]     kept: [John|2023-06-16] said the colors in Maria's Florida vacation photo are vivid
+  [prism]     kept: [Maria|2023-06-16] has a picture from a vacation in Florida
+  [prism]     kept: [Maria|2023-06-16] said "make the best memories" about moments like her Florida vacation
+  [prism]     ... +2 more
+  [prism] adder    iter 2/3 (11.36s): keep=7 (+0 new)
+  [prism] probe    iter 2/3 (0.06s): 'Maria vacation in Hawaii California New York Nevada' -> +0 new memories
+  [prism] selector iter 3/3 (13.46s): keep=5 of 118
+  [prism]     kept: [Maria's shared picture|2023-06-16] is from Maria's vacation in Florida
+  [prism]     kept: [Maria|2023-06-16] has a picture from a vacation in Florida
+  [prism]     kept: [Maria|2023-06-16] said "make the best memories" about moments like her Florida vacation
+  [prism]     kept: [Maria|2023-06-16] felt gratitude while sitting with her family during her Florida vacation
+  [prism]     kept: [Maria|2023-06-16] said the colors in her Florida vacation picture were amazing
+  [prism] adder    iter 3/3 (11.07s): keep=5 (+0 new)
+  [prism] evidence: 25 memories passed to generator
+  [prism]              - [Maria's shared picture|2023-06-16] is from Maria's vacation in Florida
+  [prism]              - [Maria|2023-06-16] has a picture from a vacation in Florida
+  [prism]              - [Maria|2023-06-16] said "make the best memories" about moments like her Florida vacation
+  [prism]              - [Maria|2023-06-16] felt gratitude while sitting with her family during her Florida vacation
+  [prism]              - [Maria|2023-06-16] said the colors in her Florida vacation picture were amazing
+  [prism] generator (7.36s, n=7): 'Florida'
+  [prism]              cand[1]: 'Florida'
+  [prism]              cand[2]: 'Florida'
+  [prism]              cand[3]: 'Florida'
+  [prism]              cand[4]: 'Florida'
+  [prism]              cand[5]: 'Florida'
+  [prism]              cand[6]: 'Florida'
+  [prism]              cand[7]: 'Florida'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q12/18] [multi-hop ] [WRONG ❌] | overall=2/12 (16.7%) | in=83257 out=4850 | t=85.5s | gold='Oregon, Florida' pred='Florida'[0m
+  [prism] [1;33m>>> answer: 'What events for veterans has John participated in?'[0m
+  [prism] analyzer (5.21s): 5 sub-Qs
+             - What events for veterans has John performed at?
+             - What public events has John performed at?
+             - Where has John performed for veterans?
+             - When did John perform for veterans?
+             - Has John traveled to perform for veterans?
+  [prism] entity filter: 5 ids from 1 question entities
+  [prism] reranker (0.6s): top-150 of 150
+  [prism] pool built (0.75s): 150 candidate memories
+  [prism] selector iter 1/3 (12.71s): keep=12 of 150
+  [prism]     kept: [John|2023-07-03] participated in a marching event for veterans' rights
+  [prism]     kept: [John|2023-07-03] described the marching event for veterans' rights as "awesome"
+  [prism]     kept: [John|2023-05-20] threw a small party for veterans on May 19, 2023
+  [prism]     kept: [John|2023-05-20] John's shared picture from May 19, 2023 shows veterans at the small party
+  [prism]     kept: [John|2023-05-20] invited veterans to share their stories at the small party on May 19, 2023
+  [prism]     ... +7 more
+  [prism] adder    iter 1/3 (16.35s): keep=12 (+0 new)
+  [prism] selector iter 2/3 (42.28s): keep=12 of 150
+  [prism]     kept: [John|2023-07-03] participated in a marching event for veterans' rights
+  [prism]     kept: [John|2023-05-20] threw a small party for veterans on May 19, 2023
+  [prism]     kept: [John|2023-05-20] invited veterans to share their stories at the small party on May 19, 2023
+  [prism]     kept: [John|2023-05-20] John's shared picture from May 19, 2023 shows veterans at the small party
+  [prism]     kept: [John|2023-08-09] participated in a community event to raise money for a good cause on the weekend of August 5-6, 2023
+  [prism]     ... +7 more
+  [prism] adder    iter 2/3 (17.0s): keep=12 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=12, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 25 memories passed to generator
+  [prism]              - [John|2023-07-03] participated in a marching event for veterans' rights
+  [prism]              - [John|2023-05-20] John's shared picture from May 19, 2023 shows veterans at the small party
+  [prism]              - [John|2023-08-09] participated in a community event to raise money for a good cause on the weekend of August
+  [prism]              - [John|2023-08-09] organized the 5K charity run to help veterans
+  [prism]              - [John|2023-08-09] organized the 5K charity run to help veterans' families
+  [prism] generator (10.35s, n=7): 'A small party for veterans, a marching event for veterans’ rights, a 5K charity run/community event to help veterans and'
+  [prism]              cand[1]: 'A small party for veterans, a marching event for veterans’ rights, a 5K charity run/community event '
+  [prism]              cand[2]: 'Marching event for veterans’ rights, a small party for veterans, and the 5K charity run/community ev'
+  [prism]              cand[3]: 'Small party for veterans, marching event for veterans’ rights, 5K charity run/community event to hel'
+  [prism]              cand[4]: 'A small party for veterans, a marching event for veterans’ rights, and a 5K charity run/community ev'
+  [prism]              cand[5]: 'Marching event for veterans’ rights, small party for veterans, and the 5K charity run/community even'
+  [prism]              cand[6]: 'A small party for veterans, a marching event for veterans’ rights, and a 5K charity run/community ev'
+  [prism]              cand[7]: 'Small party for veterans, marching event for veterans’ rights, veteran’s hospital visit, and the 5K '
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q13/18] [multi-hop ] [WRONG ❌] | overall=2/13 (15.4%) | in=79576 out=6770 | t=106.9s | gold='Petition, march, party, visiting veterans hospital, 5K charity run' pred='A small party for veterans, a marching event for veterans’ rights, a 5K charity run/community event '[0m
+  [prism] [1;33m>>> answer: 'When did Maria get in a car accident?'[0m
+  [prism] analyzer (9.22s): 1 sub-Qs
+             - When did Maria get in a car accident?
+  [prism] entity filter: 7 ids from 1 question entities
+  [prism] reranker (0.4s): top-69 of 69
+  [prism] pool built (0.83s): 69 candidate memories
+  [prism] selector iter 1/3 (11.15s): keep=6 of 69
+  [prism]     kept: [John|2023-04-10] said Maria made everyone comfortable at the shelter meal in April 2023
+  [prism]     kept: [John|2023-04-10] said Maria's kind words meant a lot to him in April 2023
+  [prism]     kept: [John|2023-04-10] looked for a solution to his car trouble in April 2023
+  [prism]     kept: [John|2023-04-02] said volunteering with Maria in 2022 made it "cool to see how our actions can make a big impact"
+  [prism]     kept: [John|2023-04-10] was trying to get his car fixed in April 2023
+  [prism]     ... +1 more
+  [prism] adder    iter 1/3 (10.12s): keep=6 (+0 new)
+  [prism] probe    iter 1/3 (0.09s): 'Maria car accident crash happened when' -> +1 new memories
+  [prism]     probed: [Maria|2023-01-09] said it is good to "tap into our own inner strength" when unexpected trouble happens
+  [prism] selector iter 2/3 (22.87s): keep=6 of 70
+  [prism]     kept: [John|2023-04-10] said Maria made everyone comfortable at the shelter meal in April 2023
+  [prism]     kept: [John|2023-04-10] said Maria's kind words meant a lot to him in April 2023
+  [prism]     kept: [John|2023-04-10] looked for a solution to his car trouble in April 2023
+  [prism]     kept: [John|2023-04-02] said volunteering with Maria in 2022 made it "cool to see how our actions can make a big impact"
+  [prism]     kept: [John|2023-04-10] was trying to get his car fixed in April 2023
+  [prism]     ... +1 more
+  [prism] adder    iter 2/3 (7.37s): keep=6 (+0 new)
+  [prism] probe    iter 2/3 (0.08s): 'Maria car accident crash collision date' -> +2 new memories
+  [prism]     probed: [John|2023-05-06] said the roadways could be damaging to cars.
+  [prism]     probed: [John|2023-06-16] said Maria's Florida vacation photo is stunning
+  [prism] selector iter 3/3 (12.49s): keep=6 of 72
+  [prism]     kept: [John|2023-04-10] said Maria made everyone comfortable at the shelter meal in April 2023
+  [prism]     kept: [John|2023-04-10] said Maria's kind words meant a lot to him in April 2023
+  [prism]     kept: [John|2023-04-10] looked for a solution to his car trouble in April 2023
+  [prism]     kept: [John|2023-04-02] said volunteering with Maria in 2022 made it "cool to see how our actions can make a big impact"
+  [prism]     kept: [John|2023-04-10] was trying to get his car fixed in April 2023
+  [prism]     ... +1 more
+  [prism] adder    iter 3/3 (10.94s): keep=6 (+0 new)
+  [prism] evidence: 6 memories passed to generator
+  [prism]              - [John|2023-04-10] said Maria made everyone comfortable at the shelter meal in April 2023
+  [prism]              - [John|2023-04-10] said Maria's kind words meant a lot to him in April 2023
+  [prism]              - [John|2023-04-10] looked for a solution to his car trouble in April 2023
+  [prism]              - [John|2023-04-02] said volunteering with Maria in 2022 made it "cool to see how our actions can make a big i
+  [prism]              - [John|2023-04-10] was trying to get his car fixed in April 2023
+  [prism] generator (6.89s, n=7): 'Not Answerable'
+  [prism]              cand[1]: 'Not Answerable'
+  [prism]              cand[2]: 'Not Answerable'
+  [prism]              cand[3]: 'Not Answerable'
+  [prism]              cand[4]: 'Not Answerable'
+  [prism]              cand[5]: 'Not Answerable'
+  [prism]              cand[6]: 'Not Answerable'
+  [prism]              cand[7]: 'Not Answerable'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q14/18] [temporal  ] [WRONG ❌] | overall=2/14 (14.3%) | in=63365 out=4491 | t=92.1s | gold='July 2, 2023' pred='Not Answerable'[0m
+  [prism] [1;33m>>> answer: 'What activities has Maria done with her church friends?'[0m
+  [prism] analyzer (11.55s): 4 sub-Qs
+             - Where has Maria traveled with her church friends?
+             - What has Maria performed with her church friends?
+             - What has Maria studied with her church friends?
+             - What store did Maria go to with her church friends?
+  [prism] entity filter: 7 ids from 1 question entities
+  [prism] reranker (0.4s): top-120 of 120
+  [prism] pool built (0.56s): 120 candidate memories
+  [prism] selector iter 1/3 (11.86s): keep=7 of 120
+  [prism]     kept: [Maria|2023-07-22] had a great experience hiking with her church friends in July 2023
+  [prism]     kept: [Maria|2023-06-12] went camping with friends from church in June 2023.
+  [prism]     kept: [Maria|2023-07-17] played a scavenger hunt at the church-friends picnic during the weekend of July 15-16, 2023
+  [prism]     kept: [Maria|2023-07-17] played charades at the church-friends picnic during the weekend of July 15-16, 2023
+  [prism]     kept: [Maria|2023-07-17] had a picnic with friends from church during the weekend of July 15-16, 2023
+  [prism]     ... +2 more
+  [prism] adder    iter 1/3 (16.68s): keep=7 (+0 new)
+  [prism] probe    iter 1/3 (0.08s): 'Maria went to store with church friends' -> +0 new memories
+  [prism] selector iter 2/3 (11.5s): keep=8 of 120
+  [prism]     kept: [Maria|2023-07-22] had a great experience hiking with her church friends in July 2023
+  [prism]     kept: [Maria|2023-06-12] went camping with friends from church in June 2023.
+  [prism]     kept: [Maria|2023-07-17] played a scavenger hunt at the church-friends picnic during the weekend of July 15-16, 2023
+  [prism]     kept: [Maria|2023-07-17] played charades at the church-friends picnic during the weekend of July 15-16, 2023
+  [prism]     kept: [Maria|2023-07-17] had a picnic with friends from church during the weekend of July 15-16, 2023
+  [prism]     ... +3 more
+  [prism] adder    iter 2/3 (12.7s): keep=8 (+0 new)
+  [prism] probe    iter 2/3 (0.08s): 'Maria went to store with church friends' -> +0 new memories
+  [prism] selector iter 3/3 (12.86s): keep=8 of 120
+  [prism]     kept: [Maria|2023-07-22] had a great experience hiking with her church friends in July 2023
+  [prism]     kept: [Maria|2023-06-12] went camping with friends from church in June 2023.
+  [prism]     kept: [Maria|2023-07-17] played a scavenger hunt at the church-friends picnic during the weekend of July 15-16, 2023
+  [prism]     kept: [Maria|2023-07-17] played charades at the church-friends picnic during the weekend of July 15-16, 2023
+  [prism]     kept: [Maria|2023-07-17] had a picnic with friends from church during the weekend of July 15-16, 2023
+  [prism]     ... +3 more
+  [prism] adder    iter 3/3 (17.36s): keep=8 (+0 new)
+  [prism] evidence: 25 memories passed to generator
+  [prism]              - [Maria|2023-07-22] had a great experience hiking with her church friends in July 2023
+  [prism]              - [Maria|2023-06-12] went camping with friends from church in June 2023.
+  [prism]              - [Maria|2023-07-17] played a scavenger hunt at the church-friends picnic during the weekend of July 15-16, 202
+  [prism]              - [Maria|2023-07-17] played charades at the church-friends picnic during the weekend of July 15-16, 2023
+  [prism]              - [Maria|2023-08-05] took up community work with friends from church on August 04, 2023
+  [prism] generator (8.1s, n=7): 'Hiking, camping, having a picnic, playing games, playing a scavenger hunt, playing charades, eating yummy food, and doin'
+  [prism]              cand[1]: 'Hiking, camping, having a picnic, playing games including a scavenger hunt and charades, eating food'
+  [prism]              cand[2]: 'Hiking, camping, having a picnic, playing games including a scavenger hunt and charades, eating food'
+  [prism]              cand[3]: 'Camping, hiking, having a picnic, playing games like a scavenger hunt and charades, eating food, and'
+  [prism]              cand[4]: 'Hiking, camping, having a picnic, playing games, playing a scavenger hunt, playing charades, eating '
+  [prism]              cand[5]: 'Camping, hiking, having a picnic, playing games like scavenger hunt and charades, eating food, and c'
+  [prism]              cand[6]: 'Hiking, camping, having a picnic, playing games, playing a scavenger hunt, playing charades, eating '
+  [prism]              cand[7]: 'Hiking, camping, having a picnic, playing games, playing a scavenger hunt, playing charades, eating '
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q15/18] [multi-hop ] [CORRECT ✅] | overall=3/15 (20.0%) | in=89247 out=6139 | t=105.3s | gold='Hiking, picnic, volunteer work' pred='Hiking, camping, having a picnic, playing games, playing a scavenger hunt, playing charades, eating '[0m
+  [prism] [1;33m>>> answer: 'When did Maria go hiking with her church friends?'[0m
+  [prism] analyzer (6.51s): 1 sub-Qs
+             - When did Maria traveled to go hiking with her church friends?
+  [prism] entity filter: 7 ids from 1 question entities
+  [prism] reranker (0.3s): top-73 of 73
+  [prism] pool built (0.44s): 73 candidate memories
+  [prism] selector iter 1/3 (29.06s): keep=9 of 73
+  [prism]     kept: [Maria|2023-07-22] had a great experience hiking with her church friends in July 2023
+  [prism]     kept: [Maria|2023-07-22] was surrounded by supportive people while hiking with her church friends in July 2023
+  [prism]     kept: [Maria|2023-07-22] enjoyed nature while hiking with her church friends in July 2023
+  [prism]     kept: [Maria|2023-07-22] said reaching the top during the hike with her church friends in July 2023 was amazing
+  [prism]     kept: [Maria|2023-07-22] said the view from the top during the hike with her church friends in July 2023 was breathtaking
+  [prism]     ... +4 more
+  [prism] adder    iter 1/3 (9.41s): keep=9 (+0 new)
+  [prism] selector iter 2/3 (11.88s): keep=9 of 73
+  [prism]     kept: [Maria|2023-07-22] had a great experience hiking with her church friends in July 2023
+  [prism]     kept: [Maria|2023-07-22] was surrounded by supportive people while hiking with her church friends in July 2023
+  [prism]     kept: [Maria|2023-07-22] enjoyed nature while hiking with her church friends in July 2023
+  [prism]     kept: [Maria|2023-07-22] said reaching the top during the hike with her church friends in July 2023 was amazing
+  [prism]     kept: [Maria|2023-07-22] said the view from the top during the hike with her church friends in July 2023 was breathtaking
+  [prism]     ... +4 more
+  [prism] adder    iter 2/3 (6.49s): keep=9 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=9, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 9 memories passed to generator
+  [prism]              - [Maria|2023-07-22] had a great experience hiking with her church friends in July 2023
+  [prism]              - [Maria|2023-07-22] was surrounded by supportive people while hiking with her church friends in July 2023
+  [prism]              - [Maria|2023-07-22] enjoyed nature while hiking with her church friends in July 2023
+  [prism]              - [Maria|2023-07-22] said reaching the top during the hike with her church friends in July 2023 was amazing
+  [prism]              - [Maria|2023-07-22] said the view from the top during the hike with her church friends in July 2023 was breath
+  [prism] generator (7.84s, n=7): 'July 2023'
+  [prism]              cand[1]: 'July 2023'
+  [prism]              cand[2]: 'July 2023'
+  [prism]              cand[3]: 'July 2023'
+  [prism]              cand[4]: 'July 2023'
+  [prism]              cand[5]: 'July 2023'
+  [prism]              cand[6]: 'July 2023'
+  [prism]              cand[7]: 'July 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q16/18] [temporal  ] [CORRECT ✅] | overall=4/16 (25.0%) | in=55494 out=4115 | t=71.6s | gold='The weekend before 22 July 2023' pred='July 2023'[0m
+  [prism] [1;33m>>> answer: 'What exercises has John done?'[0m
+  [prism] analyzer (8.63s): 3 sub-Qs
+             - What exercises has John performed?
+             - What workouts has John performed?
+             - What fitness activities has John performed?
+  [prism] entity filter: 5 ids from 1 question entities
+  [prism] reranker (0.4s): top-150 of 150
+  [prism] pool built (0.67s): 150 candidate memories
+  [prism] selector iter 1/3 (16.72s): keep=14 of 150
+  [prism]     kept: [John|2023-07-22] has done weight training at the studio
+  [prism]     kept: [John|2023-05-04] John and his family noticed gains in strength since starting boot camps in April 2023
+  [prism]     kept: [John|2023-05-04] works out with his family three times a week
+  [prism]     kept: [John|2023-05-04] John and his family are pushing themselves during boot camp
+  [prism]     kept: [John|2023-04-07] attends a beginner yoga class
+  [prism]     ... +9 more
+  [prism] adder    iter 1/3 (18.32s): keep=15 (+1 new)
+  [prism]     added: [John|2023-07-05] the picture John shared from his June 2023 walk shows a calm ocean sunset
+  [prism] selector iter 2/3 (30.95s): keep=10 of 150
+  [prism]     kept: [John|2023-07-22] has done weight training at the studio
+  [prism]     kept: [John|2023-05-04] works out with his family three times a week
+  [prism]     kept: [John|2023-04-07] attends a beginner yoga class
+  [prism]     kept: [John|2023-04-07] said yoga is part of his daily routine as of April 7, 2023
+  [prism]     kept: [John|2023-04-07] said he "finally took the plunge" by trying yoga
+  [prism]     ... +5 more
+  [prism] adder    iter 2/3 (17.91s): keep=9 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=9, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 25 memories passed to generator
+  [prism]              - [John|2023-07-22] has done weight training at the studio
+  [prism]              - [John|2023-05-04] works out with his family three times a week
+  [prism]              - [John|2023-04-07] attends a beginner yoga class
+  [prism]              - [John|2023-04-07] said yoga is part of his daily routine as of April 7, 2023
+  [prism]              - [John|2023-04-07] said he "finally took the plunge" by trying yoga
+  [prism] generator (10.44s, n=7): 'Weight training, boot camps, yoga, family workouts, walking, hiking, and a 5K charity run.'
+  [prism]              cand[1]: 'Weight training, boot camps, yoga, walking, hiking, and a 5K charity run.'
+  [prism]              cand[2]: 'Weight training, boot camps, yoga, walking, hiking, and a 5K charity run.'
+  [prism]              cand[3]: 'Weight training, boot camps, yoga, walking, hiking, and a 5K charity run.'
+  [prism]              cand[4]: 'Weight training, boot camps, yoga, walking, hiking, and a 5K charity run.'
+  [prism]              cand[5]: 'Weight training, boot camps, yoga, hiking, walking, and a 5K charity run.'
+  [prism]              cand[6]: 'Weight training, boot camps, yoga, family workouts, walking, hiking, and a 5K charity run.'
+  [prism]              cand[7]: 'Weight training, boot camps, yoga, walking, hiking, and a 5K charity run.'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q17/18] [multi-hop ] [WRONG ❌] | overall=4/17 (23.5%) | in=77301 out=6770 | t=106.0s | gold='Weight training, Circuit training, Kickboxing, yoga' pred='Weight training, boot camps, yoga, family workouts, walking, hiking, and a 5K charity run.'[0m
+  [prism] [1;33m>>> answer: 'When did John have his first firefighter call-out?'[0m
+  [prism] analyzer (3.52s): 1 sub-Qs
+             - When did John have his first firefighter call-out in his firefighter jobs?
+  [prism] entity filter: 5 ids from 1 question entities
+  [prism] reranker (0.2s): top-73 of 73
+  [prism] pool built (0.51s): 73 candidate memories
+  [prism] selector iter 1/3 (15.23s): keep=6 of 73
+  [prism]     kept: [John|2023-07-31] had his first fire brigade call-out on July 30, 2023
+  [prism]     kept: [John|2023-07-31] worked with his team to help people in need during his first fire brigade call-out on July 30, 2023
+  [prism]     kept: [John|2023-07-31] said seeing people's relief during his first fire brigade call-out on July 30, 2023 was awesome
+  [prism]     kept: [John|2023-07-31] said his first fire brigade call-out on July 30, 2023 was intense
+  [prism]     kept: [John|2023-07-31] responded to a situation during his first fire brigade call-out on July 30, 2023
+  [prism]     ... +1 more
+  [prism] adder    iter 1/3 (12.26s): keep=6 (+0 new)
+  [prism] selector iter 2/3 (11.27s): keep=6 of 73
+  [prism]     kept: [John|2023-07-31] had his first fire brigade call-out on July 30, 2023
+  [prism]     kept: [John|2023-07-31] worked with his team to help people in need during his first fire brigade call-out on July 30, 2023
+  [prism]     kept: [John|2023-07-31] said seeing people's relief during his first fire brigade call-out on July 30, 2023 was awesome
+  [prism]     kept: [John|2023-07-31] said his first fire brigade call-out on July 30, 2023 was intense
+  [prism]     kept: [John|2023-07-31] responded to a situation during his first fire brigade call-out on July 30, 2023
+  [prism]     ... +1 more
+  [prism] adder    iter 2/3 (5.34s): keep=6 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=6, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 6 memories passed to generator
+  [prism]              - [John|2023-07-31] had his first fire brigade call-out on July 30, 2023
+  [prism]              - [John|2023-07-31] worked with his team to help people in need during his first fire brigade call-out on July
+  [prism]              - [John|2023-07-31] said seeing people's relief during his first fire brigade call-out on July 30, 2023 was aw
+  [prism]              - [John|2023-07-31] said his first fire brigade call-out on July 30, 2023 was intense
+  [prism]              - [John|2023-07-31] responded to a situation during his first fire brigade call-out on July 30, 2023
+  [prism] generator (6.68s, n=7): 'July 30, 2023'
+  [prism]              cand[1]: 'July 30, 2023'
+  [prism]              cand[2]: 'July 30, 2023'
+  [prism]              cand[3]: 'July 30, 2023'
+  [prism]              cand[4]: 'July 30, 2023'
+  [prism]              cand[5]: 'July 30, 2023'
+  [prism]              cand[6]: 'July 30, 2023'
+  [prism]              cand[7]: 'July 30, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q18/18] [temporal  ] [WRONG ❌] | overall=4/18 (22.2%) | in=53784 out=2764 | t=54.8s | gold='The sunday before 3` July 2023' pred='July 30, 2023'[0m
+
+=== PREDICTIONS vs GOLD ===
+
+Q01 [multi-hop] [WRONG ❌]
+  Q:    What martial arts has John done?
+  Gold: Kickboxing, Taekwondo
+  Pred: kickboxing
+
+Q02 [multi-hop] [WRONG ❌]
+  Q:    What type of volunteering have John and Maria both done?
+  Gold: Volunteering at a homeless shelter
+  Pred: Fire-fighting volunteering
+
+Q03 [temporal] [CORRECT ✅]
+  Q:    When did Maria go to the beach?
+  Gold: December 2022
+  Pred: December 2022
+
+Q04 [multi-hop] [WRONG ❌]
+  Q:    Where has Maria made friends?
+  Gold: homeless shelter, gym, church
+  Pred: the homeless shelter where she volunteers
+
+Q05 [multi-hop] [WRONG ❌]
+  Q:    What people has Maria met and helped while volunteering?
+  Gold: David, Jean, Cindy, Laura
+  Pred: Jean, the kids at the shelter, someone special at the shelter, and people in need.
+
+Q06 [temporal] [CORRECT ✅]
+  Q:    When did John get his degree?
+  Gold: The week before 2 April 2023
+  Pred: March 2023
+
+Q07 [multi-hop] [WRONG ❌]
+  Q:    What damages have happened to John's car?
+  Gold: Broken windshield, Car broke down
+  Pred: John’s car had an unexpected incident on the way home, broke down on April 7, 2023, and had “bumps along the way” during a 2022 road trip.
+
+Q08 [multi-hop] [WRONG ❌]
+  Q:    What areas of the U.S. has John been to or is planning to go to?
+  Gold: Pacific northwest, east coast
+  Pred: California, the Pacific Northwest coast, national parks, and the East Coast.
+
+Q09 [multi-hop] [WRONG ❌]
+  Q:    What desserts has Maria made?
+  Gold: Banana split sundae, Peach cobbler
+  Pred: peach cobbler
+
+Q10 [multi-hop] [WRONG ❌]
+  Q:    What causes does John feel passionate about supporting?
+  Gold: Veterans, schools, infrastructure
+  Pred: Veterans and veterans’ rights, improving community infrastructure, helping the fire-fighting cause, supporting victims of domestic abuse, using tech for good, improving education, addressing unemployment through a community food drive, and community charity efforts like a 5K run.
+
+Q11 [multi-hop] [WRONG ❌]
+  Q:    What events is Maria planning for the homeless shelter funraiser?
+  Gold: Chili cook-off, ring-toss tournament
+  Pred: A ring-toss tournament
+
+Q12 [multi-hop] [WRONG ❌]
+  Q:    What states has Maria vacationed at?
+  Gold: Oregon, Florida
+  Pred: Florida
+
+Q13 [multi-hop] [WRONG ❌]
+  Q:    What events for veterans has John participated in?
+  Gold: Petition, march, party, visiting veterans hospital, 5K charity run
+  Pred: A small party for veterans, a marching event for veterans’ rights, a 5K charity run/community event to help veterans and their families, and a visit to a veteran’s hospital.
+
+Q14 [temporal] [WRONG ❌]
+  Q:    When did Maria get in a car accident?
+  Gold: July 2, 2023
+  Pred: Not Answerable
+
+Q15 [multi-hop] [CORRECT ✅]
+  Q:    What activities has Maria done with her church friends?
+  Gold: Hiking, picnic, volunteer work
+  Pred: Hiking, camping, having a picnic, playing games, playing a scavenger hunt, playing charades, eating yummy food, and doing community work.
+
+Q16 [temporal] [CORRECT ✅]
+  Q:    When did Maria go hiking with her church friends?
+  Gold: The weekend before 22 July 2023
+  Pred: July 2023
+
+Q17 [multi-hop] [WRONG ❌]
+  Q:    What exercises has John done?
+  Gold: Weight training, Circuit training, Kickboxing, yoga
+  Pred: Weight training, boot camps, yoga, family workouts, walking, hiking, and a 5K charity run.
+
+Q18 [temporal] [WRONG ❌]
+  Q:    When did John have his first firefighter call-out?
+  Gold: The sunday before 3` July 2023
+  Pred: July 30, 2023
+
+
+=== FINAL ===
+Overall: 4/18 (22.2%)
+  multi-hop  1/13 (7.7%)
+  temporal   3/5 (60.0%)
+  single-hop 0/0 (0.0%)
+Tokens (per Q):  in=77417  out=6300  total=83717
+Latency (per Q): p50=104.19s  p95=279.55s
+Elapsed: 2206.8s
+Bench tokens total: in=1,393,508 out=113,396 (plus ingest: in=0 out=0)
+Judge tokens: in=6,324 out=2,228 (judge calls: 18)

@@ -14,6 +14,7 @@ import pytest
 
 from memgc import Memory
 from memgc.rerank import DEFAULT_MODEL, CrossEncoderReranker, Reranker
+from memgc.schema import EMBEDDING_DIM
 
 
 def _mem(mem_id: str, text: str) -> Memory:
@@ -22,12 +23,16 @@ def _mem(mem_id: str, text: str) -> Memory:
         text=text,
         speaker="Jon",
         hash=f"h-{mem_id}",
-        embedding=[0.0] * 3072,
+        embedding=[0.0] * EMBEDDING_DIM,
     )
 
 
 def test_default_model_constant() -> None:
-    assert DEFAULT_MODEL == "cross-encoder/ms-marco-MiniLM-L-12-v2"
+    # Fix #7 follow-up: cross-encoder default flipped from ms-marco-MiniLM
+    # to BAAI/bge-reranker-v2-m3 — retrieval-specialized model that beats
+    # general LLMs at the (query, doc) scoring task while running ~10x
+    # faster than LlmReranker on M-series silicon.
+    assert DEFAULT_MODEL == "BAAI/bge-reranker-v2-m3"
 
 
 def test_rerank_sorts_by_descending_score() -> None:

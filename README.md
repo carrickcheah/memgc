@@ -51,18 +51,18 @@ Five methods. Five familiar mental models.
 
 ### The score formula in plain English
 
-`sweep()` doesn't just delete old rows. Every memory gets a 0–1 score made of six signals — like grading a student project on six rubrics:
+`sweep()` doesn't just delete old rows. Every memory gets a 0–1 score made of four signals — like grading a student project on four rubrics:
 
 | Signal | What it measures | Default weight |
 |---|---|---|
-| **Frequency** | How many times this memory was recalled (`log1p` saturation at 10) | 24% |
-| **Relevance** | Caller-set importance (0–1) | 30% |
-| **Diversity** | How many *distinct* contexts asked for it (5+ saturates) | 15% |
-| **Recency** | `exp(-ln(2) · age_days / 14)` — half-life decay | 15% |
-| **Consolidation** | How many distinct days it was recalled on (spaced-repetition proxy, 16-day window) | 10% |
-| **Conceptual** | Tag count (6+ saturates) | 6% |
+| **Frequency** | How many times this memory was recalled (`log1p` saturation at 10) | 40% |
+| **Recency** | `exp(-ln(2) · age_days / half_life_days)` — true half-life (default 90d) | 30% |
+| **Consolidation** | `Memory.version` proxy for "system has revisited this fact" (cap at version=6) | 20% |
+| **Conceptual** | Linked entity count from the v0.3 entity graph (6+ saturates) | 10% |
 
-A row scoring at or below `survival_threshold` (default 0.05 — well below a fresh memory's typical 0.30) is collected. **A memory recalled 50 times across 16 days survives even if its raw `importance` is low.** That's the difference between curation and naive deletion.
+A row scoring strictly below `threshold` (default `0.05` — well below a fresh memory's typical 0.30) is archived. **A memory recalled 10+ times survives even if old; an entity-rich aged memory survives even if cold.** That's the difference between curation and naive deletion.
+
+The Rust prototype (M7b) shipped six signals; the Python port (v0.4.0) ships four. The two we deferred — `relevance` (per-recall cosine similarity) and `diversity` (distinct query hashes) — require schema additions that haven't landed yet. The four we kept already exist in the v0.3 schema and carry the signal we need.
 
 ### Why archived rows are immortal
 
@@ -98,7 +98,8 @@ Numbers measured live against Azure gpt-5.5 in [`docs/validation/2026-05-04-cost
 | **M3** `consolidate()` — the spearhead | ✅ shipped | 4× compression of agent logs into YAML. Anthropic / OpenAI / Azure OpenAI clients ship in-tree. |
 | **M4** `extract()` + `retrieve()` | ✅ shipped | Atomic-fact extraction with SKIP sentinel; keyword retrieval with last-accessed touch. |
 | **M5** Governor | ✅ shipped | 1k free uses → 50k token cap. Ed25519-signed license keys remove cap. |
-| **M7b** Scored sweep | ✅ shipped | Calibrated decay GC: `(recall_count + 1) * exp(-age_days / half_life_days)`. 14-day half-life default. |
+| **M7b** Scored sweep (Rust) | ✅ shipped | Calibrated decay GC: 6-component weighted score, openclaw-derived weights, 14-day half-life. |
+| **v0.4.0** Scored sweep (Python port) | ✅ shipped | 4-component weighted score (frequency / recency / consolidation / conceptual), 90-day true half-life, `SweepStats` return + `dry_run` preview. |
 | **M8a** Dedup + audit | ✅ shipped | SHA-1 verbatim dedup, status/version/lineage state machine — updates archive-not-delete. |
 | **M8b** Hybrid retrieval | ✅ shipped | sqlite-vec + FTS5 fused via Reciprocal Rank Fusion; cross-encoder reranker default ON. |
 | **M9** PyPI publish | 🟡 in progress | `uv add memgc` once published. |
@@ -240,7 +241,10 @@ mc.extract([
 state = mc.consolidate(messages)
 
 # 3. Decay-score every memory; archive cold rows. Audit trail preserved.
-n = mc.sweep(threshold=0.1, half_life_days=90)
+stats = mc.sweep()                              # SweepStats(scanned=..., archived=..., kept=..., ...)
+print(stats)                                    # 'sweep: scanned=1002 archived=104 kept=898 elapsed=0.04s (...)'
+# Preview without writing:
+preview = mc.sweep(threshold=0.05, dry_run=True)
 
 # 4. Agentic search + answer (PRISM loop, 9 LLM calls). Returns Answer.
 result = mc.answer("How did Gina lose her job?")
@@ -385,7 +389,10 @@ print(result.memories)     # supporting evidence rows
 print(result.mode)         # "agentic" or "fast" (auto-routed)
 
 # Forget — decay-based GC. Archives memories below the threshold; audit trail preserved.
-n_archived = mc.sweep(threshold=0.1, half_life_days=90)
+stats = mc.sweep(threshold=0.05, half_life_days=90)
+# stats.scanned, stats.archived, stats.kept, stats.archived_ids, stats.elapsed_s
+# Override per-component weights:
+#   mc.sweep(weights=ScoreWeights(frequency=0.5, recency=0.3, consolidation=0.15, conceptual=0.05))
 ```
 
 ### Configuration

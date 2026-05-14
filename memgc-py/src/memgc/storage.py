@@ -2,7 +2,9 @@
 
 Three tables, one DB:
   - ``memory``     — atomic facts and metadata (status, version, lineage)
-  - ``vec_memory`` — sqlite-vec virtual table holding 3072-dim embeddings
+  - ``vec_memory`` — sqlite-vec virtual table; column dim = ``EMBEDDING_DIM``
+                    (1024 since Fix #8 / BAAI/bge-m3; was 3072 for Azure
+                    text-embedding-3-large)
   - ``fts_memory`` — FTS5 virtual table for BM25 ranking
 
 Hybrid search fuses vector and BM25 results with Reciprocal Rank Fusion.
@@ -469,6 +471,46 @@ class Storage:
             "UPDATE memory SET status = 'archived' WHERE id = ?", (id_,)
         )
         self.conn.commit()
+
+    def archive_many(self, ids: list[str]) -> None:
+        """Batch-archive ``ids`` in a single transaction.
+
+        Preferred over a loop of ``archive(id)`` calls for large sweeps:
+        N commits across N rows is pathological at scale (a 100K-row sweep
+        becomes 100K transactions). This collapses to one commit.
+        """
+        if not ids:
+            return
+        self.conn.executemany(
+            "UPDATE memory SET status = 'archived' WHERE id = ?",
+            [(id_,) for id_ in ids],
+        )
+        self.conn.commit()
+
+    def entity_counts_for(self, memory_ids: list[str]) -> dict[str, int]:
+        """Return ``{memory_id: entity_count}`` for the given IDs.
+
+        Single GROUP BY query keyed on ``memory_id``. Missing keys in the
+        result mean the memory has 0 linked entities (the JOIN returns no row
+        for them). Empty input returns an empty dict.
+
+        Used by ``sweep()``'s conceptual component (v0.4.0) — a memory tagged
+        with many entities is densely connected to the entity graph and is
+        therefore worth preserving even when its other signals are weak.
+        """
+        if not memory_ids:
+            return {}
+        placeholders = ",".join("?" * len(memory_ids))
+        rows = self.conn.execute(
+            f"""
+            SELECT memory_id, COUNT(*) AS n
+            FROM memory_entity
+            WHERE memory_id IN ({placeholders})
+            GROUP BY memory_id
+            """,
+            memory_ids,
+        ).fetchall()
+        return {r["memory_id"]: int(r["n"]) for r in rows}
 
     def touch_recall(self, ids: list[str]) -> None:
         if not ids:

@@ -1,0 +1,72 @@
+Loading dataset from /Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/datasets/locomo/locomo10.json
+Sampled 50 questions from conv-2 (John & Maria)
+[ 1/50] JSON ok    YAML ok    (4s / 2s)
+[ 2/50] JSON ok    YAML ok    (7s / 3s)
+[ 3/50] JSON ok    YAML ok    (3s / 7s)
+[ 4/50] JSON ok    YAML ok    (3s / 5s)
+[ 5/50] JSON ok    YAML ok    (2s / 3s)
+[ 6/50] JSON ok    YAML ok    (2s / 6s)
+[ 7/50] JSON ok    YAML ok    (15s / 6s)
+[ 8/50] JSON ok    YAML ok    (4s / 3s)
+[ 9/50] JSON ok    YAML ok    (3s / 4s)
+[10/50] JSON ok    YAML ok    (3s / 2s)
+[11/50] JSON ok    YAML ok    (6s / 9s)
+[12/50] JSON ok    YAML ok    (6s / 9s)
+[13/50] JSON ok    YAML ok    (3s / 4s)
+[14/50] JSON ok    YAML ok    (10s / 6s)
+[15/50] JSON ok    YAML ok    (3s / 3s)
+[16/50] JSON ok    YAML ok    (7s / 10s)
+[17/50] JSON ok    YAML ok    (5s / 7s)
+[18/50] JSON ok    YAML ok    (8s / 4s)
+[19/50] JSON ok    YAML ok    (3s / 3s)
+[20/50] JSON ok    YAML ok    (3s / 3s)
+[21/50] JSON ok    YAML ok    (2s / 3s)
+[22/50] JSON ok    YAML ok    (9s / 6s)
+[23/50] JSON ok    YAML ok    (3s / 2s)
+[24/50] JSON ok    YAML ok    (2s / 2s)
+[25/50] JSON ok    YAML ok    (6s / 4s)
+[26/50] JSON ok    YAML ok    (7s / 5s)
+[27/50] JSON ok    YAML ok    (3s / 3s)
+[28/50] JSON ok    YAML ok    (2s / 4s)
+[29/50] JSON ok    YAML ok    (2s / 2s)
+[30/50] JSON ok    YAML ok    (5s / 4s)
+[31/50] JSON ok    YAML ok    (5s / 5s)
+[32/50] JSON ok    YAML ok    (4s / 4s)
+[33/50] JSON ok    YAML ok    (4s / 3s)
+[34/50] JSON ok    YAML ok    (2s / 2s)
+[35/50] JSON ok    YAML ok    (2s / 3s)
+[36/50] JSON ok    YAML ok    (3s / 4s)
+[37/50] JSON ok    YAML ok    (8s / 8s)
+[38/50] JSON ok    YAML ok    (2s / 3s)
+[39/50] JSON ok    YAML ok    (5s / 11s)
+[40/50] JSON ok    YAML ok    (2s / 3s)
+[41/50] JSON ok    YAML ok    (3s / 3s)
+[42/50] JSON ok    YAML ok    (2s / 3s)
+[43/50] JSON ok    YAML ok    (2s / 3s)
+[44/50] JSON ok    YAML ok    (2s / 7s)
+[45/50] JSON ok    YAML ok    (4s / 6s)
+[46/50] JSON ok    YAML ok    (2s / 3s)
+[47/50] JSON ok    YAML ok    (2s / 3s)
+[48/50] JSON ok    YAML ok    (8s / 9s)
+[49/50] JSON ok    YAML ok    (2s / 2s)
+[50/50] JSON ok    YAML ok    (3s / 3s)
+
+=== RESULTS ===
+  JSON:
+    ok               : 50/50 (100.0%)
+    parse_failed     : 0/50 (0.0%)
+    shape_invalid    : 0/50 (0.0%)
+    llm_error        : 0/50
+    avg latency      : 4.2s
+    total tokens in  : 5413
+    total tokens out : 8704
+    avg sub-Qs/parse : 1.3
+  YAML:
+    ok               : 50/50 (100.0%)
+    parse_failed     : 0/50 (0.0%)
+    shape_invalid    : 0/50 (0.0%)
+    llm_error        : 0/50
+    avg latency      : 4.4s
+    total tokens in  : 5163
+    total tokens out : 9149
+    avg sub-Qs/parse : 1.3

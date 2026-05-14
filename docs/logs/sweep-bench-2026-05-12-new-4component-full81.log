@@ -1,0 +1,60 @@
+=== Skipping ingest, using existing DB at /tmp/memgc-py-locomo1.sweepbench.db ===
+
+=== SWEEP BENCH ===
+Backdated: 501/1002 memories aged 250 days (seed=42, fraction=0.5)
+sweep: scanned=1002 archived=44 kept=958 elapsed=0.004s (threshold=0.075 half_life=90.0d)
+
+=== Running 81 questions through PRISM ===
+Loading weights:   0%|          | 0/391 [00:00<?, ?it/s]Loading weights: 100%|██████████| 391/391 [00:00<00:00, 84761.88it/s]
+Loading weights:   0%|          | 0/393 [00:00<?, ?it/s]Loading weights: 100%|██████████| 393/393 [00:00<00:00, 33164.89it/s]
+[1;33m[Q01/81] [temporal  ] [CORRECT ✅] | overall=1/1 (100.0%) | in=49745 out=2601 | t=59.5s | gold='19 January, 2023' pred='January 19, 2023'[0m
+[1;33m[Q02/81] [temporal  ] [CORRECT ✅] | overall=2/2 (100.0%) | in=55823 out=4186 | t=75.4s | gold='January, 2023' pred='January 2023'[0m
+[1;33m[Q03/81] [single-hop] [CORRECT ✅] | overall=3/3 (100.0%) | in=71131 out=4048 | t=67.4s | gold='by dancing' pred='by dancing'[0m
+[1;33m[Q04/81] [multi-hop ] [WRONG ❌] | overall=3/4 (75.0%) | in=73382 out=9316 | t=123.8s | gold='They lost their jobs and decided to start their own businesses.' pred='They both favor contemporary dance and are pursuing dream ventures/own businesses—Jon’s dance studio'[0m
+[1;33m[Q05/81] [single-hop] [CORRECT ✅] | overall=4/5 (80.0%) | in=78386 out=6871 | t=110.9s | gold='He lost his job and decided to start his own business to share his passion.' pred='Because he was passionate about dancing and wanted to share its joy with others; losing his job gave'[0m
+[1;33m[Q06/81] [multi-hop ] [CORRECT ✅] | overall=5/6 (83.3%) | in=80464 out=7103 | t=108.3s | gold='By the water, with natural light and Marley flooring' pred='By the water, with great natural light and Marley/good dance flooring.'[0m
+[1;33m[Q07/81] [temporal  ] [CORRECT ✅] | overall=6/7 (85.7%) | in=52971 out=3406 | t=67.2s | gold='February, 2023' pred='February 2023'[0m
+[1;33m[Q08/81] [temporal  ] [CORRECT ✅] | overall=7/8 (87.5%) | in=53565 out=2971 | t=57.6s | gold='29 January, 2023' pred='January 29, 2023'[0m
+[1;33m[Q09/81] [temporal  ] [CORRECT ✅] | overall=8/9 (88.9%) | in=52469 out=2722 | t=54.6s | gold='28 January 2023' pred='January 28, 2023'[0m
+[1;33m[Q10/81] [multi-hop ] [CORRECT ✅] | overall=9/10 (90.0%) | in=69427 out=3270 | t=58.5s | gold='Rome' pred='Rome'[0m
+[1;33m[Q11/81] [temporal  ] [CORRECT ✅] | overall=10/11 (90.9%) | in=54650 out=2824 | t=49.7s | gold='February, 2023' pred='February 8, 2023'[0m
+[1;33m[Q12/81] [temporal  ] [CORRECT ✅] | overall=11/12 (91.7%) | in=53916 out=3215 | t=52.9s | gold='A few years ago' pred='A few years ago'[0m
+[1;33m[Q13/81] [temporal  ] [CORRECT ✅] | overall=12/13 (92.3%) | in=51812 out=2628 | t=42.9s | gold='March, 2023' pred='March 2023'[0m
+[1;33m[Q14/81] [temporal  ] [CORRECT ✅] | overall=13/14 (92.9%) | in=53274 out=3719 | t=62.9s | gold='16 March, 2023' pred='March 16, 2023'[0m
+[1;33m[Q15/81] [temporal  ] [CORRECT ✅] | overall=14/15 (93.3%) | in=50979 out=3086 | t=61.1s | gold='April, 2023' pred='April 3, 2023'[0m
+[1;33m[Q16/81] [temporal  ] [CORRECT ✅] | overall=15/16 (93.8%) | in=51969 out=2680 | t=41.1s | gold='May, 2023' pred='May 2023'[0m
+[1;33m[Q17/81] [temporal  ] [CORRECT ✅] | overall=16/17 (94.1%) | in=52103 out=2697 | t=59.2s | gold='24 April, 2023' pred='April 24, 2023'[0m
+[1;33m[Q18/81] [multi-hop ] [CORRECT ✅] | overall=17/18 (94.4%) | in=89570 out=5708 | t=116.1s | gold='She always loved fashion trends and finding unique pieces and she lost her job so decided it was tim' pred='Because losing her job made her want to “take control of my own destiny.”'[0m
+[1;33m[Q19/81] [multi-hop ] [CORRECT ✅] | overall=18/19 (94.7%) | in=70460 out=4445 | t=68.7s | gold='Yes' pred='Yes'[0m
+[1;33m[Q20/81] [temporal  ] [CORRECT ✅] | overall=19/20 (95.0%) | in=63586 out=3018 | t=62.7s | gold='10 May, 2023' pred='May 10, 2023'[0m
+[1;33m[Q21/81] [temporal  ] [CORRECT ✅] | overall=20/21 (95.2%) | in=55704 out=3801 | t=55.3s | gold='27 May, 2023' pred='By May 27, 2023'[0m
+[1;33m[Q22/81] [temporal  ] [CORRECT ✅] | overall=21/22 (95.5%) | in=50896 out=3281 | t=47.1s | gold='May, 2023' pred='May 27, 2023'[0m
+[1;33m[Q23/81] [temporal  ] [CORRECT ✅] | overall=22/23 (95.7%) | in=64078 out=3640 | t=66.8s | gold='June, 2023' pred='June 13, 2023'[0m
+[1;33m[Q24/81] [multi-hop ] [WRONG ❌] | overall=22/24 (91.7%) | in=78607 out=5316 | t=71.6s | gold='worked with an artist to make unique fashion pieces, made limited-edition sweatshirts, got some new ' pred='Launched an ad campaign, added online promotions/offers, built a strong brand image, teamed up with '[0m
+[1;33m[Q25/81] [multi-hop ] [WRONG ❌] | overall=22/25 (88.0%) | in=86665 out=8589 | t=116.4s | gold='fair, networking events, dance competition' pred='Networking events and his May 2023 dance competition.'[0m
+[1;33m[Q26/81] [multi-hop ] [CORRECT ✅] | overall=23/26 (88.5%) | in=72212 out=5264 | t=75.8s | gold='one-on-one metoring and training to dancers,  workshops and classes to local schools and centers' pred='Dance classes, workshops, one-on-one mentoring, and training to help dancers reach their full potent'[0m
+[1;33m[Q27/81] [temporal  ] [WRONG ❌] | overall=23/27 (85.2%) | in=51670 out=3635 | t=55.9s | gold='15 June, 2023' pred='June 16, 2023'[0m
+[1;33m[Q28/81] [multi-hop ] [CORRECT ✅] | overall=24/28 (85.7%) | in=71163 out=3852 | t=63.5s | gold='Yes' pred='Yes'[0m
+[1;33m[Q29/81] [temporal  ] [CORRECT ✅] | overall=25/29 (86.2%) | in=51859 out=2646 | t=47.9s | gold='June 2023' pred='June 2023'[0m
+[1;33m[Q30/81] [multi-hop ] [CORRECT ✅] | overall=26/30 (86.7%) | in=74490 out=4767 | t=85.2s | gold='Paris, Rome' pred='Rome, Paris'[0m
+[1;33m[Q31/81] [temporal  ] [CORRECT ✅] | overall=27/31 (87.1%) | in=55894 out=3556 | t=55.4s | gold='20 June, 2023' pred='June 20, 2023'[0m
+[1;33m[Q32/81] [multi-hop ] [WRONG ❌] | overall=27/32 (84.4%) | in=66138 out=12372 | t=169.6s | gold='six months' pred='five months'[0m
+[1;33m[Q33/81] [temporal  ] [CORRECT ✅] | overall=28/33 (84.8%) | in=53297 out=2202 | t=46.3s | gold='June 2023' pred='June 2023'[0m
+[1;33m[Q34/81] [temporal  ] [CORRECT ✅] | overall=29/34 (85.3%) | in=51614 out=2996 | t=47.7s | gold='20 June, 2023' pred='June 20, 2023'[0m
+[1;33m[Q35/81] [temporal  ] [CORRECT ✅] | overall=30/35 (85.7%) | in=69877 out=4370 | t=73.5s | gold='July 2023' pred='July 2023'[0m
+[1;33m[Q36/81] [temporal  ] [CORRECT ✅] | overall=31/36 (86.1%) | in=52556 out=2692 | t=48.1s | gold='July, 2023' pred='July 09, 2023'[0m
+[1;33m[Q37/81] [temporal  ] [CORRECT ✅] | overall=32/37 (86.5%) | in=56213 out=5840 | t=93.5s | gold='21 July 2023' pred='July 21, 2023'[0m
+[1;33m[Q38/81] [temporal  ] [CORRECT ✅] | overall=33/38 (86.8%) | in=52964 out=2547 | t=40.7s | gold=' 23 July, 2023' pred='July 23, 2023'[0m
+[1;33m[Q39/81] [temporal  ] [CORRECT ✅] | overall=34/39 (87.2%) | in=54840 out=4118 | t=62.0s | gold='21 July 2023' pred='July 21, 2023'[0m
+[1;33m[Q40/81] [single-hop] [CORRECT ✅] | overall=35/40 (87.5%) | in=67767 out=2938 | t=52.4s | gold='Contemporary' pred='contemporary dance'[0m
+[1;33m[Q41/81] [single-hop] [CORRECT ✅] | overall=36/41 (87.8%) | in=60102 out=2660 | t=47.4s | gold='Contemporary' pred='contemporary dance'[0m
+[1;33m[Q42/81] [single-hop] [CORRECT ✅] | overall=37/42 (88.1%) | in=69831 out=4933 | t=88.6s | gold='Winning first place at a regionals dance competition' pred='Her team won first place at regionals when she was fifteen.'[0m
+[1;33m[Q43/81] [single-hop] [CORRECT ✅] | overall=38/43 (88.4%) | in=68529 out=2853 | t=43.5s | gold='"Finding Freedom"' pred='"Finding Freedom"'[0m
+[1;33m[Q44/81] [single-hop] [WRONG ❌] | overall=38/44 (86.4%) | in=65537 out=6865 | t=89.5s | gold='They are performing at the festival' pred='a way to be themselves and express freedom'[0m
+[1;33m[Q45/81] [single-hop] [WRONG ❌] | overall=38/45 (84.4%) | in=72007 out=7579 | t=102.8s | gold='They look graceful' pred="“Can’t wait to see them rock the festival” and “Dancing lets us be ourselves and ain't nothing like "[0m
+[1;33m[Q46/81] [single-hop] [CORRECT ✅] | overall=39/46 (84.8%) | in=75254 out=4632 | t=85.2s | gold='Glad' pred='glad'[0m
+[1;33m[Q47/81] [single-hop] [CORRECT ✅] | overall=40/47 (85.1%) | in=62356 out=2772 | t=47.5s | gold='Marley flooring' pred='Marley flooring'[0m
+[1;33m[Q48/81] [single-hop] [WRONG ❌] | overall=40/48 (83.3%) | in=71856 out=7320 | t=79.8s | gold='The perfect spot for her store' pred='A chandelier that matches her clothing store’s style.'[0m
+[1;33m[Q49/81] [single-hop] [CORRECT ✅] | overall=41/49 (83.7%) | in=72502 out=5439 | t=86.9s | gold='the space, furniture, and decor' pred='A cozy, inviting space for her clothing store.'[0m
+/Users/carrickcheah/.local/share/uv/python/cpython-3.14.4-macos-aarch64-none/lib/python3.14/multiprocessing/resource_tracker.py:396: UserWarning: resource_tracker: There appear to be 1 leaked semaphore objects to clean up at shutdown: {'/loky-5609-6q700r2l'}
+  warnings.warn(
