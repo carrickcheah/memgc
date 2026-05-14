@@ -127,7 +127,7 @@ for m in chain:
           <h3 id="columns" className="h3">The three columns</h3>
           <CodeBlock filename="memgc.schema.Memory" code={memoryStatusCode.code} raw={memoryStatusCode.raw} />
           <ul>
-            <li><strong><code>status</code></strong> — <code>'active'</code> or <code>'archived'</code>. The default <code>_recall()</code>, <code>answer()</code>, and <code>sweep()</code> read only <code>'active'</code>.</li>
+            <li><strong><code>status</code></strong> — <code>'active'</code> or <code>'archived'</code>. The default <code>_recall()</code>, <code>answer()</code>, and <code>dreaming()</code> read only <code>'active'</code>.</li>
             <li><strong><code>version</code></strong> — monotonic counter per lineage, starting at <code>1</code>. Each update produces a new row at <code>version + 1</code>.</li>
             <li><strong><code>lineage_id</code></strong> — shared id across every version of the chain. For a brand-new memory, defaults to the row's own <code>id</code> (chain of length 1).</li>
           </ul>
@@ -157,7 +157,7 @@ for m in chain:
           <h2 id="roadmap" className="h2">Operations log (roadmap)</h2>
           <p>
             v0.3 ships per-row lineage. A second layer — a persistent operations log recording
-            every <code>extract</code> / <code>consolidate</code> / <code>sweep</code> /{' '}
+            every <code>extract</code> / <code>consolidate</code> / <code>dreaming</code> /{' '}
             <code>answer</code> call with its timestamp, duration, and success/error — is on the
             roadmap for v0.4. Until it lands, drive your own logging at the call site:
           </p>
@@ -201,7 +201,7 @@ log.info("answer", extra={"question": question,
               phoning home.
             </li>
             <li>
-              <strong>Auditable forgetting.</strong> <code>sweep()</code>'s decay score is
+              <strong>Auditable forgetting.</strong> <code>dreaming()</code>'s decay score is
               deterministic — given the same row + weights + threshold, the same archive decision
               is reproducible. No LLM-as-judge non-determinism. Archived rows are queryable, not
               destroyed.

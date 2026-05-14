@@ -71,11 +71,11 @@ class Answer:
 
 
 @dataclass(frozen=True)
-class SweepStats:
-    """Return value of ``MemGC.sweep()``.
+class DreamStats:
+    """Return value of ``MemGC.dreaming()``.
 
-    Replaces the bare ``int`` return that ``sweep()`` had through v0.3.x.
-    Operators get the full picture of one sweep call without follow-up
+    Replaces the bare ``int`` return that ``dreaming()`` had through v0.3.x.
+    Operators get the full picture of one dreaming call without follow-up
     queries: how many rows were scanned, how many were archived (and which
     ones by ID), wall-clock cost, and the threshold/half-life used.
 
@@ -106,7 +106,7 @@ class SweepStats:
     def __str__(self) -> str:
         mode = " (dry-run)" if self.dry_run else ""
         return (
-            f"sweep{mode}: scanned={self.scanned} archived={self.archived} "
+            f"dreaming{mode}: scanned={self.scanned} archived={self.archived} "
             f"kept={self.kept} elapsed={self.elapsed_s:.3f}s "
             f"(threshold={self.threshold} half_life={self.half_life_days}d)"
         )

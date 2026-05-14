@@ -8,11 +8,11 @@ function Api() {
     { id: 'memgc-close', label: 'close() / context manager', level: 3 },
     { id: 'memgc-extract', label: 'extract()', level: 3 },
     { id: 'memgc-consolidate', label: 'consolidate()', level: 3 },
-    { id: 'memgc-sweep', label: 'sweep()', level: 3 },
+    { id: 'memgc-dreaming', label: 'dreaming()', level: 3 },
     { id: 'memgc-answer', label: 'answer()', level: 3 },
     { id: 'answer', label: 'Answer' },
     { id: 'memory', label: 'Memory' },
-    { id: 'sweepstats', label: 'SweepStats' },
+    { id: 'dreamstats', label: 'DreamStats' },
     { id: 'protocols', label: 'Pluggable Protocols' },
   ];
 
@@ -80,9 +80,9 @@ class Answer:
         return self.text`,
   };
 
-  const sweepStatsShape = {
+  const dreamStatsShape = {
     code: `<span style="color:oklch(0.50 0.14 250)">@dataclass</span>(frozen=<span style="color:#1B1714">True</span>)
-<span style="color:oklch(0.50 0.14 250)">class</span> <span style="color:#1B1714"><strong>SweepStats</strong></span>:
+<span style="color:oklch(0.50 0.14 250)">class</span> <span style="color:#1B1714"><strong>DreamStats</strong></span>:
     scanned:        <span style="color:#1B1714">int</span>          <span style="color:#7A6E63"># active rows examined</span>
     archived:       <span style="color:#1B1714">int</span>          <span style="color:#7A6E63"># rows whose status flipped to 'archived'</span>
     kept:           <span style="color:#1B1714">int</span>          <span style="color:#7A6E63"># scanned - archived</span>
@@ -94,7 +94,7 @@ class Answer:
 
     <span style="color:#7A6E63"># __str__ prints a one-line summary suitable for logging</span>`,
     raw: `@dataclass(frozen=True)
-class SweepStats:
+class DreamStats:
     scanned:        int          # active rows examined
     archived:       int          # rows whose status flipped to 'archived'
     kept:           int          # scanned - archived
@@ -111,7 +111,7 @@ class SweepStats:
     code: `<span style="color:#7A6E63"># Storage — the persistence layer (Tier 1 ships sqlite-vec + FTS5).</span>
 <span style="color:oklch(0.50 0.14 250)">class</span> <span style="color:#1B1714"><strong>Storage</strong></span>:
     <span style="color:oklch(0.50 0.14 250)">def</span> <span style="color:#1B1714">__init__</span>(self, db_path: <span style="color:#1B1714">str</span> | Path) -&gt; <span style="color:#1B1714">None</span>: ...
-    <span style="color:#7A6E63"># save / search_by_embedding / search_by_text / archive / history / sweep / close ...</span>
+    <span style="color:#7A6E63"># save / search_by_embedding / search_by_text / archive / history / dreaming / close ...</span>
 
 <span style="color:#7A6E63"># LlmClient — chat-completion Protocol. AzureOpenAIClient ships in-tree.</span>
 <span style="color:oklch(0.50 0.14 250)">class</span> <span style="color:#1B1714"><strong>LlmClient</strong></span>(Protocol):
@@ -127,7 +127,7 @@ class SweepStats:
     raw: `# Storage — the persistence layer (Tier 1 ships sqlite-vec + FTS5).
 class Storage:
     def __init__(self, db_path: str | Path) -> None: ...
-    # save / search_by_embedding / search_by_text / archive / history / sweep / close ...
+    # save / search_by_embedding / search_by_text / archive / history / dreaming / close ...
 
 # LlmClient — chat-completion Protocol. AzureOpenAIClient ships in-tree.
 class LlmClient(Protocol):
@@ -203,7 +203,7 @@ def open(
           <p className="lede">
             The complete public surface of <code>memgc</code>. Five primitive methods on the{' '}
             <code>MemGC</code> handle plus lifecycle helpers, two return-value dataclasses
-            (<code>Answer</code>, <code>SweepStats</code>) and the persisted <code>Memory</code>
+            (<code>Answer</code>, <code>DreamStats</code>) and the persisted <code>Memory</code>
             row, plus four pluggable Protocols (<code>Storage</code>, <code>LlmClient</code>,{' '}
             <code>Embedder</code>, <code>Reranker</code>).
           </p>
@@ -230,7 +230,7 @@ def open(
                   ['Construct',           'MemGC.open(path)',          'MemGC'],
                   ['Write atomic facts',  'mc.extract(messages)',      'list[str]   # ids'],
                   ['Compress',            'mc.consolidate(messages)',  'str         # YAML'],
-                  ['Forget',              'mc.sweep(...)',             'SweepStats'],
+                  ['Forget',              'mc.dreaming(...)',             'DreamStats'],
                   ['Search + synthesise', 'mc.answer(question)',       'Answer'],
                 ].map(([cat, sig, ret]) => (
                   <tr key={cat} style={{borderBottom:'1px solid var(--line)'}}>
@@ -316,7 +316,7 @@ def open(
             compression on real agent transcripts: ~4×.
           </p>
 
-          <h3 id="memgc-sweep" className="h3">sweep(threshold, half_life_days, *, weights=None, dry_run=False) → SweepStats</h3>
+          <h3 id="memgc-dreaming" className="h3">dreaming(threshold, half_life_days, *, weights=None, dry_run=False) → DreamStats</h3>
           <p>
             Score every active row with the 4-component weighted decay formula and archive rows
             below the threshold. The four components:
@@ -331,7 +331,7 @@ def open(
             Default weights sum to 1.0 (<code>frequency=0.40</code>, plus three more summing to 0.60).
             Override via <code>weights=ScoreWeights(...)</code>; the helper validates that the four
             still sum to 1.0. <code>dry_run=True</code> returns the same{' '}
-            <code>SweepStats</code> without writing — useful for tuning the threshold against your
+            <code>DreamStats</code> without writing — useful for tuning the threshold against your
             corpus before turning loose on a real DB.
           </p>
 
@@ -376,12 +376,12 @@ def open(
             audit chain — see <a className="inline" href="audit.html">Audit & lineage</a>.{' '}
             <code>hash</code> is SHA-1 hex of <code>text</code> and powers verbatim dedup at
             insert time. <code>recall_count</code> and <code>last_recalled_at</code> feed the
-            sweep frequency component.
+            dreaming frequency component.
           </p>
 
-          <h2 id="sweepstats" className="h2">SweepStats</h2>
-          <p>The return value of <code>mc.sweep()</code>. Frozen dataclass.</p>
-          <CodeBlock filename="memgc.schema.SweepStats" code={sweepStatsShape.code} raw={sweepStatsShape.raw} />
+          <h2 id="dreamstats" className="h2">DreamStats</h2>
+          <p>The return value of <code>mc.dreaming()</code>. Frozen dataclass.</p>
+          <CodeBlock filename="memgc.schema.DreamStats" code={dreamStatsShape.code} raw={dreamStatsShape.raw} />
 
           <h2 id="protocols" className="h2">Pluggable Protocols</h2>
           <p>

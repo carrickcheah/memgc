@@ -10,7 +10,7 @@ function Home() {
     { id: 'spearhead', label: 'answer() — the spearhead', level: 3 },
     { id: 'extract', label: 'extract() — atomic writes', level: 3 },
     { id: 'consolidate', label: 'consolidate() — YAML snapshot', level: 3 },
-    { id: 'sweep', label: 'sweep() — calibrated decay', level: 3 },
+    { id: 'dreaming', label: 'dreaming() — calibrated decay', level: 3 },
     { id: 'audit-link', label: 'Audit & lineage', level: 3 },
     { id: 'different', label: 'What makes it different?' },
     { id: 'start', label: 'Where to start' },
@@ -63,7 +63,7 @@ function Home() {
               {ico:'puzzle',   title:'Agentic retrieval (PRISM)',   body:'mc.answer(question) runs Analyzer → entity-filtered Recall → Selector⇔Adder → Generator (N=7 self-consistency) → Verifier. Returns synthesized text plus the evidence that justifies it.'},
               {ico:'cpu',      title:'Entity-filtered recall',      body:'v0.3 spaCy-style regex extractor tags entities on every Memory row. answer() narrows the candidate pool by entity-id JOIN before vec/BM25 fusion — drops the search universe from millions to hundreds.'},
               {ico:'list',     title:'Audit-trail by default',      body:'Every Memory row carries (status, version, lineage_id). Updates archive the prior row instead of overwriting. Replay any past agent state with one SELECT.'},
-              {ico:'zap',      title:'Calibrated decay (sweep)',    body:'Math-driven garbage collection. 4-component weighted score (frequency / recency / consolidation / conceptual) decides what to archive. Same weights → same decision every time. No LLM-as-judge.'},
+              {ico:'zap',      title:'Calibrated decay (dreaming)',    body:'Math-driven garbage collection. 4-component weighted score (frequency / recency / consolidation / conceptual) decides what to archive. Same weights → same decision every time. No LLM-as-judge.'},
               {ico:'code',     title:'YAML AgentState snapshot',    body:'mc.consolidate(messages) compresses a noisy log into a dense YAML AgentState — learned rules, active task, rolling context. ~4× compression on real transcripts.'},
               {ico:'puzzle',   title:'BYO LLM / embedder / reranker', body:'Defaults work out of the box (Azure OpenAI, bge-m3 local, bge-reranker-v2-m3 local). Swap any of them via Python Protocols — no per-vendor glue in core.'},
             ].map((cap) => (
@@ -193,7 +193,7 @@ function Home() {
               </div>
               <div style={{padding:'14px 10px', border:'1px solid var(--line)', borderRadius:8, background:'var(--bg)', textAlign:'center'}}>
                 <div style={{fontSize:16, marginBottom:4}}>🗑️</div>
-                <strong>sweep()</strong>
+                <strong>dreaming()</strong>
                 <div style={{marginTop:4, color:'var(--ink-3)', fontSize:10.5}}>decay GC</div>
               </div>
               <div style={{padding:'14px 10px', border:'1px solid var(--accent)', borderRadius:8, background:'var(--accent-soft)', color:'var(--accent-ink)', textAlign:'center'}}>
@@ -237,14 +237,14 @@ function Home() {
             prompt of the next turn rather than stuff the raw history in.
           </p>
 
-          <h3 id="sweep" className="h3">sweep() — calibrated decay</h3>
+          <h3 id="dreaming" className="h3">dreaming() — calibrated decay</h3>
           <p>
             Every memory has a weighted decay score with four components:{' '}
             <strong>frequency</strong> (recall count), <strong>recency</strong> (half-life
             decay), <strong>consolidation</strong> (lineage version — system-revisit
             signal), and <strong>conceptual</strong> (tag/entity coverage). Weights sum to
             1.0 by default; rows whose weighted score falls below the survival threshold
-            get archived on the next sweep call. <code>dry_run=True</code> previews the
+            get archived on the next dreaming call. <code>dry_run=True</code> previews the
             decision without writing. Math decides what stays — not an LLM judge.
           </p>
 
@@ -354,7 +354,7 @@ function Home() {
 
           <h3 className="h3">Math, not vibes</h3>
           <p>
-            Forgetting is a math problem, not a judgment problem. <code>sweep()</code>{' '}
+            Forgetting is a math problem, not a judgment problem. <code>dreaming()</code>{' '}
             computes a deterministic 4-component weighted score and archives whatever falls
             below threshold. No LLM judge says "is this still relevant" — judges
             hallucinate, drift, and cost money. A documented formula doesn't.

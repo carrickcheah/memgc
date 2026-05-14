@@ -1,4 +1,4 @@
-# M7 — Scored sweep + injection-safe memory
+# M7 — Scored dreaming + injection-safe memory
 
 Status: **✅ Shipped 2026-05-04 — M7a (5 commits) + M7b (2 commits)**
 Authored: 2026-05-04
@@ -12,7 +12,7 @@ Reviewer signoff: evidence-finder + code-simplifier + code-reviewer at each phas
 - M7a polish + review fix: `ca9432d`, `e3be8e4`
 - M7a docs: `ac73018`
 - M7b ADR: `cbd03d2` — Q6 SQL strategy locked Option B
-- M7b implementation: `dc55756` — scored sweep, 6-component formula
+- M7b implementation: `dc55756` — scored dreaming, 6-component formula
 - M7b docs: this commit
 
 **Final test count:** 146 (was 125 pre-M7). 21 new tests, zero removed.
@@ -21,19 +21,19 @@ Reviewer signoff: evidence-finder + code-simplifier + code-reviewer at each phas
 
 ## TL;DR
 
-The original M7 bundled four borrowed wins into one milestone. Evidence-finder review found Phase 3 (the 6-component scored sweep) is load-bearing on a SQL-strategy decision the plan didn't make: SQLite's default build has no `EXP()`, so the existing single-transaction sweep can't compute the recency component in pure SQL. That decision deserves its own ADR, not a deadline.
+The original M7 bundled four borrowed wins into one milestone. Evidence-finder review found Phase 3 (the 6-component scored dreaming) is load-bearing on a SQL-strategy decision the plan didn't make: SQLite's default build has no `EXP()`, so the existing single-transaction dreaming can't compute the recency component in pure SQL. That decision deserves its own ADR, not a deadline.
 
 Therefore split:
 
 - **M7a** — schema fields, recall tracking, injection guard, query sanitizer. All additive, source claims verified, low risk. Ship now.
-- **M7b** — scored sweep with the 6-component formula. Design first (ADR), then implement. Deferred to a separate milestone.
+- **M7b** — scored dreaming with the 6-component formula. Design first (ADR), then implement. Deferred to a separate milestone.
 
 ---
 
 ## What stays out of scope
 
 - **No vector retrieval.** That's M8.
-- **No daemon, scheduler, cron.** Sweep stays caller-triggered (`gc.sweep(&config)`).
+- **No daemon, scheduler, cron.** Dream stays caller-triggered (`gc.dreaming(&config)`).
 - **No tag-inference.** The future `conceptual` score component reads existing `tags: Vec<String>`. Tag-inference is M9 if we want it.
 - **No bindings UDL changes for `MemoryRow`.** Python users won't see `recall_count` until we decide that's worth a binding bump. M7a handles the error path only.
 
@@ -276,17 +276,17 @@ Add an "M7a measured" row to the MemGC table:
 
 One sentence appended to the consolidate-spearhead line:
 
-> *Plus: extract() rejects prompt injection, retrieve() sanitizes queries, and recall is tracked per-row for M7b's scored sweep.*
+> *Plus: extract() rejects prompt injection, retrieve() sanitizes queries, and recall is tracked per-row for M7b's scored dreaming.*
 
 ---
 
-# M7b — Scored sweep (✅ shipped)
+# M7b — Scored dreaming (✅ shipped)
 
-Locked by the [Q6 ADR](../decisions/Q6-scored-sweep-sql-strategy.md) and implemented in commit `dc55756`. Section below is preserved as the as-shipped record (option chosen + rationale).
+Locked by the [Q6 ADR](../decisions/Q6-scored-dreaming-sql-strategy.md) and implemented in commit `dc55756`. Section below is preserved as the as-shipped record (option chosen + rationale).
 
 ## The decision that gated M7b
 
-SQLite's default build has no `EXP()` function. The current `gc.sweep()` runs three SQL statements in a single transaction (`UPDATE importance - ?` + two `DELETE`s). The 6-component score requires `exp(-ln(2) * age / half_life)` somewhere.
+SQLite's default build has no `EXP()` function. The current `gc.dreaming()` runs three SQL statements in a single transaction (`UPDATE importance - ?` + two `DELETE`s). The 6-component score requires `exp(-ln(2) * age / half_life)` somewhere.
 
 ### Three options
 
@@ -296,18 +296,18 @@ SQLite's default build has no `EXP()` function. The current `gc.sweep()` runs th
 | **B. Fetch + score in Rust + batch DELETE** | Read all in-scope rows, score each in Rust using `f64::exp`, collect IDs to delete, issue `DELETE WHERE id IN (...)`. | Most flexible. Same code path for SQLite + Postgres. | Loses single-statement transactional consistency. Memory-bounded by scope size. |
 | **C. Piecewise SQL approximation** | Approximate `exp(-x)` with a piecewise linear function in pure SQL. | Stays in one transaction. | Ugly. Approximation error needs measurement. |
 
-Recommendation (to be confirmed by ADR): **Option B**, wrapped in `BEGIN IMMEDIATE` so concurrent writes can't slip in mid-sweep. The fetch-and-batch-delete loses no observable property compared to today's UPDATE+DELETE+DELETE *as long as the transaction wraps the fetch as well as the deletes*.
+Recommendation (to be confirmed by ADR): **Option B**, wrapped in `BEGIN IMMEDIATE` so concurrent writes can't slip in mid-dreaming. The fetch-and-batch-delete loses no observable property compared to today's UPDATE+DELETE+DELETE *as long as the transaction wraps the fetch as well as the deletes*.
 
 ## ADR file
 
-Will live at `docs/decisions/Q6-scored-sweep-sql-strategy.md` once written.
+Will live at `docs/decisions/Q6-scored-dreaming-sql-strategy.md` once written.
 
 ## What ships in M7b
 
-- `Memory::score(now, &SweepConfig) -> f64` — the 6-component formula
-- `SweepConfig` rewritten: drop `decay_amount`/`decay_after`, add `half_life: Duration`, `weights: ScoreWeights`, `survival_threshold: f64`
+- `Memory::score(now, &DreamConfig) -> f64` — the 6-component formula
+- `DreamConfig` rewritten: drop `decay_amount`/`decay_after`, add `half_life: Duration`, `weights: ScoreWeights`, `survival_threshold: f64`
 - Deprecation shim: keep the old fields with `#[deprecated]` attribute for one release
-- Both adapter `sweep()` impls rewritten per the chosen ADR option
+- Both adapter `dreaming()` impls rewritten per the chosen ADR option
 - 6 new contract tests, one per score component
 
 Estimated effort post-ADR: 2 focused days.
@@ -323,7 +323,7 @@ Estimated effort post-ADR: 2 focused days.
 | Injection regex false-positive on a real user payload | M7a-3 | Low | Medium | Patterns are full-phrase, not keyword. 10-fixture passing-test suite. |
 | Query sanitizer over-strips | M7a-4 | Low | Medium | 200-char threshold means small queries are untouched. Test for 199 chars passes through. |
 | Reviewer asks for transaction around `record_recall` | M7a-2 | Medium | Low | Single UPDATE statement is atomic by definition. Doc the comment. |
-| M7b's deferral signals "we shipped half" | Docs | Medium | Medium | Public doc (this file + PLAN.md update) explicitly says scored sweep is M7b — no claims about it in M7a release notes. |
+| M7b's deferral signals "we shipped half" | Docs | Medium | Medium | Public doc (this file + PLAN.md update) explicitly says scored dreaming is M7b — no claims about it in M7a release notes. |
 
 ---
 

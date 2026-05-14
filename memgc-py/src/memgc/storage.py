@@ -363,7 +363,7 @@ class Storage:
         return row is not None
 
     def list_active(self) -> list[Memory]:
-        """Return all active memory rows (used by sweep for decay scoring)."""
+        """Return all active memory rows (used by dreaming for decay scoring)."""
         rows = self.conn.execute(
             "SELECT * FROM memory WHERE status = 'active'"
         ).fetchall()
@@ -475,8 +475,8 @@ class Storage:
     def archive_many(self, ids: list[str]) -> None:
         """Batch-archive ``ids`` in a single transaction.
 
-        Preferred over a loop of ``archive(id)`` calls for large sweeps:
-        N commits across N rows is pathological at scale (a 100K-row sweep
+        Preferred over a loop of ``archive(id)`` calls for large dreamings:
+        N commits across N rows is pathological at scale (a 100K-row dreaming
         becomes 100K transactions). This collapses to one commit.
         """
         if not ids:
@@ -494,7 +494,7 @@ class Storage:
         result mean the memory has 0 linked entities (the JOIN returns no row
         for them). Empty input returns an empty dict.
 
-        Used by ``sweep()``'s conceptual component (v0.4.0) — a memory tagged
+        Used by ``dreaming()``'s conceptual component (v0.4.0) — a memory tagged
         with many entities is densely connected to the entity graph and is
         therefore worth preserving even when its other signals are weak.
         """

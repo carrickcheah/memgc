@@ -130,7 +130,7 @@ def test_touch_recall_increments_count(storage: Storage) -> None:
     assert got.last_recalled_at is not None
 
 
-# ---- v0.4.0 commit 4: storage helpers for the new scored sweep ----
+# ---- v0.4.0 commit 4: storage helpers for the new scored dreaming ----
 
 
 def test_archive_many_batches(storage: Storage) -> None:

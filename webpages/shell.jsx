@@ -121,7 +121,7 @@ const NAV = [
       { label: 'How it works', href: 'index.html#how', id: 'how' },
       { label: 'answer() — spearhead', href: 'index.html#spearhead', id: 'spearhead' },
       { label: 'PRISM answer() flow', href: 'flow.html', id: 'flow', badge: 'new' },
-      { label: 'Calibrated decay (sweep)', href: 'index.html#sweep', id: 'sweep' },
+      { label: 'Calibrated decay (dreaming)', href: 'index.html#dreaming', id: 'dreaming' },
       { label: 'Audit & lineage', href: 'audit.html', id: 'audit' },
     ]
   },
@@ -133,7 +133,7 @@ const NAV = [
       { label: 'answer()', href: 'api.html#memgc-answer', id: 'api-answer' },
       { label: 'Answer dataclass', href: 'api.html#answer', id: 'api-answer-cls' },
       { label: 'Memory', href: 'api.html#memory', id: 'api-memory' },
-      { label: 'SweepStats', href: 'api.html#sweepstats', id: 'api-sweepstats' },
+      { label: 'DreamStats', href: 'api.html#dreamstats', id: 'api-dreamstats' },
       { label: 'Pluggable Protocols', href: 'api.html#protocols', id: 'api-protocols' },
     ]
   },
@@ -427,19 +427,19 @@ const SEARCH_INDEX = [
   { group: 'Concepts', title: 'Scale — Tier 1 sqlite-vec (500K) + Tier 2 Postgres (10M+, roadmap) + Tier 3 (100M+)', path: '/concepts/scale', href: 'index.html#scale', icon: 'database' },
   { group: 'Concepts', title: 'Accuracy — 74.1% on LoCoMo conv-1 (ahead of Mem0 / MemMachine / Backboard)', path: '/concepts/accuracy', href: 'index.html#accuracy', icon: 'sparkle' },
   { group: 'Concepts', title: 'Privacy by design — pure Python, no daemon, no telemetry, your DB stays yours', path: '/concepts/privacy', href: 'index.html#privacy', icon: 'shield' },
-  { group: 'Concepts', title: 'How it works — extract, consolidate, sweep, answer', path: '/concepts/how', href: 'index.html#how', icon: 'puzzle' },
+  { group: 'Concepts', title: 'How it works — extract, consolidate, dreaming, answer', path: '/concepts/how', href: 'index.html#how', icon: 'puzzle' },
   { group: 'Concepts', title: 'answer() — the agentic spearhead (PRISM loop)', path: '/concepts/answer', href: 'index.html#spearhead', icon: 'sparkle' },
   { group: 'Concepts', title: 'PRISM answer() flow — Analyzer, Recall, Selector⇔Adder, Generator, Verifier', path: '/flow', href: 'flow.html', icon: 'puzzle' },
-  { group: 'Concepts', title: 'Calibrated decay — 4-component score + half-life (sweep)', path: '/concepts/sweep', href: 'index.html#sweep', icon: 'cpu' },
+  { group: 'Concepts', title: 'Calibrated decay — 4-component score + half-life (dreaming)', path: '/concepts/dreaming', href: 'index.html#dreaming', icon: 'cpu' },
   { group: 'Concepts', title: 'Audit & lineage — per-row version chain', path: '/concepts/audit', href: 'audit.html', icon: 'shield' },
 
   // Reference
   { group: 'Reference', title: 'Public API overview', path: '/api', href: 'api.html', icon: 'code' },
-  { group: 'Reference', title: 'MemGC handle — open, extract, consolidate, sweep, answer', path: '/api/memgc', href: 'api.html#memgc', icon: 'code' },
+  { group: 'Reference', title: 'MemGC handle — open, extract, consolidate, dreaming, answer', path: '/api/memgc', href: 'api.html#memgc', icon: 'code' },
   { group: 'Reference', title: 'answer() — Analyzer + Recall + Selector⇔Adder + Generator + Verifier', path: '/api/answer', href: 'api.html#memgc-answer', icon: 'sparkle' },
   { group: 'Reference', title: 'Answer dataclass — text, memories, elapsed_s, tokens', path: '/api/answer-cls', href: 'api.html#answer', icon: 'list' },
   { group: 'Reference', title: 'Memory — id, text, speaker, date, status, version, lineage_id', path: '/api/memory', href: 'api.html#memory', icon: 'database' },
-  { group: 'Reference', title: 'SweepStats — scanned, archived, kept, elapsed_s', path: '/api/sweepstats', href: 'api.html#sweepstats', icon: 'list' },
+  { group: 'Reference', title: 'DreamStats — scanned, archived, kept, elapsed_s', path: '/api/dreamstats', href: 'api.html#dreamstats', icon: 'list' },
   { group: 'Reference', title: 'Pluggable Protocols — Storage, LlmClient, Embedder, Reranker', path: '/api/protocols', href: 'api.html#protocols', icon: 'cpu' },
 
   // Validation

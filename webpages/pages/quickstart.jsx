@@ -8,7 +8,7 @@ function Quickstart() {
     { id: 'extract', label: 'Extract memories' },
     { id: 'answer', label: 'Ask a question' },
     { id: 'consolidate', label: 'Consolidate a log' },
-    { id: 'sweep', label: 'Sweep stale memories' },
+    { id: 'dreaming', label: 'Dream stale memories' },
     { id: 'next', label: 'Next steps' },
   ];
 
@@ -141,22 +141,22 @@ print(yaml)
 #   - {summary: ..., relevance: 0.9}`,
   };
 
-  const sweepCode = {
+  const dreamingCode = {
     code: `<span style="color:#7A6E63"># Preview first — dry_run computes the score and decision without writing.</span>
-preview = mc.sweep(threshold=<span style="color:#7A6E63">0.05</span>, dry_run=<span style="color:#1B1714">True</span>)
+preview = mc.dreaming(threshold=<span style="color:#7A6E63">0.05</span>, dry_run=<span style="color:#1B1714">True</span>)
 <span style="color:oklch(0.50 0.14 250)">print</span>(preview)
-<span style="color:#7A6E63"># sweep (dry-run): scanned=4231 archived=312 kept=3919 elapsed=0.84s (threshold=0.05 half_life=30.0d)</span>
+<span style="color:#7A6E63"># dreaming (dry-run): scanned=4231 archived=312 kept=3919 elapsed=0.84s (threshold=0.05 half_life=30.0d)</span>
 
 <span style="color:#7A6E63"># Happy with the count? Run for real.</span>
-stats = mc.sweep(threshold=<span style="color:#7A6E63">0.05</span>)
+stats = mc.dreaming(threshold=<span style="color:#7A6E63">0.05</span>)
 <span style="color:oklch(0.50 0.14 250)">print</span>(<span style="color:oklch(0.55 0.14 30)">f"archived </span><span style="color:oklch(0.55 0.14 30)">{stats.archived}</span><span style="color:oklch(0.55 0.14 30)"> rows"</span>)`,
     raw: `# Preview first — dry_run computes the score and decision without writing.
-preview = mc.sweep(threshold=0.05, dry_run=True)
+preview = mc.dreaming(threshold=0.05, dry_run=True)
 print(preview)
-# sweep (dry-run): scanned=4231 archived=312 kept=3919 elapsed=0.84s (threshold=0.05 half_life=30.0d)
+# dreaming (dry-run): scanned=4231 archived=312 kept=3919 elapsed=0.84s (threshold=0.05 half_life=30.0d)
 
 # Happy with the count? Run for real.
-stats = mc.sweep(threshold=0.05)
+stats = mc.dreaming(threshold=0.05)
 print(f"archived {stats.archived} rows")`,
   };
 
@@ -176,7 +176,7 @@ print(f"archived {stats.archived} rows")`,
           <h1 className="h1">Quickstart.</h1>
           <p className="lede">
             Install MemGC, open a handle, extract your first memory, call <code>answer()</code>,
-            compress a log into a YAML snapshot, run a sweep. Pure Python, sync API, no CLI to
+            compress a log into a YAML snapshot, run a dreaming. Pure Python, sync API, no CLI to
             install.
           </p>
 
@@ -248,15 +248,15 @@ print(f"archived {stats.archived} rows")`,
           </p>
           <CodeBlock filename="my_agent.py" code={consolidateCode.code} raw={consolidateCode.raw} />
 
-          <h2 id="sweep" className="h2">7. Sweep stale memories</h2>
+          <h2 id="dreaming" className="h2">7. Dream stale memories</h2>
           <p>
             On a schedule of your choosing — daily, hourly, after every N extracts — call{' '}
-            <code>sweep()</code>. Every row's 4-component weighted score is computed; rows below
+            <code>dreaming()</code>. Every row's 4-component weighted score is computed; rows below
             the threshold get archived (status flips to <code>archived</code>, the row is not
             destroyed). Always preview with <code>dry_run=True</code> the first time you tune the
             threshold against a real corpus.
           </p>
-          <CodeBlock filename="my_agent.py" code={sweepCode.code} raw={sweepCode.raw} />
+          <CodeBlock filename="my_agent.py" code={dreamingCode.code} raw={dreamingCode.raw} />
 
           <h2 id="next" className="h2">Next steps</h2>
           <div className="card-grid">

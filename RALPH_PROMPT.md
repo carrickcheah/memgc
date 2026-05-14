@@ -195,13 +195,13 @@ If phase2-bench < phase1-bench by >2 Qs, revert this phase and diagnose before c
 
 ## Phase 3 — Storage + retrieval correctness
 
-**Why:** sweep crash bug + sqlite-vec query bug + entity edge correctness.
+**Why:** dreaming crash bug + sqlite-vec query bug + entity edge correctness.
 
 ### Steps
 
 | # | File:line | Bug | Fix |
 |---|---|---|---|
-| 3.1 | `sweep.py:30` | `datetime.fromisoformat(naive_iso)` subtracted from UTC-aware → TypeError on legacy rows | If `tzinfo is None`, `.replace(tzinfo=UTC)`; else use as-is |
+| 3.1 | `dreaming.py:30` | `datetime.fromisoformat(naive_iso)` subtracted from UTC-aware → TypeError on legacy rows | If `tzinfo is None`, `.replace(tzinfo=UTC)`; else use as-is |
 | 3.2 | `storage.py:377-384` (`search_vec`) | sqlite-vec KNN `WHERE` clause cannot carry JOIN predicates; archived/speaker filter may not apply | Restructure: vec KNN in CTE, JOIN+filter outside. Test both that archived rows don't leak AND speaker filter applies. |
 | 3.3 | `storage.py:155-185` | Backfill not in single transaction (partial-state on crash) | Wrap entity backfill + memory_entity backfill + entity_edge backfill in explicit `BEGIN`/`COMMIT` |
 | 3.4 | `storage.py:260-263` | `_link_entities` silently `continue`s when entity row not found | Should never happen given preceding `INSERT OR IGNORE`; if it does, log warning (it's a real bug) |
@@ -213,15 +213,15 @@ If phase2-bench < phase1-bench by >2 Qs, revert this phase and diagnose before c
 
 ### Validation
 ```bash
-uv run pytest -q                                   # need to add a sweep test that triggers naive datetime path
+uv run pytest -q                                   # need to add a dreaming test that triggers naive datetime path
 uv run ruff check src/ tests/ examples/
 uv run mypy src/memgc
-uv run python -c "from memgc import MemGC; mc = MemGC.open('/tmp/memgc-py-locomo1.db'); print(mc.sweep())"
+uv run python -c "from memgc import MemGC; mc = MemGC.open('/tmp/memgc-py-locomo1.db'); print(mc.dreaming())"
 ```
 
 ### Commit
 ```
-fix(storage): sweep timezone crash, search_vec WHERE clause, backfill atomicity
+fix(storage): dreaming timezone crash, search_vec WHERE clause, backfill atomicity
 ```
 
 ### Bench checkpoint (Phase 3-bench)

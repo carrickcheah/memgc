@@ -42,9 +42,9 @@ Latest report: [`2026-05-04-cost-and-latency.md`](2026-05-04-cost-and-latency.md
 
 Borrowed-from-the-field defenses that nothing else in the table currently
 ships in a stateless library. Background:
-[`docs/plans/M7-scored-sweep-and-injection-safety.md`](../plans/M7-scored-sweep-and-injection-safety.md),
+[`docs/plans/M7-scored-dreaming-and-injection-safety.md`](../plans/M7-scored-dreaming-and-injection-safety.md),
 [`docs/plans/M8a-dedup-truncation-archive.md`](../plans/M8a-dedup-truncation-archive.md),
-[`docs/decisions/Q6-scored-sweep-sql-strategy.md`](../decisions/Q6-scored-sweep-sql-strategy.md).
+[`docs/decisions/Q6-scored-dreaming-sql-strategy.md`](../decisions/Q6-scored-dreaming-sql-strategy.md).
 
 | Capability | OMEGA | Mem0 | Mastra | Zep | OpenAI | Letta | MemOS | MemGC (post-M8b) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -52,7 +52,7 @@ ships in a stateless library. Background:
 | `<relevant-memories>` wrap on `consolidate()` (with closing-tag escape) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Query sanitizer on `retrieve()` (200-char threshold) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Recall-signal tracking (frequency + diversity + consolidation) | ❌ | partial | ❌ | partial | ❌ | ❌ | partial | ✅ |
-| Scored sweep (6-component weighted GC) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Scored dreaming (6-component weighted GC) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Calibrated decay (documented half-life, tunable weights) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Dedup-correct writes (verbatim hash check) | ❌ | partial (LLM judge) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Oversized-payload graceful degradation | ❌ | ❌ | ❌ | ❌ | ❌ | partial (server) | ❌ | ✅ |
@@ -104,7 +104,7 @@ axes if we choose to.
 
 1. Run LongMemEval against MemGC. Land somewhere between 50% (v1) and 80% (with vector retrieval).
 2. Run MemoryAgentBench's FactConsolidation. Direct match for `consolidate()`.
-3. Add storage-growth benchmark (after 1000 / 10,000 / 100,000 extracts, measure DB size before and after `gc.sweep()`). Now that `sweep()` ships, this directly tests the GC claim end-to-end.
+3. Add storage-growth benchmark (after 1000 / 10,000 / 100,000 extracts, measure DB size before and after `gc.dreaming()`). Now that `dreaming()` ships, this directly tests the GC claim end-to-end.
 4. Add cache-survival empirical test (real prompt-caching with mutations) instead of the analytical model.
 
 ## Sources
