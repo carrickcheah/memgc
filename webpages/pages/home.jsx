@@ -30,7 +30,7 @@ function Home() {
           </div>
 
           <div className="eyebrow">Documentation · v0.3</div>
-          <h1 className="h1">Self-hostable AI memory that stays accurate <em>at scale.</em></h1>
+          <h1 className="h1">AI memory that stays accurate, private, and cost-effective <em>at scale.</em></h1>
           <p className="lede">
             <strong>Bring your own database.</strong> MemGC retrieves the right memories —
             accurate at any scale. <strong>Your data stays on your server.</strong>{' '}
