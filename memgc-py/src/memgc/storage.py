@@ -472,6 +472,46 @@ class Storage:
         )
         self.conn.commit()
 
+    def archive_many(self, ids: list[str]) -> None:
+        """Batch-archive ``ids`` in a single transaction.
+
+        Preferred over a loop of ``archive(id)`` calls for large sweeps:
+        N commits across N rows is pathological at scale (a 100K-row sweep
+        becomes 100K transactions). This collapses to one commit.
+        """
+        if not ids:
+            return
+        self.conn.executemany(
+            "UPDATE memory SET status = 'archived' WHERE id = ?",
+            [(id_,) for id_ in ids],
+        )
+        self.conn.commit()
+
+    def entity_counts_for(self, memory_ids: list[str]) -> dict[str, int]:
+        """Return ``{memory_id: entity_count}`` for the given IDs.
+
+        Single GROUP BY query keyed on ``memory_id``. Missing keys in the
+        result mean the memory has 0 linked entities (the JOIN returns no row
+        for them). Empty input returns an empty dict.
+
+        Used by ``sweep()``'s conceptual component (v0.4.0) — a memory tagged
+        with many entities is densely connected to the entity graph and is
+        therefore worth preserving even when its other signals are weak.
+        """
+        if not memory_ids:
+            return {}
+        placeholders = ",".join("?" * len(memory_ids))
+        rows = self.conn.execute(
+            f"""
+            SELECT memory_id, COUNT(*) AS n
+            FROM memory_entity
+            WHERE memory_id IN ({placeholders})
+            GROUP BY memory_id
+            """,
+            memory_ids,
+        ).fetchall()
+        return {r["memory_id"]: int(r["n"]) for r in rows}
+
     def touch_recall(self, ids: list[str]) -> None:
         if not ids:
             return

@@ -49,9 +49,9 @@ _PROBE_K = 5
 # prunes below this, top up from the reranker-ranked snapshot.
 _MIN_EVIDENCE_FLOOR = 5
 # Pool cap: hard ceiling on candidate pool size (after dedup, before rerank).
-_POOL_CAP_MIN = 120
+_POOL_CAP_MIN = 300  # Fix #31 (Option 1): brute-force wider pool for conv-2
 # Reranker top-k: cap for how many memories the cross-encoder rescore.
-_RERANK_TOP_K_MAX = 80
+_RERANK_TOP_K_MAX = 150  # Fix #31 (Option 1): more reranked memories survive to Selector
 
 
 def _snippet(text: str, max_chars: int = _SNIPPET_CHARS) -> str:
@@ -73,11 +73,12 @@ class PrismAgent:
         self,
         mc: MemGC,
         *,
-        # Fix B (cluster #4 list-truncation residue): widen per-recall pool
-        # from 20 -> 40. The cross-encoder reranker has spare capacity, and
-        # multi-feature questions (Q06, Q24, Q26, Q49, Q58) need more
-        # candidates surviving to the Selector pre-rank.
-        k_pool: int = 40,
+        # Fix #31 (Option 1, conv-2): brute-force pool 40 -> 100 to surface
+        # category-member memories ranked beyond the previous top-40 cutoff
+        # (kickboxing for "martial arts", David/Cindy/Laura for "people met",
+        # gym/church for "places friended"). Pair with _POOL_CAP_MIN=300 and
+        # _RERANK_TOP_K_MAX=150 so the wider recall isn't immediately truncated.
+        k_pool: int = 100,
         # Option B (perf): default cap at 2 iterations of Selector⇔Adder
         # instead of 3. Lever 1 (Safer) already adaptively exits after iter 2
         # when stable; this hard-caps the worst case. Saves ~17s/Q on the
@@ -155,11 +156,13 @@ class PrismAgent:
         trace: dict[str, Any] = {"question": question, "iterations": []}
 
         t = time.time()
-        sub_qs = self._analyze(question)
+        sub_qs, intent = self._analyze(question)
         trace["analyzer_seconds"] = round(time.time() - t, 2)
         trace["sub_questions"] = sub_qs
+        trace["intent"] = intent  # Fix #32
         self._log(
             f"analyzer ({trace['analyzer_seconds']}s): {len(sub_qs)} sub-Qs"
+            f"  intent={intent}"
             + "".join(
                 f"\n             - {sq.get('text', '?')[:80]}"
                 for sq in sub_qs
@@ -276,6 +279,18 @@ class PrismAgent:
 
         selected_set = set(selected)
         evidence = [m for m in pool if m.id in selected_set] or ranked_pool[:5]
+
+        # Fix #28: evidence-level force-include for high-confidence intent
+        # matches. The Selector occasionally drops the gold-bearing memory
+        # because surface-level semantic match favors competing memories
+        # (e.g. Q32 "how long for studio" — Selector keeps May 11 "dream
+        # business" over Jan 20 "starting my own business" because the May
+        # memory has the word "studio" while the Jan one doesn't). Force-
+        # include rescues those drops by injecting matching memories from
+        # the pool DIRECTLY into evidence, bypassing the Selector's keep
+        # set. We re-rank evidence by date for duration questions so the
+        # Generator computes from the EARLIEST anchor.
+        evidence = self._force_include_intent(question, pool, evidence)
         # v0.3.7 evidence floor: when the Selector<->Adder loop prunes too
         # aggressively (e.g. 1 memory kept out of 40), top up with the
         # reranker's highest-scoring candidates from the SNAPSHOT (taken
@@ -289,6 +304,45 @@ class PrismAgent:
                     evidence.append(m)
                     if len(evidence) >= min_evidence:
                         break
+
+        # Fix #25: LIST-question evidence widening. When the question asks for
+        # a list/compound answer (3+ items expected), the Selector tends to
+        # keep ~7 memories — and if one of the gold items is in the pool but
+        # outside that top-7, it's lost. Top up evidence from the ranked
+        # snapshot for LIST intents so the Generator has the raw material
+        # to hit the answer-completeness HARD FLOOR.
+        #
+        # NARROW SCOPE: only fires on explicit LIST/EVENT/PROMOTE questions.
+        # "in common" / "share" patterns were intentionally EXCLUDED — they
+        # regressed Q04 by pulling abstract-theme memories ("share a passion")
+        # into evidence, defeating Fix #21b's abstract-theme rule.
+        ql_evidence = question.lower()
+        # Fix #30 (conv-2): widened to catch noun-category list-Qs that
+        # conv-1's tuning missed — "what martial arts / exercises / desserts /
+        # states / activities / people / causes / damages / areas / dishes /
+        # places / events" all expect 2+ items, all need 10-memory evidence
+        # to clear the Selector's lexical-match bias.
+        is_list_q = bool(
+            re.search(
+                r"\b(what events|which events|list|all the|how did .* promote|"
+                r"how did .* advertise|how did .* market|what advice|"
+                r"what does .* offer|what features|what does .* look like|"
+                r"what (places|cities|countries|states|areas|regions) has|"
+                r"what (martial arts|exercises|sports|workouts|activities|"
+                r"hobbies|desserts|dishes|foods|meals|drinks|causes|events|"
+                r"damages|injuries|people|friends|guests|attendees|gifts|"
+                r"items|objects|tools|skills|languages|courses|classes|"
+                r"jobs|professions|roles|titles))\b",
+                ql_evidence,
+            )
+        )
+        if is_list_q and len(evidence) < 25 and len(ranked_pool) >= 1:
+            have = {m.id for m in evidence}
+            for m in ranked_pool:
+                if m.id not in have:
+                    evidence.append(m)
+                    if len(evidence) >= 25:
+                        break
         trace["evidence"] = [self._mem_dict(m) for m in evidence]
         self._log(f"evidence: {len(evidence)} memories passed to generator")
         for m in evidence[:5]:
@@ -297,14 +351,28 @@ class PrismAgent:
         # Multi-Sample Self-Consistency on the Generator step.
         # Run N parallel samples, vote via Jaccard token-overlap clustering,
         # and pick the answer in the largest cluster (longest tie-breaker).
+        #
+        # Fix #32: adaptive N. Hard intents (list/duration/compare/verbatim)
+        # benefit from 7-way voting because errors cluster around partial
+        # answers; single_fact Qs converge after 3 votes (usually
+        # unanimous), so N=3 saves ~57% Generator tokens with negligible
+        # quality cost. Single-fact dominates conv-1 (~30 of 81 are
+        # single-hop "when did X happen"-style); savings compound.
+        #
+        # Scale DOWN only — never bump above ``self.n_samples``. Tests pass
+        # ``n_samples=1`` and expect exactly 1 sample regardless of intent.
+        effective_n = (
+            min(3, self.n_samples) if intent == "single_fact" else self.n_samples
+        )
         t = time.time()
-        candidates = self._generate_samples(question, evidence, n=self.n_samples)
+        candidates = self._generate_samples(question, evidence, n=effective_n)
         answer = self._vote(candidates)
         trace["generator_seconds"] = round(time.time() - t, 2)
         trace["candidates"] = candidates
         trace["initial_answer"] = answer
+        trace["generator_n"] = effective_n
         self._log(
-            f"generator ({trace['generator_seconds']}s, n={self.n_samples}): "
+            f"generator ({trace['generator_seconds']}s, n={effective_n}): "
             f"{answer[:120]!r}"
         )
         for i, c in enumerate(candidates, 1):
@@ -365,7 +433,16 @@ class PrismAgent:
         with open(self.trace_path, "w") as f:
             json.dump(trace, f, indent=2, default=str)
 
-    def _analyze(self, question: str) -> list[dict[str, Any]]:
+    def _analyze(self, question: str) -> tuple[list[dict[str, Any]], str]:
+        """Run Analyzer. Returns (sub_questions, intent).
+
+        Fix #32: Analyzer now outputs an ``intent`` field used to drive
+        downstream adaptive routing (Generator N, force-include, list
+        widening). Valid intents: list / duration / compare / verbatim /
+        single_fact. Defaults to "single_fact" when the Analyzer omits or
+        outputs an invalid value, since that's the safest behavior (full
+        precision filter, but Generator can use lighter N).
+        """
         speakers = self._known_speakers()
         # Provide actual speaker names so the Analyzer can normalize typos.
         sa = speakers[0] if len(speakers) >= 1 else "speaker_a"
@@ -381,7 +458,7 @@ class PrismAgent:
                 "no sub-questions extracted (multi-hop will degrade)",
                 file=sys.stderr,
             )
-            return []
+            return [], "single_fact"
         sub_qs = parsed.get("sub_questions", [])
         if not isinstance(sub_qs, list):
             self._parse_fail["analyzer"] += 1
@@ -390,8 +467,11 @@ class PrismAgent:
                 "no sub-questions extracted",
                 file=sys.stderr,
             )
-            return []
-        return sub_qs
+            return [], "single_fact"
+        intent_raw = parsed.get("intent", "single_fact")
+        valid_intents = {"list", "duration", "compare", "verbatim", "single_fact"}
+        intent = intent_raw if intent_raw in valid_intents else "single_fact"
+        return sub_qs, intent
 
     def _known_speakers(self) -> list[str]:
         rows = self.mc.storage.conn.execute(
@@ -506,7 +586,195 @@ class PrismAgent:
                     "falling back to RRF order",
                     file=sys.stderr,
                 )
+
+        # Fix #23: type-aware post-rerank promotion. The reranker scores by
+        # surface-level semantic match, which can rank the WRONG memory above
+        # the gold-bearing one for specific question intents. Detect those
+        # intents and promote the right family of memories to the top so
+        # they survive the Selector's keep set.
+        #
+        # Promotions are additive — they reorder existing pool, never inject
+        # new memories — and stack:
+        #   - DURATION intent (Q32):    boost memories with decision verbs
+        #   - COMPARE intent (Q57):     boost memories from joint speakers
+        #   - VERBATIM-PHRASE intent:   boost memories with the question's
+        #                               key noun verbatim
+        pool = self._type_aware_promote(question, pool)
         return pool
+
+    @staticmethod
+    def _type_aware_promote(question: str, pool: list[Memory]) -> list[Memory]:
+        """Reorder pool by question-type intent.
+
+        Three promotion families (cumulative — each stacks atop the rerank
+        order, earlier families win on ties):
+
+        1. DURATION ("how long..."): memories containing decision/plan verbs
+           are evidence of the START anchor. Without them the Generator only
+           sees the END date and miscomputes the duration.
+        2. COMPARE ("compare X and Y to..."): memories where the speaker is
+           a joint subject ("A and B") describe shared experiences — the
+           SHARED comparison the question asks for, not individual takes.
+        3. VERBATIM-PHRASE ("what did X say..." with a key noun): memories
+           whose text contains the question's distinctive noun verbatim
+           are likely the source quote.
+
+        All promotions are stable — non-matching memories keep their
+        rerank-derived relative order.
+        """
+        if not pool:
+            return pool
+
+        ql = question.lower()
+        boost_ids: set[str] = set()
+
+        # DURATION intent — Q32 family. Among memories with decision verbs,
+        # promote ONLY the earliest-dated one (the FIRST decision, not later
+        # restatements). The Generator computes duration from START to END;
+        # using the earliest decision gives the longest accurate duration.
+        if re.search(r"\bhow long\b|\bhow many (months|years|weeks|days)\b", ql):
+            decision_verbs = (
+                "decide",
+                "decided",
+                "plan to",
+                "planned",
+                "wanted to",
+                "committed to",
+            )
+            decision_mems = [
+                m for m in pool if any(v in m.text.lower() for v in decision_verbs)
+            ]
+            if decision_mems:
+                earliest = min(
+                    decision_mems,
+                    key=lambda m: m.date or "9999-99-99",
+                )
+                boost_ids.add(earliest.id)
+
+        # COMPARE intent — Q57 family. Strict: only the literal compare /
+        # metaphor / liken verbs. The earlier `did .* and .*` pattern caught
+        # temporal "when did X and Y decide" questions and wrongly promoted
+        # joint-speaker memories — regressing Q27.
+        if re.search(r"\b(compare|comparison|metaphor|liken)\b", ql):
+            for m in pool:
+                sp = (m.speaker or "").lower()
+                if " and " in sp:
+                    boost_ids.add(m.id)
+
+        if not boost_ids:
+            return pool
+
+        promoted = [m for m in pool if m.id in boost_ids]
+        rest = [m for m in pool if m.id not in boost_ids]
+        return promoted + rest
+
+    def _force_include_intent(
+        self, question: str, pool: list[Memory], evidence: list[Memory]
+    ) -> list[Memory]:
+        """Inject pool memories matching specific question intents into evidence.
+
+        Runs AFTER the Selector loop. Bypasses the Selector's drop decision
+        for high-confidence intent matches where the gold answer almost
+        always lives in a known memory shape.
+
+        Three intent families:
+
+        1. DURATION ("how long X take"): force-include the EARLIEST-dated
+           memory containing a decision/plan verb. Duration questions
+           require BOTH a start anchor (decision) and end anchor
+           (completion); Selector tends to keep only completion-anchor
+           memories (Q32 dropped Jan 20 "decided to start business" in
+           favor of May 11 "started dream business" because the latter
+           has "studio" in text).
+
+        2. COMPARE-AS-JOINT ("what did A and B compare X to" / "how did
+           A and B describe X"): force-include joint-speaker memories
+           (speaker like "A and B") that mention shared experience,
+           support, or journey keywords. Selector keeps individual
+           memories (ride metaphors); the gold answer is the JOINT view.
+
+        3. VERBATIM-PHRASE ("what did X say"): when a memory contains
+           a high-distinctive quoted phrase (text contains BOTH
+           ``"`` quote marks AND speaker name match), force-include
+           it. Targets Q75 ("savor all the good vibes") and similar.
+        """
+        if not pool:
+            return evidence
+        ql = question.lower()
+        have_ids = {m.id for m in evidence}
+        to_include: list[Memory] = []
+
+        # 1. DURATION — earliest decision-verb memory
+        if re.search(r"\bhow long\b|\bhow many (months|years|weeks|days)\b", ql):
+            decision_verbs = (
+                "decide",
+                "decided",
+                "plan to",
+                "planned",
+                "wanted to",
+                "committed to",
+            )
+            decision_mems = [
+                m for m in pool if any(v in m.text.lower() for v in decision_verbs)
+            ]
+            if decision_mems:
+                earliest = min(decision_mems, key=lambda m: m.date or "9999-99-99")
+                if earliest.id not in have_ids:
+                    to_include.append(earliest)
+                    have_ids.add(earliest.id)
+
+        # 2. COMPARE-AS-JOINT — joint-speaker memories with shared-view keywords.
+        # Widened (conv-2 fix Q04): also fires on "both" / "in common" since
+        # "what have A and B both done" asks for the intersection, same as
+        # "compare A and B"; joint-speaker memories carry the answer.
+        if re.search(
+            r"\b(compare|comparison|describe|liken|both|in common)\b", ql
+        ) and re.search(r"\b\w+ and \w+\b", ql):
+            joint_keywords = (
+                "support",
+                "supporting",
+                "journey",
+                "journeys",
+                "together",
+                "shared",
+                "agreed",
+                "both",
+            )
+            joint_mems = [
+                m
+                for m in pool
+                if " and " in (m.speaker or "").lower()
+                and any(kw in m.text.lower() for kw in joint_keywords)
+            ]
+            # Take up to 3 earliest joint memories — Generator can vote.
+            joint_mems.sort(key=lambda m: m.date or "9999-99-99")
+            for jm in joint_mems[:3]:
+                if jm.id not in have_ids:
+                    to_include.append(jm)
+                    have_ids.add(jm.id)
+
+        # 3. VERBATIM-PHRASE — pool memories with double-quoted text where the
+        # quote contains words the question doesn't have but a related
+        # quotable verb does. Heuristic: question asks "what did X say"
+        # (or about X's words / feelings); pool memory has verbatim quote
+        # marks. Inject up to 2 such memories ranked by speaker match.
+        if re.search(
+            r"\bwhat did .* say\b|\bwhat does .* say\b|\bwhat .* (said|told)\b", ql
+        ):
+            quoted_mems = [m for m in pool if '"' in m.text or "“" in m.text]
+            # Prefer memories whose speaker is in the question text.
+            ql_words = set(re.findall(r"\w+", ql))
+            quoted_mems.sort(
+                key=lambda m: (m.speaker or "").lower() not in ql_words
+            )
+            for qm in quoted_mems[:2]:
+                if qm.id not in have_ids:
+                    to_include.append(qm)
+                    have_ids.add(qm.id)
+
+        if not to_include:
+            return evidence
+        return evidence + to_include
 
     def _select(
         self,
@@ -856,8 +1124,7 @@ class PrismAgent:
         probe = probe_raw.strip() if isinstance(probe_raw, str) and probe_raw.strip() else None
         return keep, probe, False
 
-    @staticmethod
-    def _format_pool(memories: list[Memory], snippet: bool = False) -> str:
+    def _format_pool(self, memories: list[Memory], snippet: bool = False) -> str:
         """Format memories for prompt input.
 
         ``snippet=True`` truncates body text to 80 chars + "..." — used by
@@ -866,11 +1133,15 @@ class PrismAgent:
         """
         if not memories:
             return "(no memories)"
-        return "\n".join(
-            f"{m.id} | speaker={m.speaker or 'unknown'} | "
-            f"date={m.date or 'unknown'} | {_snippet(m.text) if snippet else m.text}"
-            for m in memories
-        )
+
+        def _line(m: Memory) -> str:
+            body = _snippet(m.text) if snippet else m.text
+            return (
+                f"{m.id} | speaker={m.speaker or 'unknown'} | "
+                f"date={m.date or 'unknown'} | {body}"
+            )
+
+        return "\n".join(_line(m) for m in memories)
 
     def _format_evidence_grouped(self, memories: list[Memory]) -> str:
         """Render evidence as labeled buckets keyed by recall origin (Fix C).

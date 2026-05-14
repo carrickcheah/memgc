@@ -1,0 +1,6 @@
+=== Skipping ingest, using existing DB at /tmp/memgc-py-locomo1.db ===
+
+=== Running 81 questions through PRISM ===
+  [prism] [1;33m>>> answer: 'When Jon has lost his job as a banker?'[0m
+  [prism] analyzer (10.06s): 1 sub-Qs
+             - When did Gina and Jon say Jon was fired from his banker job?

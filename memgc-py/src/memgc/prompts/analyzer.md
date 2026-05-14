@@ -150,9 +150,33 @@ Pattern by question type:
     -> "What collaborations did X do for Y?"         (speakers=[X])
     -> "What special items/editions did X make for Y?" (speakers=[X])
 
+INTENT CLASSIFICATION (Fix #32) — classify the question into ONE of these labels:
+
+- "list": asks for multiple items in a category.
+    Examples: "What X has Y done?", "What activities / desserts / states /
+    martial arts / events / causes / friends...", "List all X", any "What X
+    [has/does/did]" where X is a plural noun and Y is the subject.
+- "duration": asks for an elapsed time between two events.
+    Examples: "How long did X take", "How many [months/years/days] between
+    X and Y", "From when did X start to when did Y happen".
+- "compare": asks for shared / joint state between two parties.
+    Examples: "What do A and B have in common", "Compare A and B",
+    "Describe A and B together", "What do A and B both do".
+- "verbatim": asks for someone's exact words / a direct quote.
+    Examples: "What did X say", "What were X's exact words",
+    "X's quote on Y".
+- "single_fact": everything else — when/where/who/why/which/what (single
+    answer). Default for any question not matching the above.
+
+The intent drives downstream routing: single_fact uses a lighter pipeline,
+list/duration/compare/verbatim use the full PRISM loop.
+
 Output JSON only:
-{{"sub_questions": [
+{{
+  "intent": "list|duration|compare|verbatim|single_fact",
+  "sub_questions": [
     {{"text": "...", "speakers": ["..."]}}
-]}}
+  ]
+}}
 
 Question: {question}

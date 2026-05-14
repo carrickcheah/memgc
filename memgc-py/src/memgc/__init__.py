@@ -12,7 +12,17 @@ Public API (5 methods):
 """
 
 from .memgc import MemGC
-from .schema import Answer, Memory, Status
+from .schema import Answer, Memory, Status, SweepStats
+from .sweep import DEFAULT_HALF_LIFE_DAYS, DEFAULT_THRESHOLD, ScoreWeights
 
-__version__ = "0.3.7"
-__all__ = ["Answer", "MemGC", "Memory", "Status"]
+__version__ = "0.4.0a1"  # 0.4 alpha — commit 2 of sweep-full rollout
+__all__ = [
+    "DEFAULT_HALF_LIFE_DAYS",
+    "DEFAULT_THRESHOLD",
+    "Answer",
+    "MemGC",
+    "Memory",
+    "ScoreWeights",
+    "Status",
+    "SweepStats",
+]

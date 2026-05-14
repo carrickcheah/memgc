@@ -1,0 +1,1966 @@
+=== Skipping ingest, using existing DB at /tmp/memgc-py-locomo1.db ===
+
+=== Running 81 questions through PRISM ===
+  [prism] [1;33m>>> answer: 'When Jon has lost his job as a banker?'[0m
+  [prism] analyzer (14.07s): 1 sub-Qs  intent=single_fact
+             - When did Jon lose his job as a banker?
+Loading weights:   0%|          | 0/391 [00:00<?, ?it/s]Loading weights: 100%|██████████| 391/391 [00:00<00:00, 75539.98it/s]
+Loading weights:   0%|          | 0/393 [00:00<?, ?it/s]Loading weights: 100%|██████████| 393/393 [00:00<00:00, 32647.29it/s]
+  [prism] reranker (0.9s): top-61 of 61
+  [prism] pool built (4.23s): 61 candidate memories
+  [prism] selector iter 1/3 (10.41s): keep=5 of 61
+  [prism]     kept: [Jon|2023-01-20] lost his job as a banker on January 19, 2023, which led him to decide to "take a shot at starting my
+  [prism]     kept: [Jon|2023-01-20] lost his job as a banker on January 19, 2023
+  [prism]     kept: [Jon|2023-01-20] said "I'm gonna take a shot at starting my own business" after losing his banker job on January 19, 
+  [prism]     kept: [Jon|2023-03-16] lost his job
+  [prism]     kept: [Jon|2023-02-08] said taking risks got him out of his secure 9-5 job as a banker
+  [prism] adder    iter 1/3 (3.68s): keep=5 (+0 new)
+  [prism] selector iter 2/3 (10.71s): keep=6 of 61
+  [prism]     kept: [Jon|2023-01-20] lost his job as a banker on January 19, 2023, which led him to decide to "take a shot at starting my
+  [prism]     kept: [Jon|2023-01-20] lost his job as a banker on January 19, 2023
+  [prism]     kept: [Jon|2023-01-20] said "I'm gonna take a shot at starting my own business" after losing his banker job on January 19, 
+  [prism]     kept: [Jon|2023-03-16] lost his job
+  [prism]     kept: [Jon|2023-02-08] said taking risks got him out of his secure 9-5 job as a banker
+  [prism]     ... +1 more
+  [prism] adder    iter 2/3 (4.55s): keep=6 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=6, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 6 memories passed to generator
+  [prism]              - [Jon|2023-01-20] lost his job as a banker on January 19, 2023, which led him to decide to "take a shot at s
+  [prism]              - [Jon|2023-01-20] lost his job as a banker on January 19, 2023
+  [prism]              - [Jon|2023-01-20] said "I'm gonna take a shot at starting my own business" after losing his banker job on Ja
+  [prism]              - [Jon|2023-03-16] lost his job
+  [prism]              - [Jon|2023-02-08] said taking risks got him out of his secure 9-5 job as a banker
+  [prism] generator (3.56s, n=3): 'January 19, 2023'
+  [prism]              cand[1]: 'January 19, 2023'
+  [prism]              cand[2]: 'January 19, 2023'
+  [prism]              cand[3]: 'January 19, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q01/81] [temporal  ] [CORRECT ✅] | overall=1/1 (100.0%) | in=33929 out=2486 | t=51.2s | gold='19 January, 2023' pred='January 19, 2023'[0m
+  [prism] [1;33m>>> answer: 'When Gina has lost her job at Door Dash?'[0m
+  [prism] analyzer (7.69s): 1 sub-Qs  intent=single_fact
+             - When did Gina lost her job at Door Dash?
+  [prism] entity filter: 1 ids from 2 question entities
+  [prism] reranker (0.3s): top-75 of 75
+  [prism] pool built (0.39s): 75 candidate memories
+  [prism] selector iter 1/3 (10.51s): keep=11 of 75
+  [prism]     kept: [Gina|2023-01-20] lost her job at Door Dash in January 2023
+  [prism]     kept: [Gina|2023-03-16] lost her job at Door Dash
+  [prism]     kept: [Gina|2023-03-16] said losing her job at Door Dash has made things tough
+  [prism]     kept: [Gina|2023-04-25] lost her job before starting her online clothing store
+  [prism]     kept: [Jon|2023-06-19] wanted to "make some awesome memories" with Gina at the grand opening on June 20, 2023
+  [prism]     ... +6 more
+  [prism] adder    iter 1/3 (6.04s): keep=9 (+0 new)
+  [prism] selector iter 2/3 (10.75s): keep=10 of 75
+  [prism]     kept: [Gina|2023-01-20] lost her job at Door Dash in January 2023
+  [prism]     kept: [Gina|2023-03-16] lost her job at Door Dash
+  [prism]     kept: [Gina|2023-03-16] said losing her job at Door Dash has made things tough
+  [prism]     kept: [Jon|2023-06-19] wanted to "make some awesome memories" with Gina at the grand opening on June 20, 2023
+  [prism]     kept: [Jon|2023-06-19] wanted Gina to be at the dance studio opening on June 20, 2023
+  [prism]     ... +5 more
+  [prism] adder    iter 2/3 (6.01s): keep=9 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=9, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 9 memories passed to generator
+  [prism]              - [Gina|2023-01-20] lost her job at Door Dash in January 2023
+  [prism]              - [Gina|2023-03-16] lost her job at Door Dash
+  [prism]              - [Gina|2023-03-16] said losing her job at Door Dash has made things tough
+  [prism]              - [Jon|2023-06-19] wanted to "make some awesome memories" with Gina at the grand opening on June 20, 2023
+  [prism]              - [Jon|2023-06-19] wanted Gina to be at the dance studio opening on June 20, 2023
+  [prism] generator (3.29s, n=3): 'January 2023'
+  [prism]              cand[1]: 'January 2023'
+  [prism]              cand[2]: 'January 2023'
+  [prism]              cand[3]: 'January 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q02/81] [temporal  ] [CORRECT ✅] | overall=2/2 (100.0%) | in=37408 out=2716 | t=44.7s | gold='January, 2023' pred='January 2023'[0m
+  [prism] [1;33m>>> answer: 'How do Jon and Gina both like to destress?'[0m
+  [prism] analyzer (15.05s): 7 sub-Qs  intent=compare
+             - What activities has Gina performed to destress?
+             - What activities has Jon performed to destress?
+             - What hobbies or activities has Gina performed?
+             - What hobbies or activities has Jon performed?
+             - What activities have Gina and Jon both performed to destress?
+             - What major decisions has Gina made to destress?
+             - What major decisions has Jon made to destress?
+  [prism] entity filter: 6 ids from 2 question entities
+  [prism] reranker (0.6s): top-150 of 150
+  [prism] pool built (0.82s): 150 candidate memories
+  [prism] selector iter 1/3 (7.99s): keep=9 of 150
+  [prism]     kept: [Gina|2023-01-29] told Jon to "dance it out" when he needs to destress
+  [prism]     kept: [Jon|2023-04-09] said dance has a special meaning to both Jon and Gina
+  [prism]     kept: [Gina|2023-04-03] uses dance as stress relief
+  [prism]     kept: [Gina|2023-01-20] described dance as her "go-to for stress relief"
+  [prism]     kept: [Gina|2023-05-11] described dance as her "stress fix"
+  [prism]     ... +4 more
+  [prism] adder    iter 1/3 (10.89s): keep=10 (+1 new)
+  [prism]     added: [Jon|2023-01-20] said going to a dance class with Gina "will be so much fun"
+  [prism] selector iter 2/3 (10.43s): keep=10 of 150
+  [prism]     kept: [Gina|2023-01-29] told Jon to "dance it out" when he needs to destress
+  [prism]     kept: [Jon|2023-04-09] said dance has a special meaning to both Jon and Gina
+  [prism]     kept: [Gina|2023-04-03] uses dance as stress relief
+  [prism]     kept: [Gina|2023-01-20] described dance as her "go-to for stress relief"
+  [prism]     kept: [Gina|2023-05-11] described dance as her "stress fix"
+  [prism]     ... +5 more
+  [prism] adder    iter 2/3 (11.0s): keep=10 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=10, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 12 memories passed to generator
+  [prism]              - [Gina|2023-01-29] told Jon to "dance it out" when he needs to destress
+  [prism]              - [Jon|2023-04-09] said dance has a special meaning to both Jon and Gina
+  [prism]              - [Gina|2023-04-03] uses dance as stress relief
+  [prism]              - [Gina|2023-01-20] described dance as her "go-to for stress relief"
+  [prism]              - [Gina|2023-05-11] described dance as her "stress fix"
+  [prism] generator (3.79s, n=7): 'by dancing'
+  [prism]              cand[1]: 'by dancing'
+  [prism]              cand[2]: 'by dancing'
+  [prism]              cand[3]: 'by dancing'
+  [prism]              cand[4]: 'by dancing'
+  [prism]              cand[5]: 'by dancing'
+  [prism]              cand[6]: 'by dancing'
+  [prism]              cand[7]: 'by dancing'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q03/81] [single-hop] [CORRECT ✅] | overall=3/3 (100.0%) | in=71467 out=4194 | t=60.0s | gold='by dancing' pred='by dancing'[0m
+  [prism] [1;33m>>> answer: 'What do Jon and Gina both have in common?'[0m
+  [prism] analyzer (15.39s): 8 sub-Qs  intent=compare
+             - What jobs has Gina had?
+             - What jobs has Jon had?
+             - Did Gina lost her job or get fired?
+             - Did Jon lost her job or get fired?
+             - What business or store did Gina started business?
+             - What business or store did Jon started business?
+             - Where has Gina moved?
+             - Where has Jon moved?
+  [prism] entity filter: 6 ids from 2 question entities
+  [prism] reranker (0.7s): top-150 of 150
+  [prism] pool built (0.99s): 150 candidate memories
+  [prism] selector iter 1/3 (20.11s): keep=12 of 150
+  [prism]     kept: [Jon and Gina|2023-02-01] are pursuing dream ventures, with Jon working toward a dance studio and Gina working on her clothing
+  [prism]     kept: [Gina|2023-06-13] described Jon as starting his own business
+  [prism]     kept: [Jon and Gina|2023-06-19] decided to make memories at Jon's grand opening on June 20, 2023, with Gina saying "make some great 
+  [prism]     kept: [Gina|2023-06-19] said Jon had put a lot of work into his dance studio
+  [prism]     kept: [Gina|2023-01-29] owns her own clothing store
+  [prism]     ... +7 more
+  [prism] adder    iter 1/3 (11.21s): keep=12 (+0 new)
+  [prism] probe    iter 1/3 (0.1s): 'Jon lost job fired before dance studio' -> +2 new memories
+  [prism]     probed: [Jon|2023-03-16] lost his job
+  [prism]     probed: [Gina|2023-02-08] believes Jon can make his dance studio work
+  [prism] selector iter 2/3 (10.9s): keep=7 of 152
+  [prism]     kept: [Jon and Gina|2023-02-01] are pursuing dream ventures, with Jon working toward a dance studio and Gina working on her clothing
+  [prism]     kept: [Gina|2023-01-29] owns her own clothing store
+  [prism]     kept: [Gina|2023-04-25] lost her job before starting her online clothing store
+  [prism]     kept: [Gina|2023-04-25] losing her job caused her to want to "take control of my own destiny" by starting an online clothing
+  [prism]     kept: [Jon|2023-03-16] lost his job
+  [prism]     ... +2 more
+  [prism] adder    iter 2/3 (18.33s): keep=8 (+1 new)
+  [prism]     added: [Gina|2023-06-13] described Jon as starting his own business
+  [prism] selector iter 3/3 (9.32s): keep=8 of 152
+  [prism]     kept: [Jon and Gina|2023-02-01] are pursuing dream ventures, with Jon working toward a dance studio and Gina working on her clothing
+  [prism]     kept: [Gina|2023-01-29] owns her own clothing store
+  [prism]     kept: [Gina|2023-04-25] lost her job before starting her online clothing store
+  [prism]     kept: [Gina|2023-04-25] losing her job caused her to want to "take control of my own destiny" by starting an online clothing
+  [prism]     kept: [Gina|2023-06-16] lost her job, which led to becoming an entrepreneur
+  [prism]     ... +3 more
+  [prism] adder    iter 3/3 (14.51s): keep=7 (+0 new)
+  [prism] evidence: 9 memories passed to generator
+  [prism]              - [Jon and Gina|2023-02-01] are pursuing dream ventures, with Jon working toward a dance studio and Gina working on he
+  [prism]              - [Gina|2023-06-13] described Jon as starting his own business
+  [prism]              - [Jon and Gina|2023-01-20] both favor contemporary dance
+  [prism]              - [Gina|2023-01-29] owns her own clothing store
+  [prism]              - [Gina|2023-04-25] lost her job before starting her online clothing store
+  [prism] generator (8.88s, n=7): 'Both lost their jobs and started their own businesses.'
+  [prism]              cand[1]: 'Both lost their jobs and started their own businesses.'
+  [prism]              cand[2]: 'Both lost their jobs and started their own businesses.'
+  [prism]              cand[3]: 'Both lost their jobs and started their own businesses.'
+  [prism]              cand[4]: 'Both lost their jobs and started their own businesses.'
+  [prism]              cand[5]: 'Both lost their jobs and started their own businesses.'
+  [prism]              cand[6]: 'Both lost their jobs and started their own businesses.'
+  [prism]              cand[7]: 'Both lost their jobs and started or pursued their own businesses/dream ventures; they also both favo'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q04/81] [multi-hop ] [CORRECT ✅] | overall=4/4 (100.0%) | in=90772 out=7952 | t=112.2s | gold='They lost their jobs and decided to start their own businesses.' pred='Both lost their jobs and started their own businesses.'[0m
+  [prism] [1;33m>>> answer: 'Why did Jon decide to start his dance studio?'[0m
+  [prism] analyzer (9.98s): 5 sub-Qs  intent=single_fact
+             - What jobs did Jon have before he started business?
+             - Was Jon fired before he started business?
+             - Did Jon perform before he started business?
+             - Did Jon move before he started business?
+             - What store or business did Jon started business as?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.3s): top-110 of 110
+  [prism] pool built (0.46s): 110 candidate memories
+  [prism] selector iter 1/3 (10.56s): keep=8 of 110
+  [prism]     kept: [Jon|2023-01-20] lost his job as a banker on January 19, 2023, which led him to decide to "take a shot at starting my
+  [prism]     kept: [Jon|2023-05-11] losing his job gave him the push to decide to "finally start my dream business: my own dance studio"
+  [prism]     kept: [Jon|2023-04-09] losing his job led him to decide to "do what I love" by making his dance studio work
+  [prism]     kept: [Jon|2023-01-20] is starting a dance studio because he is passionate about dancing and wants to share dancing with ot
+  [prism]     kept: [Jon|2023-01-20] wants to start a dance studio so he can "teach others the joy that dancing brings me"
+  [prism]     ... +3 more
+  [prism] adder    iter 1/3 (10.75s): keep=8 (+0 new)
+  [prism] probe    iter 1/3 (0.06s): 'Jon moved relocated before starting dance studio' -> +1 new memories
+  [prism]     probed: [Gina|2023-04-25] lost her job before starting her online clothing store
+  [prism] selector iter 2/3 (10.89s): keep=8 of 111
+  [prism]     kept: [Jon|2023-01-20] lost his job as a banker on January 19, 2023, which led him to decide to "take a shot at starting my
+  [prism]     kept: [Jon|2023-05-11] losing his job gave him the push to decide to "finally start my dream business: my own dance studio"
+  [prism]     kept: [Jon|2023-04-09] losing his job led him to decide to "do what I love" by making his dance studio work
+  [prism]     kept: [Jon|2023-01-20] is starting a dance studio because he is passionate about dancing and wants to share dancing with ot
+  [prism]     kept: [Jon|2023-01-20] wants to start a dance studio so he can "teach others the joy that dancing brings me"
+  [prism]     ... +3 more
+  [prism] adder    iter 2/3 (7.01s): keep=8 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=8, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 8 memories passed to generator
+  [prism]              - [Jon|2023-01-20] is starting a dance studio because he is passionate about dancing and wants to share danci
+  [prism]              - [Jon|2023-05-11] started his dream business, his own dance studio
+  [prism]              - [Jon|2023-05-11] losing his job gave him the push to decide to "finally start my dream business: my own dan
+  [prism]              - [Jon|2023-01-20] wants to start a dance studio so he can "teach others the joy that dancing brings me"
+  [prism]              - [Jon|2023-04-09] losing his job led him to decide to "do what I love" by making his dance studio work
+  [prism] generator (4.46s, n=3): 'Because he lost his job, was passionate about dancing, and wanted to share the joy of dancing with others.'
+  [prism]              cand[1]: 'Because he lost his job, loved dancing, and wanted to share the joy of dancing with others.'
+  [prism]              cand[2]: 'Because he lost his job, loved dancing, and wanted to share the joy of dancing with others.'
+  [prism]              cand[3]: 'Because he lost his job, was passionate about dancing, and wanted to share the joy of dancing with o'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q05/81] [single-hop] [CORRECT ✅] | overall=5/5 (100.0%) | in=47126 out=3657 | t=56.0s | gold='He lost his job and decided to start his own business to share his passion.' pred='Because he lost his job, was passionate about dancing, and wanted to share the joy of dancing with o'[0m
+  [prism] [1;33m>>> answer: 'What Jon thinks the ideal dance studio should look like?'[0m
+  [prism] analyzer (15.46s): 5 sub-Qs  intent=single_fact
+             - Where does Jon think the ideal dance studio should be located?
+             - What flooring does Jon think the ideal dance studio should have?
+             - What lighting does Jon think the ideal dance studio should have?
+             - What equipment does Jon think the ideal dance studio should have?
+             - What size does Jon think the ideal dance studio should be?
+  [prism] reranker (0.3s): top-103 of 103
+  [prism] pool built (0.47s): 103 candidate memories
+  [prism] selector iter 1/3 (11.51s): keep=14 of 103
+  [prism]     kept: [Jon|2023-01-29] has been picturing how different spaces would look for his dance studio
+  [prism]     kept: [Jon|2023-01-29] has been looking at different places for his dance studio
+  [prism]     kept: [Jon|2023-02-04] is determined to find the right dance studio location
+  [prism]     kept: [Jon|2023-01-29] needs a good dance floor for his dance studio
+  [prism]     kept: [Jon|2023-01-29] is "on the hunt" for the ideal spot for his dance studio
+  [prism]     ... +9 more
+  [prism] adder    iter 1/3 (9.32s): keep=14 (+0 new)
+  [prism] probe    iter 1/3 (0.06s): "Jon's ideal dance studio lighting and equipment" -> +1 new memories
+  [prism]     probed: [Jon|2023-01-29] found a potential dance studio space with great natural light
+  [prism] selector iter 2/3 (12.43s): keep=12 of 104
+  [prism]     kept: [Jon|2023-01-29] has been picturing how different spaces would look for his dance studio
+  [prism]     kept: [Jon|2023-01-29] needs a good dance floor for his dance studio
+  [prism]     kept: [Gina|2023-01-29] said Marley flooring is perfect for Jon’s dance studio
+  [prism]     kept: [Jon|2023-01-29] wants to check the size of the potential dance studio space before deciding
+  [prism]     kept: [Gina|2023-01-20] said "you can't deny that view" about Jon's ideal dance studio by the water
+  [prism]     ... +7 more
+  [prism] adder    iter 2/3 (11.16s): keep=12 (+0 new)
+  [prism] probe    iter 2/3 (0.06s): 'Jon ideal dance studio spacious mirrors sound system' -> +0 new memories
+  [prism] selector iter 3/3 (10.28s): keep=8 of 104
+  [prism]     kept: [Jon|2023-01-29] needs a good dance floor for his dance studio
+  [prism]     kept: [Gina|2023-01-29] said Marley flooring is perfect for Jon’s dance studio
+  [prism]     kept: [Jon|2023-01-29] wants to check the size of the potential dance studio space before deciding
+  [prism]     kept: [Gina|2023-01-20] said "you can't deny that view" about Jon's ideal dance studio by the water
+  [prism]     kept: [Jon|2023-01-20] his ideal dance studio is by the water
+  [prism]     ... +3 more
+  [prism] adder    iter 3/3 (11.3s): keep=8 (+0 new)
+  [prism] evidence: 8 memories passed to generator
+  [prism]              - [Jon|2023-01-29] needs a good dance floor for his dance studio
+  [prism]              - [Gina|2023-01-29] said Marley flooring is perfect for Jon’s dance studio
+  [prism]              - [Jon|2023-01-29] wants to check the size of the potential dance studio space before deciding
+  [prism]              - [Gina|2023-01-20] said "you can't deny that view" about Jon's ideal dance studio by the water
+  [prism]              - [Jon|2023-01-20] his ideal dance studio is by the water
+  [prism] generator (9.14s, n=3): 'By the water, with great natural light and a good dance floor, likely Marley flooring.'
+  [prism]              cand[1]: 'By the water, with great natural light and a good Marley dance floor.'
+  [prism]              cand[2]: 'By the water, with great natural light and a good dance floor, likely Marley flooring.'
+  [prism]              cand[3]: 'By the water, with great natural light and good Marley flooring.'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q06/81] [multi-hop ] [CORRECT ✅] | overall=6/6 (100.0%) | in=60194 out=6229 | t=93.9s | gold='By the water, with natural light and Marley flooring' pred='By the water, with great natural light and a good dance floor, likely Marley flooring.'[0m
+  [prism] [1;33m>>> answer: "When is Jon's group performing at a festival?"[0m
+  [prism] analyzer (8.98s): 1 sub-Qs  intent=single_fact
+             - When is Gina and Jon's group performing at a festival?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.2s): top-66 of 66
+  [prism] pool built (0.33s): 66 candidate memories
+  [prism] selector iter 1/3 (9.67s): keep=5 of 66
+  [prism]     kept: [Jon|2023-01-20] his dancers are performing at the nearby festival in February 2023
+  [prism]     kept: [Jon|2023-01-20] said "Can't wait!" about performing choreography at a nearby festival in February 2023
+  [prism]     kept: [Jon|2023-01-20] said he is glad to be part of the nearby festival performance in February 2023
+  [prism]     kept: [Jon|2023-01-20] is finishing up choreography to perform at a nearby festival in February 2023
+  [prism]     kept: [Jon|2023-01-20] his dancers have been practicing hard for the nearby festival in February 2023
+  [prism] adder    iter 1/3 (3.4s): keep=4 (+0 new)
+  [prism] selector iter 2/3 (10.67s): keep=7 of 66
+  [prism]     kept: [Jon|2023-01-20] his dancers are performing at the nearby festival in February 2023
+  [prism]     kept: [Jon|2023-01-20] said "Can't wait!" about performing choreography at a nearby festival in February 2023
+  [prism]     kept: [Jon|2023-01-20] said he is glad to be part of the nearby festival performance in February 2023
+  [prism]     kept: [Jon|2023-01-20] is finishing up choreography to perform at a nearby festival in February 2023
+  [prism]     kept: [Jon|2023-01-20] his dancers have been practicing hard for the nearby festival in February 2023
+  [prism]     ... +2 more
+  [prism] adder    iter 2/3 (5.94s): keep=7 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=7, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 7 memories passed to generator
+  [prism]              - [Gina|2023-01-20] said she "Can't wait to see them rock the festival" about Jon's dancers performing in Febr
+  [prism]              - [Jon|2023-01-20] his dancers are performing at the nearby festival in February 2023
+  [prism]              - [Jon|2023-01-20] said "Can't wait!" about performing choreography at a nearby festival in February 2023
+  [prism]              - [Jon|2023-01-20] said he is glad to be part of the nearby festival performance in February 2023
+  [prism]              - [Jon|2023-01-20] is finishing up choreography to perform at a nearby festival in February 2023
+  [prism] generator (2.87s, n=3): 'February 2023'
+  [prism]              cand[1]: 'February 2023'
+  [prism]              cand[2]: 'February 2023'
+  [prism]              cand[3]: 'February 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q07/81] [temporal  ] [CORRECT ✅] | overall=7/7 (100.0%) | in=35404 out=2195 | t=41.9s | gold='February, 2023' pred='February 2023'[0m
+  [prism] [1;33m>>> answer: 'When did Gina launch an ad campaign for her store?'[0m
+  [prism] analyzer (8.19s): 1 sub-Qs  intent=single_fact
+             - When did Gina launch an ad campaign for her store?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.2s): top-75 of 75
+  [prism] pool built (0.33s): 75 candidate memories
+  [prism] selector iter 1/3 (9.54s): keep=5 of 75
+  [prism]     kept: [Gina|2023-01-29] launched an ad campaign for her clothing store to grow the business
+  [prism]     kept: [Gina|2023-02-04] said her store is doing great on February 4, 2023
+  [prism]     kept: [Jon|2023-06-19] wanted to "make some awesome memories" with Gina at the grand opening on June 20, 2023
+  [prism]     kept: [Jon|2023-06-19] wanted Gina to be at the dance studio opening on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] was "so pumped" for Jon's dance studio launch on June 20, 2023
+  [prism] adder    iter 1/3 (5.9s): keep=5 (+0 new)
+  [prism] selector iter 2/3 (10.0s): keep=5 of 75
+  [prism]     kept: [Gina|2023-01-29] launched an ad campaign for her clothing store to grow the business
+  [prism]     kept: [Gina|2023-02-04] said her store is doing great on February 4, 2023
+  [prism]     kept: [Jon|2023-06-19] wanted to "make some awesome memories" with Gina at the grand opening on June 20, 2023
+  [prism]     kept: [Jon|2023-06-19] wanted Gina to be at the dance studio opening on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] was "so pumped" for Jon's dance studio launch on June 20, 2023
+  [prism] adder    iter 2/3 (4.89s): keep=4 (+0 new)
+  [prism] selector iter 3/3 (7.13s): keep=5 of 75
+  [prism]     kept: [Gina|2023-01-29] launched an ad campaign for her clothing store to grow the business
+  [prism]     kept: [Gina|2023-02-04] said her store is doing great on February 4, 2023
+  [prism]     kept: [Jon|2023-06-19] wanted to "make some awesome memories" with Gina at the grand opening on June 20, 2023
+  [prism]     kept: [Jon|2023-06-19] wanted Gina to be at the dance studio opening on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] was "so pumped" for Jon's dance studio launch on June 20, 2023
+  [prism] adder    iter 3/3 (4.82s): keep=5 (+0 new)
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Gina|2023-01-29] launched an ad campaign for her clothing store to grow the business
+  [prism]              - [Gina|2023-02-04] said her store is doing great on February 4, 2023
+  [prism]              - [Jon|2023-06-19] wanted to "make some awesome memories" with Gina at the grand opening on June 20, 2023
+  [prism]              - [Jon|2023-06-19] wanted Gina to be at the dance studio opening on June 20, 2023
+  [prism]              - [Gina|2023-06-19] was "so pumped" for Jon's dance studio launch on June 20, 2023
+  [prism] generator (3.12s, n=3): 'January 29, 2023'
+  [prism]              cand[1]: 'January 29, 2023'
+  [prism]              cand[2]: 'January 29, 2023'
+  [prism]              cand[3]: 'January 29, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q08/81] [temporal  ] [CORRECT ✅] | overall=8/8 (100.0%) | in=47140 out=3009 | t=53.9s | gold='29 January, 2023' pred='January 29, 2023'[0m
+  [prism] [1;33m>>> answer: 'When was Jon in Paris?'[0m
+  [prism] analyzer (10.47s): 1 sub-Qs  intent=single_fact
+             - When did Gina and Jon traveled to Paris?
+  [prism] entity filter: 5 ids from 2 question entities
+  [prism] reranker (0.2s): top-66 of 66
+  [prism] pool built (0.3s): 66 candidate memories
+  [prism] selector iter 1/3 (9.94s): keep=7 of 66
+  [prism]     kept: [Jon|2023-01-29] went to Paris on January 28, 2023
+  [prism]     kept: [Jon|2023-01-29] said Paris "was sooo cool" after visiting on January 28, 2023
+  [prism]     kept: [Gina|2023-06-19] planned to see Jon on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] believed Jon's short trip to Rome in June 2023 would help him concentrate on his business
+  [prism]     kept: [Gina|2023-06-19] said Jon's dance studio opening on June 20, 2023 was "gonna be a blast"
+  [prism]     ... +2 more
+  [prism] adder    iter 1/3 (7.68s): keep=7 (+0 new)
+  [prism] selector iter 2/3 (11.37s): keep=7 of 66
+  [prism]     kept: [Jon|2023-01-29] went to Paris on January 28, 2023
+  [prism]     kept: [Jon|2023-01-29] said Paris "was sooo cool" after visiting on January 28, 2023
+  [prism]     kept: [Gina|2023-06-19] planned to see Jon on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] believed Jon's short trip to Rome in June 2023 would help him concentrate on his business
+  [prism]     kept: [Gina|2023-06-19] said Jon's dance studio opening on June 20, 2023 was "gonna be a blast"
+  [prism]     ... +2 more
+  [prism] adder    iter 2/3 (6.35s): keep=7 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=7, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 7 memories passed to generator
+  [prism]              - [Gina|2023-06-19] planned to see Jon on June 20, 2023
+  [prism]              - [Gina|2023-06-19] believed Jon's short trip to Rome in June 2023 would help him concentrate on his business
+  [prism]              - [Jon|2023-01-29] went to Paris on January 28, 2023
+  [prism]              - [Jon|2023-01-29] said Paris "was sooo cool" after visiting on January 28, 2023
+  [prism]              - [Gina|2023-06-19] said Jon's dance studio opening on June 20, 2023 was "gonna be a blast"
+  [prism] generator (3.68s, n=3): 'January 28, 2023'
+  [prism]              cand[1]: 'January 28, 2023'
+  [prism]              cand[2]: 'January 28, 2023'
+  [prism]              cand[3]: 'January 28, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q09/81] [temporal  ] [CORRECT ✅] | overall=9/9 (100.0%) | in=35556 out=2872 | t=49.8s | gold='28 January 2023' pred='January 28, 2023'[0m
+  [prism] [1;33m>>> answer: 'Which city have both Jean and John visited?'[0m
+  [prism] analyzer (9.25s): 6 sub-Qs  intent=compare
+             - What city has Gina traveled to?
+             - What city has Gina and Jon traveled to?
+             - Has Gina traveled to Paris?
+             - Has Gina and Jon traveled to Paris?
+             - Has Gina traveled to Rome?
+             - Has Gina and Jon traveled to Rome?
+  [prism] reranker (0.5s): top-150 of 150
+  [prism] pool built (0.75s): 150 candidate memories
+  [prism] selector iter 1/3 (11.17s): keep=5 of 150
+  [prism]     kept: [Gina|2023-06-19] believed Jon's short trip to Rome in June 2023 would help him concentrate on his business
+  [prism]     kept: [Gina|2023-01-29] has been to Rome once
+  [prism]     kept: [Gina|2023-01-29] has never had a chance to visit Paris
+  [prism]     kept: [Jon|2023-01-29] said Paris "was sooo cool" after visiting on January 28, 2023
+  [prism]     kept: [Gina|2023-07-21] told Jon, "Rome wasn't built in a day so keep pushing on!"
+  [prism] adder    iter 1/3 (5.55s): keep=5 (+0 new)
+  [prism] selector iter 2/3 (9.53s): keep=5 of 150
+  [prism]     kept: [Gina|2023-06-19] believed Jon's short trip to Rome in June 2023 would help him concentrate on his business
+  [prism]     kept: [Gina|2023-01-29] has been to Rome once
+  [prism]     kept: [Gina|2023-01-29] has never had a chance to visit Paris
+  [prism]     kept: [Jon|2023-01-29] said Paris "was sooo cool" after visiting on January 28, 2023
+  [prism]     kept: [Gina|2023-07-21] told Jon, "Rome wasn't built in a day so keep pushing on!"
+  [prism] adder    iter 2/3 (5.82s): keep=5 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=5, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 8 memories passed to generator
+  [prism]              - [Gina|2023-06-19] believed Jon's short trip to Rome in June 2023 would help him concentrate on his business
+  [prism]              - [Gina|2023-07-21] told Jon, "Rome wasn't built in a day so keep pushing on!"
+  [prism]              - [Gina|2023-01-29] has been to Rome once
+  [prism]              - [Gina|2023-01-29] has never had a chance to visit Paris
+  [prism]              - [Jon|2023-01-29] said Paris "was sooo cool" after visiting on January 28, 2023
+  [prism] generator (4.88s, n=7): 'Rome'
+  [prism]              cand[1]: 'Rome'
+  [prism]              cand[2]: 'Rome'
+  [prism]              cand[3]: 'Rome'
+  [prism]              cand[4]: 'Rome'
+  [prism]              cand[5]: 'Rome'
+  [prism]              cand[6]: 'Rome'
+  [prism]              cand[7]: 'Rome'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q10/81] [multi-hop ] [CORRECT ✅] | overall=10/10 (100.0%) | in=69715 out=3156 | t=47.0s | gold='Rome' pred='Rome'[0m
+  [prism] [1;33m>>> answer: 'When did Gina team up with a local artist for some cool designs?'[0m
+  [prism] analyzer (41.01s): 1 sub-Qs  intent=single_fact
+             - When did Gina team up with a local artist for cool designs for her store?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.3s): top-75 of 75
+  [prism] pool built (0.42s): 75 candidate memories
+  [prism] selector iter 1/3 (10.55s): keep=7 of 75
+  [prism]     kept: [Gina|2023-02-08] worked with a local artist to make the cool designs happen
+  [prism]     kept: [Gina|2023-02-08] teamed up with a local artist for cool designs for her online store
+  [prism]     kept: [Gina|2023-02-08] got the idea from a fashion magazine and noticed there were not many similar designs, which led her 
+  [prism]     kept: [Gina|2023-02-08] got the idea for her cool designs from a fashion magazine
+  [prism]     kept: [Gina|2023-02-08] noticed there was not much around like the cool designs she wanted
+  [prism]     ... +2 more
+  [prism] adder    iter 1/3 (6.19s): keep=7 (+0 new)
+  [prism] selector iter 2/3 (11.02s): keep=5 of 75
+  [prism]     kept: [Gina|2023-02-08] worked with a local artist to make the cool designs happen
+  [prism]     kept: [Gina|2023-02-08] teamed up with a local artist for cool designs for her online store
+  [prism]     kept: [Gina|2023-02-08] got the idea from a fashion magazine and noticed there were not many similar designs, which led her 
+  [prism]     kept: [Jon|2023-06-19] wanted to "make some awesome memories" with Gina at the grand opening on June 20, 2023
+  [prism]     kept: [Gina|2023-05-11] described her design internship interview on May 10, 2023 as "so cool"
+  [prism] adder    iter 2/3 (4.86s): keep=5 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=5, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Gina|2023-02-08] worked with a local artist to make the cool designs happen
+  [prism]              - [Gina|2023-02-08] teamed up with a local artist for cool designs for her online store
+  [prism]              - [Gina|2023-02-08] got the idea from a fashion magazine and noticed there were not many similar designs, whic
+  [prism]              - [Jon|2023-06-19] wanted to "make some awesome memories" with Gina at the grand opening on June 20, 2023
+  [prism]              - [Gina|2023-05-11] described her design internship interview on May 10, 2023 as "so cool"
+  [prism] generator (3.86s, n=3): 'February 8, 2023'
+  [prism]              cand[1]: 'February 8, 2023'
+  [prism]              cand[2]: 'February 8, 2023'
+  [prism]              cand[3]: 'February 8, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q11/81] [temporal  ] [CORRECT ✅] | overall=11/11 (100.0%) | in=36813 out=2300 | t=77.9s | gold='February, 2023' pred='February 8, 2023'[0m
+  [prism] [1;33m>>> answer: 'When did Gina get her tattoo?'[0m
+  [prism] analyzer (10.71s): 1 sub-Qs  intent=single_fact
+             - When did Gina get her tattoo?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.2s): top-75 of 75
+  [prism] pool built (0.34s): 75 candidate memories
+  [prism] selector iter 1/3 (9.77s): keep=11 of 75
+  [prism]     kept: [Gina|2023-02-08] got her tattoo a few years ago
+  [prism]     kept: [Gina|2023-02-08] made a tattoo to remind herself about the quote that kept her positive through tough times
+  [prism]     kept: [Gina|2023-02-08] said her tattoo reminds her to express herself
+  [prism]     kept: [Gina|2023-02-08] said her tattoo reminds her to follow her passions
+  [prism]     kept: [Gina|2023-02-08] said her tattoo stands for freedom
+  [prism]     ... +6 more
+  [prism] adder    iter 1/3 (7.04s): keep=11 (+0 new)
+  [prism] selector iter 2/3 (7.85s): keep=11 of 75
+  [prism]     kept: [Gina|2023-02-08] got her tattoo a few years ago
+  [prism]     kept: [Gina|2023-02-08] made a tattoo to remind herself about the quote that kept her positive through tough times
+  [prism]     kept: [Gina|2023-02-08] said her tattoo reminds her to express herself
+  [prism]     kept: [Gina|2023-02-08] said her tattoo reminds her to follow her passions
+  [prism]     kept: [Gina|2023-02-08] said her tattoo stands for freedom
+  [prism]     ... +6 more
+  [prism] adder    iter 2/3 (6.11s): keep=10 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=10, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 10 memories passed to generator
+  [prism]              - [Gina|2023-02-08] got her tattoo a few years ago
+  [prism]              - [Gina|2023-02-08] made a tattoo to remind herself about the quote that kept her positive through tough times
+  [prism]              - [Jon|2023-06-19] wanted Gina to be at the dance studio opening on June 20, 2023
+  [prism]              - [Gina|2023-02-08] said her tattoo reminds her to express herself
+  [prism]              - [Gina|2023-02-08] said her tattoo reminds her to follow her passions
+  [prism] generator (2.93s, n=3): 'A few years ago'
+  [prism]              cand[1]: 'A few years ago'
+  [prism]              cand[2]: 'A few years ago'
+  [prism]              cand[3]: 'A few years ago'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q12/81] [temporal  ] [CORRECT ✅] | overall=12/12 (100.0%) | in=37402 out=2895 | t=44.8s | gold='A few years ago' pred='A few years ago'[0m
+  [prism] [1;33m>>> answer: 'When did Jon start to go to the gym?'[0m
+  [prism] analyzer (9.22s): 1 sub-Qs  intent=single_fact
+             - When did Jon start going to the gym?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.2s): top-62 of 62
+  [prism] pool built (0.33s): 62 candidate memories
+  [prism] selector iter 1/3 (6.79s): keep=6 of 62
+  [prism]     kept: [Jon|2023-03-16] started hitting the gym in March 2023 to stay on track with his venture
+  [prism]     kept: [Jon|2023-03-16] said his gym and venture balance is going well
+  [prism]     kept: [Jon|2023-03-16] said he has to figure out how to balance the gym and his venture
+  [prism]     kept: [Gina|2023-06-19] said Jon earned the chance to enjoy the dance studio opening on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] told Jon to enjoy the "good feels" at the dance studio opening on June 20, 2023
+  [prism]     ... +1 more
+  [prism] adder    iter 1/3 (4.08s): keep=6 (+0 new)
+  [prism] selector iter 2/3 (7.21s): keep=6 of 62
+  [prism]     kept: [Jon|2023-03-16] started hitting the gym in March 2023 to stay on track with his venture
+  [prism]     kept: [Jon|2023-03-16] said his gym and venture balance is going well
+  [prism]     kept: [Jon|2023-03-16] said he has to figure out how to balance the gym and his venture
+  [prism]     kept: [Gina|2023-06-19] said Jon earned the chance to enjoy the dance studio opening on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] told Jon to enjoy the "good feels" at the dance studio opening on June 20, 2023
+  [prism]     ... +1 more
+  [prism] adder    iter 2/3 (4.21s): keep=6 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=6, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 6 memories passed to generator
+  [prism]              - [Jon|2023-03-16] started hitting the gym in March 2023 to stay on track with his venture
+  [prism]              - [Gina|2023-06-19] said Jon earned the chance to enjoy the dance studio opening on June 20, 2023
+  [prism]              - [Gina|2023-06-19] told Jon to enjoy the "good feels" at the dance studio opening on June 20, 2023
+  [prism]              - [Gina|2023-06-19] told Jon to "savor it" at the dance studio opening on June 20, 2023
+  [prism]              - [Jon|2023-03-16] said his gym and venture balance is going well
+  [prism] generator (2.96s, n=3): 'March 2023'
+  [prism]              cand[1]: 'March 2023'
+  [prism]              cand[2]: 'March 2023'
+  [prism]              cand[3]: 'March 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q13/81] [temporal  ] [CORRECT ✅] | overall=13/13 (100.0%) | in=34592 out=2230 | t=34.8s | gold='March, 2023' pred='March 2023'[0m
+  [prism] [1;33m>>> answer: 'When did Gina open her online clothing store?'[0m
+  [prism] analyzer (10.06s): 1 sub-Qs  intent=single_fact
+             - When did Gina open her online clothing store?
+  [prism] entity filter: 8 ids from 2 question entities
+  [prism] reranker (0.2s): top-69 of 69
+  [prism] pool built (0.32s): 69 candidate memories
+  [prism] selector iter 1/3 (27.28s): keep=9 of 69
+  [prism]     kept: [Gina|2023-03-16] opened her online clothes store
+  [prism]     kept: [Gina|2023-06-16] opened an online clothing store
+  [prism]     kept: [Gina|2023-04-25] started her own online clothing store not so long ago
+  [prism]     kept: [Gina|2023-04-25] described starting her online clothing store as a tough journey
+  [prism]     kept: [Gina|2023-04-25] described starting her online clothing store as very rewarding
+  [prism]     ... +4 more
+  [prism] adder    iter 1/3 (7.43s): keep=9 (+0 new)
+  [prism] selector iter 2/3 (19.21s): keep=9 of 69
+  [prism]     kept: [Gina|2023-03-16] opened her online clothes store
+  [prism]     kept: [Gina|2023-06-16] opened an online clothing store
+  [prism]     kept: [Gina|2023-04-25] started her own online clothing store not so long ago
+  [prism]     kept: [Gina|2023-04-25] described starting her online clothing store as a tough journey
+  [prism]     kept: [Gina|2023-04-25] described starting her online clothing store as very rewarding
+  [prism]     ... +4 more
+  [prism] adder    iter 2/3 (8.33s): keep=9 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=9, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 9 memories passed to generator
+  [prism]              - [Gina|2023-03-16] opened her online clothes store
+  [prism]              - [Gina|2023-06-16] opened an online clothing store
+  [prism]              - [Gina|2023-04-25] started her own online clothing store not so long ago
+  [prism]              - [Jon|2023-06-19] wanted to "make some awesome memories" with Gina at the grand opening on June 20, 2023
+  [prism]              - [Jon|2023-06-19] looked forward to enjoying the dance studio opening moment with Gina on June 20, 2023
+  [prism] generator (6.16s, n=3): 'March 16, 2023'
+  [prism]              cand[1]: 'March 16, 2023'
+  [prism]              cand[2]: 'March 16, 2023'
+  [prism]              cand[3]: 'March 16, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q14/81] [temporal  ] [CORRECT ✅] | overall=14/14 (100.0%) | in=36330 out=5311 | t=78.8s | gold='16 March, 2023' pred='March 16, 2023'[0m
+  [prism] [1;33m>>> answer: "When did Jon start expanding his studio's social media presence?"[0m
+  [prism] analyzer (8.68s): 1 sub-Qs  intent=single_fact
+             - When did Jon start expanding his studio's social media presence after he started
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.2s): top-58 of 58
+  [prism] pool built (0.31s): 58 candidate memories
+  [prism] selector iter 1/3 (11.57s): keep=12 of 58
+  [prism]     kept: [Jon|2023-04-03] is expanding his dance studio's social media presence
+  [prism]     kept: [Gina|2023-04-03] said Jon's studio is expanding
+  [prism]     kept: [Jon|2023-06-16] posted some of his dance videos on social media
+  [prism]     kept: [Jon|2023-06-16] started following Gina's advice about social media marketing
+  [prism]     kept: [Gina|2023-06-16] advised Jon to use social media channels for marketing
+  [prism]     ... +7 more
+  [prism] adder    iter 1/3 (7.1s): keep=12 (+0 new)
+  [prism] selector iter 2/3 (10.95s): keep=10 of 58
+  [prism]     kept: [Jon|2023-04-03] is expanding his dance studio's social media presence
+  [prism]     kept: [Gina|2023-04-03] said Jon's studio is expanding
+  [prism]     kept: [Jon|2023-06-16] posted some of his dance videos on social media
+  [prism]     kept: [Jon|2023-06-16] started following Gina's advice about social media marketing
+  [prism]     kept: [Gina|2023-06-16] advised Jon to use social media channels for marketing
+  [prism]     ... +5 more
+  [prism] adder    iter 2/3 (5.42s): keep=10 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=10, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 10 memories passed to generator
+  [prism]              - [Gina|2023-04-03] said Jon's studio is expanding
+  [prism]              - [Jon|2023-04-03] is expanding his dance studio's social media presence
+  [prism]              - [Gina|2023-06-16] advised Jon to use social media channels for marketing
+  [prism]              - [Gina and Jon|2023-07-21] decided to collaborate on managing Jon's social media accounts
+  [prism]              - [Gina|2023-06-19] was "so pumped" for Jon's dance studio launch on June 20, 2023
+  [prism] generator (3.09s, n=3): 'April 3, 2023'
+  [prism]              cand[1]: 'April 3, 2023'
+  [prism]              cand[2]: 'April 3, 2023'
+  [prism]              cand[3]: 'April 3, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q15/81] [temporal  ] [CORRECT ✅] | overall=15/15 (100.0%) | in=34726 out=3367 | t=47.1s | gold='April, 2023' pred='April 3, 2023'[0m
+  [prism] [1;33m>>> answer: 'When did Jon host a dance competition?'[0m
+  [prism] analyzer (13.76s): 1 sub-Qs  intent=single_fact
+             - When did Jon performed at the dance competition?
+  [prism] entity filter: 9 ids from 2 question entities
+  [prism] reranker (0.2s): top-58 of 58
+  [prism] pool built (0.27s): 58 candidate memories
+  [prism] selector iter 1/3 (9.22s): keep=8 of 58
+  [prism]     kept: [Gina|2023-04-03] said "I'm definitely in for the show" about Jon's dance competition in May 2023
+  [prism]     kept: [Gina|2023-04-03] said "I'd love to join in and show my support!" about Jon's dance competition in May 2023
+  [prism]     kept: [Jon and Gina|2023-04-03] agreed that Gina will attend Jon's dance competition in May 2023
+  [prism]     kept: [Jon|2023-04-03] is hosting a dance competition in May 2023 to bring more attention to his studio
+  [prism]     kept: [Gina|2023-06-19] said Jon's dance studio opening on June 20, 2023 was "gonna be a blast"
+  [prism]     ... +3 more
+  [prism] adder    iter 1/3 (5.3s): keep=8 (+0 new)
+  [prism] selector iter 2/3 (9.29s): keep=8 of 58
+  [prism]     kept: [Gina|2023-04-03] said "I'm definitely in for the show" about Jon's dance competition in May 2023
+  [prism]     kept: [Gina|2023-04-03] said "I'd love to join in and show my support!" about Jon's dance competition in May 2023
+  [prism]     kept: [Jon and Gina|2023-04-03] agreed that Gina will attend Jon's dance competition in May 2023
+  [prism]     kept: [Jon|2023-04-03] is hosting a dance competition in May 2023 to bring more attention to his studio
+  [prism]     kept: [Gina|2023-06-19] said Jon's dance studio opening on June 20, 2023 was "gonna be a blast"
+  [prism]     ... +3 more
+  [prism] adder    iter 2/3 (4.51s): keep=8 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=8, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 8 memories passed to generator
+  [prism]              - [Gina|2023-04-03] said "I'm definitely in for the show" about Jon's dance competition in May 2023
+  [prism]              - [Gina|2023-04-03] said "I'd love to join in and show my support!" about Jon's dance competition in May 2023
+  [prism]              - [Jon and Gina|2023-04-03] agreed that Gina will attend Jon's dance competition in May 2023
+  [prism]              - [Jon|2023-04-03] is hosting a dance competition in May 2023 to bring more attention to his studio
+  [prism]              - [Gina|2023-06-19] said Jon's dance studio opening on June 20, 2023 was "gonna be a blast"
+  [prism] generator (2.77s, n=3): 'May 2023'
+  [prism]              cand[1]: 'May 2023'
+  [prism]              cand[2]: 'May 2023'
+  [prism]              cand[3]: 'May 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q16/81] [temporal  ] [CORRECT ✅] | overall=16/16 (100.0%) | in=34321 out=2748 | t=45.1s | gold='May, 2023' pred='May 2023'[0m
+  [prism] [1;33m>>> answer: 'When did Jon go to a fair to get more exposure for his dance studio?'[0m
+  [prism] analyzer (5.35s): 1 sub-Qs  intent=single_fact
+             - When did Gina and Jon performed at a fair to get more exposure for the dance stu
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.3s): top-65 of 65
+  [prism] pool built (0.44s): 65 candidate memories
+  [prism] selector iter 1/3 (9.95s): keep=5 of 65
+  [prism]     kept: [Jon|2023-04-25] went to a fair to show off his studio on April 24, 2023
+  [prism]     kept: [Jon|2023-04-25] getting possible leads for his studio at the fair on April 24, 2023 led him to feel that it was awes
+  [prism]     kept: [Jon|2023-04-03] is hosting a dance competition in May 2023 to bring more attention to his studio
+  [prism]     kept: [Gina|2023-06-19] said Jon earned the chance to enjoy the dance studio opening on June 20, 2023
+  [prism]     kept: [Gina|2023-04-03] decided to do more ads and said "I'm going to do more ads" to reach more people
+  [prism] adder    iter 1/3 (5.91s): keep=4 (+0 new)
+  [prism] selector iter 2/3 (9.28s): keep=5 of 65
+  [prism]     kept: [Jon|2023-04-25] went to a fair to show off his studio on April 24, 2023
+  [prism]     kept: [Jon|2023-04-25] getting possible leads for his studio at the fair on April 24, 2023 led him to feel that it was awes
+  [prism]     kept: [Jon|2023-04-03] is hosting a dance competition in May 2023 to bring more attention to his studio
+  [prism]     kept: [Gina|2023-06-19] said Jon earned the chance to enjoy the dance studio opening on June 20, 2023
+  [prism]     kept: [Gina|2023-07-21] said marketing is key for getting Jon's dance studio noticed
+  [prism] adder    iter 2/3 (4.41s): keep=4 (+0 new)
+  [prism] selector iter 3/3 (8.45s): keep=5 of 65
+  [prism]     kept: [Jon|2023-04-25] went to a fair to show off his studio on April 24, 2023
+  [prism]     kept: [Jon|2023-04-25] getting possible leads for his studio at the fair on April 24, 2023 led him to feel that it was awes
+  [prism]     kept: [Jon|2023-04-03] is hosting a dance competition in May 2023 to bring more attention to his studio
+  [prism]     kept: [Gina|2023-06-19] said Jon earned the chance to enjoy the dance studio opening on June 20, 2023
+  [prism]     kept: [Gina|2023-07-21] said marketing is key for getting Jon's dance studio noticed
+  [prism] adder    iter 3/3 (7.17s): keep=5 (+0 new)
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Jon|2023-04-25] went to a fair to show off his studio on April 24, 2023
+  [prism]              - [Gina|2023-07-21] said marketing is key for getting Jon's dance studio noticed
+  [prism]              - [Jon|2023-04-25] getting possible leads for his studio at the fair on April 24, 2023 led him to feel that i
+  [prism]              - [Gina|2023-06-19] said Jon earned the chance to enjoy the dance studio opening on June 20, 2023
+  [prism]              - [Jon|2023-04-03] is hosting a dance competition in May 2023 to bring more attention to his studio
+  [prism] generator (2.9s, n=3): 'April 24, 2023'
+  [prism]              cand[1]: 'April 24, 2023'
+  [prism]              cand[2]: 'April 24, 2023'
+  [prism]              cand[3]: 'April 24, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q17/81] [temporal  ] [CORRECT ✅] | overall=17/17 (100.0%) | in=45085 out=3354 | t=53.9s | gold='24 April, 2023' pred='April 24, 2023'[0m
+  [prism] [1;33m>>> answer: 'Why did Gina decide to start her own clothing store?'[0m
+  [prism] analyzer (11.18s): 4 sub-Qs  intent=single_fact
+             - Did Gina lose her job before she started business?
+             - Was Gina fired before she started business?
+             - What store did Gina decide to start?
+             - Why did Gina decide to start her own store?
+  [prism] entity filter: 8 ids from 2 question entities
+  [prism] reranker (0.5s): top-150 of 150
+  [prism] pool built (0.69s): 150 candidate memories
+  [prism] selector iter 1/3 (8.95s): keep=8 of 150
+  [prism]     kept: [Gina|2023-04-25] losing her job caused her to want to "take control of my own destiny" by starting an online clothing
+  [prism]     kept: [Gina|2023-04-25] saw starting an online clothing store as the perfect way to "take control of my own destiny"
+  [prism]     kept: [Gina|2023-04-25] wanted to "take control of my own destiny" after losing her job
+  [prism]     kept: [Gina|2023-04-25] lost her job before starting her online clothing store
+  [prism]     kept: [Gina|2023-06-16] became an entrepreneur because she lost her job
+  [prism]     ... +3 more
+  [prism] adder    iter 1/3 (8.33s): keep=8 (+0 new)
+  [prism] selector iter 2/3 (10.14s): keep=6 of 150
+  [prism]     kept: [Gina|2023-04-25] losing her job caused her to want to "take control of my own destiny" by starting an online clothing
+  [prism]     kept: [Gina|2023-04-25] saw starting an online clothing store as the perfect way to "take control of my own destiny"
+  [prism]     kept: [Gina|2023-04-25] wanted to "take control of my own destiny" after losing her job
+  [prism]     kept: [Gina|2023-04-25] lost her job before starting her online clothing store
+  [prism]     kept: [Gina|2023-06-16] became an entrepreneur because she lost her job
+  [prism]     ... +1 more
+  [prism] adder    iter 2/3 (7.65s): keep=6 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=6, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 6 memories passed to generator
+  [prism]              - [Gina|2023-04-25] losing her job caused her to want to "take control of my own destiny" by starting an onlin
+  [prism]              - [Gina|2023-04-25] started her own online clothing store not so long ago
+  [prism]              - [Gina|2023-04-25] saw starting an online clothing store as the perfect way to "take control of my own destin
+  [prism]              - [Gina|2023-06-16] became an entrepreneur because she lost her job
+  [prism]              - [Gina|2023-04-25] lost her job before starting her online clothing store
+  [prism] generator (3.37s, n=3): 'Because she lost her job and wanted to “take control of my own destiny.”'
+  [prism]              cand[1]: 'After losing her job, she wanted to “take control of my own destiny.”'
+  [prism]              cand[2]: 'After losing her job, she wanted to “take control of my own destiny.”'
+  [prism]              cand[3]: 'Because she lost her job and wanted to “take control of my own destiny.”'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q18/81] [multi-hop ] [CORRECT ✅] | overall=18/18 (100.0%) | in=53719 out=2891 | t=51.9s | gold='She always loved fashion trends and finding unique pieces and she lost her job so decided it was tim' pred='Because she lost her job and wanted to “take control of my own destiny.”'[0m
+  [prism] [1;33m>>> answer: 'Do Jon and Gina start businesses out of what they love?'[0m
+  [prism] analyzer (14.95s): 8 sub-Qs  intent=compare
+             - What businesses or stores has Gina started?
+             - What businesses or stores has Jon started?
+             - Did Gina started business from something she loved?
+             - Did Jon started business from something he loved?
+             - What jobs has Gina had before she started business?
+             - What jobs has Jon had before he started business?
+             - What store did Gina start or buy?
+             - What store did Jon start or buy?
+  [prism] entity filter: 4 ids from 2 question entities
+  [prism] reranker (0.6s): top-150 of 150
+  [prism] pool built (0.88s): 150 candidate memories
+  [prism] selector iter 1/3 (17.32s): keep=13 of 150
+  [prism]     kept: [Jon and Gina|2023-02-01] are pursuing dream ventures, with Jon working toward a dance studio and Gina working on her clothing
+  [prism]     kept: [Gina|2023-04-25] advised Jon to focus on why he started his business because he loves it
+  [prism]     kept: [Jon|2023-04-09] is turning his love of dance into a business
+  [prism]     kept: [Gina|2023-04-09] said Jon took his passion and made it into a business
+  [prism]     kept: [Gina|2023-03-16] wanted to blend her love for fashion with her online clothes store
+  [prism]     ... +8 more
+  [prism] adder    iter 1/3 (11.47s): keep=13 (+0 new)
+  [prism] probe    iter 1/3 (0.08s): 'Gina Jon prior jobs before starting businesses' -> +1 new memories
+  [prism]     probed: [Jon|2023-05-11] losing his job gave him the push to decide to "finally start my dream business: my own dance studio"
+  [prism] selector iter 2/3 (9.92s): keep=10 of 151
+  [prism]     kept: [Jon|2023-04-09] is turning his love of dance into a business
+  [prism]     kept: [Gina|2023-04-09] said Jon took his passion and made it into a business
+  [prism]     kept: [Gina|2023-03-16] wanted to blend her love for fashion with her online clothes store
+  [prism]     kept: [Gina|2023-06-16] enjoys doing something she loves through her online clothing store
+  [prism]     kept: [Jon|2023-01-20] is starting a dance studio because he is passionate about dancing and wants to share dancing with ot
+  [prism]     ... +5 more
+  [prism] adder    iter 2/3 (11.57s): keep=10 (+0 new)
+  [prism] probe    iter 2/3 (0.07s): 'Gina Jon prior jobs before starting businesses' -> +0 new memories
+  [prism] selector iter 3/3 (10.44s): keep=11 of 151
+  [prism]     kept: [Jon|2023-04-09] is turning his love of dance into a business
+  [prism]     kept: [Gina|2023-04-09] said Jon took his passion and made it into a business
+  [prism]     kept: [Gina|2023-03-16] wanted to blend her love for fashion with her online clothes store
+  [prism]     kept: [Gina|2023-06-16] enjoys doing something she loves through her online clothing store
+  [prism]     kept: [Jon|2023-01-20] is starting a dance studio because he is passionate about dancing and wants to share dancing with ot
+  [prism]     ... +6 more
+  [prism] adder    iter 3/3 (9.2s): keep=11 (+0 new)
+  [prism] evidence: 11 memories passed to generator
+  [prism]              - [Jon|2023-04-09] is turning his love of dance into a business
+  [prism]              - [Gina|2023-04-09] said Jon took his passion and made it into a business
+  [prism]              - [Gina|2023-03-16] wanted to blend her love for fashion with her online clothes store
+  [prism]              - [Gina|2023-06-16] enjoys doing something she loves through her online clothing store
+  [prism]              - [Jon|2023-01-20] is starting a dance studio because he is passionate about dancing and wants to share danci
+  [prism] generator (3.05s, n=7): 'Yes'
+  [prism]              cand[1]: 'Yes'
+  [prism]              cand[2]: 'Yes'
+  [prism]              cand[3]: 'Yes'
+  [prism]              cand[4]: 'Yes'
+  [prism]              cand[5]: 'Yes'
+  [prism]              cand[6]: 'Yes'
+  [prism]              cand[7]: 'Yes'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q19/81] [multi-hop ] [CORRECT ✅] | overall=19/19 (100.0%) | in=90657 out=6187 | t=89.0s | gold='Yes' pred='Yes'[0m
+  [prism] [1;33m>>> answer: 'When did Gina interview for a design internship?'[0m
+  [prism] analyzer (3.95s): 1 sub-Qs  intent=single_fact
+             - When did Gina interview for design internship jobs?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.2s): top-75 of 75
+  [prism] pool built (0.34s): 75 candidate memories
+  [prism] selector iter 1/3 (9.27s): keep=5 of 75
+  [prism]     kept: [Gina|2023-05-11] said her design internship interview on May 10, 2023 was great
+  [prism]     kept: [Gina|2023-05-11] had an interview for a design internship on May 10, 2023
+  [prism]     kept: [Gina|2023-05-11] described her design internship interview on May 10, 2023 as "so cool"
+  [prism]     kept: [Gina|2023-05-27] had been accepted for a fashion internship by May 27, 2023
+  [prism]     kept: [Jon|2023-05-11] said "I'm stoked about this!" about Gina's design internship interview
+  [prism] adder    iter 1/3 (4.47s): keep=5 (+0 new)
+  [prism] selector iter 2/3 (8.1s): keep=5 of 75
+  [prism]     kept: [Gina|2023-05-11] said her design internship interview on May 10, 2023 was great
+  [prism]     kept: [Gina|2023-05-11] had an interview for a design internship on May 10, 2023
+  [prism]     kept: [Gina|2023-05-11] described her design internship interview on May 10, 2023 as "so cool"
+  [prism]     kept: [Gina|2023-05-27] had been accepted for a fashion internship by May 27, 2023
+  [prism]     kept: [Jon|2023-05-11] said "I'm stoked about this!" about Gina's design internship interview
+  [prism] adder    iter 2/3 (4.58s): keep=4 (+0 new)
+  [prism] selector iter 3/3 (7.18s): keep=5 of 75
+  [prism]     kept: [Gina|2023-05-11] said her design internship interview on May 10, 2023 was great
+  [prism]     kept: [Gina|2023-05-11] had an interview for a design internship on May 10, 2023
+  [prism]     kept: [Gina|2023-05-11] described her design internship interview on May 10, 2023 as "so cool"
+  [prism]     kept: [Gina|2023-05-27] had been accepted for a fashion internship by May 27, 2023
+  [prism]     kept: [Jon|2023-05-11] said "I'm stoked about this!" about Gina's design internship interview
+  [prism] adder    iter 3/3 (4.1s): keep=4 (+0 new)
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Gina|2023-05-11] said her design internship interview on May 10, 2023 was great
+  [prism]              - [Gina|2023-05-11] had an interview for a design internship on May 10, 2023
+  [prism]              - [Gina|2023-05-11] described her design internship interview on May 10, 2023 as "so cool"
+  [prism]              - [Gina|2023-05-27] had been accepted for a fashion internship by May 27, 2023
+  [prism]              - [Jon|2023-05-11] said "I'm stoked about this!" about Gina's design internship interview
+  [prism] generator (4.13s, n=3): 'May 10, 2023'
+  [prism]              cand[1]: 'May 10, 2023'
+  [prism]              cand[2]: 'May 10, 2023'
+  [prism]              cand[3]: 'May 10, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q20/81] [temporal  ] [CORRECT ✅] | overall=20/20 (100.0%) | in=46740 out=2563 | t=46.1s | gold='10 May, 2023' pred='May 10, 2023'[0m
+  [prism] [1;33m>>> answer: 'When did Gina get accepted for the design internship?'[0m
+  [prism] analyzer (9.69s): 1 sub-Qs  intent=single_fact
+             - When did Gina get accepted for the design internship job?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.3s): top-75 of 75
+  [prism] pool built (0.38s): 75 candidate memories
+  [prism] selector iter 1/3 (10.14s): keep=7 of 75
+  [prism]     kept: [Gina|2023-05-27] had been accepted for a fashion internship by May 27, 2023
+  [prism]     kept: [Gina|2023-05-11] said her design internship interview on May 10, 2023 was great
+  [prism]     kept: [Gina|2023-05-11] described her design internship interview on May 10, 2023 as "so cool"
+  [prism]     kept: [Gina|2023-05-11] had an interview for a design internship on May 10, 2023
+  [prism]     kept: [Gina|2023-05-27] got a part-time position in the fashion department of an international company
+  [prism]     ... +2 more
+  [prism] adder    iter 1/3 (5.47s): keep=7 (+0 new)
+  [prism] selector iter 2/3 (9.28s): keep=7 of 75
+  [prism]     kept: [Gina|2023-05-27] had been accepted for a fashion internship by May 27, 2023
+  [prism]     kept: [Gina|2023-05-11] said her design internship interview on May 10, 2023 was great
+  [prism]     kept: [Gina|2023-05-11] described her design internship interview on May 10, 2023 as "so cool"
+  [prism]     kept: [Gina|2023-05-11] had an interview for a design internship on May 10, 2023
+  [prism]     kept: [Gina|2023-05-27] got a part-time position in the fashion department of an international company
+  [prism]     ... +2 more
+  [prism] adder    iter 2/3 (6.0s): keep=7 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=7, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 7 memories passed to generator
+  [prism]              - [Gina|2023-05-27] had been accepted for a fashion internship by May 27, 2023
+  [prism]              - [Gina|2023-05-11] said her design internship interview on May 10, 2023 was great
+  [prism]              - [Gina|2023-05-11] described her design internship interview on May 10, 2023 as "so cool"
+  [prism]              - [Gina|2023-05-11] had an interview for a design internship on May 10, 2023
+  [prism]              - [Gina|2023-05-27] got a part-time position in the fashion department of an international company
+  [prism] generator (4.16s, n=3): 'May 27, 2023'
+  [prism]              cand[1]: 'May 27, 2023'
+  [prism]              cand[2]: 'May 27, 2023'
+  [prism]              cand[3]: 'May 27, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q21/81] [temporal  ] [CORRECT ✅] | overall=21/21 (100.0%) | in=36915 out=2719 | t=45.1s | gold='27 May, 2023' pred='May 27, 2023'[0m
+  [prism] [1;33m>>> answer: 'When did Jon start reading "The Lean Startup"?'[0m
+  [prism] analyzer (13.11s): 1 sub-Qs  intent=single_fact
+             - When did Gina and Jon studied "The Lean Startup"?
+  [prism] entity filter: 5 ids from 2 question entities
+  [prism] reranker (0.2s): top-62 of 62
+  [prism] pool built (0.28s): 62 candidate memories
+  [prism] selector iter 1/3 (10.5s): keep=7 of 62
+  [prism]     kept: [Jon|2023-05-27] was reading "The Lean Startup" as of May 27, 2023
+  [prism]     kept: [Jon|2023-05-27] said "The Lean Startup" got him thinking about building an efficient business
+  [prism]     kept: [Jon|2023-05-27] said "The Lean Startup" got him thinking about building a focused business
+  [prism]     kept: [Jon|2023-05-27] hoped "The Lean Startup" would give him tips for his business
+  [prism]     kept: [Jon|2023-07-09] started learning analytics tools to push his business forward on July 09, 2023
+  [prism]     ... +2 more
+  [prism] adder    iter 1/3 (4.0s): keep=7 (+0 new)
+  [prism] selector iter 2/3 (10.7s): keep=7 of 62
+  [prism]     kept: [Jon|2023-05-27] was reading "The Lean Startup" as of May 27, 2023
+  [prism]     kept: [Jon|2023-05-27] said "The Lean Startup" got him thinking about building an efficient business
+  [prism]     kept: [Jon|2023-05-27] said "The Lean Startup" got him thinking about building a focused business
+  [prism]     kept: [Jon|2023-05-27] hoped "The Lean Startup" would give him tips for his business
+  [prism]     kept: [Jon|2023-07-09] started learning analytics tools to push his business forward on July 09, 2023
+  [prism]     ... +2 more
+  [prism] adder    iter 2/3 (7.2s): keep=7 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=7, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 7 memories passed to generator
+  [prism]              - [Jon|2023-05-27] was reading "The Lean Startup" as of May 27, 2023
+  [prism]              - [Jon|2023-05-27] said "The Lean Startup" got him thinking about building an efficient business
+  [prism]              - [Jon|2023-05-27] said "The Lean Startup" got him thinking about building a focused business
+  [prism]              - [Jon|2023-05-27] hoped "The Lean Startup" would give him tips for his business
+  [prism]              - [Jon|2023-07-09] started learning analytics tools to push his business forward on July 09, 2023
+  [prism] generator (3.72s, n=3): 'May 27, 2023'
+  [prism]              cand[1]: 'May 27, 2023'
+  [prism]              cand[2]: 'May 27, 2023'
+  [prism]              cand[3]: 'May 27, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q22/81] [temporal  ] [CORRECT ✅] | overall=22/22 (100.0%) | in=34944 out=2956 | t=49.5s | gold='May, 2023' pred='May 27, 2023'[0m
+  [prism] [1;33m>>> answer: 'When did Gina develop a video presentation to teach how to style her fashion pie'[0m
+  [prism] analyzer (4.38s): 1 sub-Qs  intent=single_fact
+             - When did Gina develop a video presentation for her store to teach how to style h
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.3s): top-75 of 75
+  [prism] pool built (0.39s): 75 candidate memories
+  [prism] selector iter 1/3 (9.59s): keep=5 of 75
+  [prism]     kept: [Gina|2023-06-13] developed a video presentation to teach how to style her fashion pieces
+  [prism]     kept: [Gina|2023-06-13] committed to sending her video presentation to Jon and said "I will send it to you"
+  [prism]     kept: [Gina|2023-06-21] made a limited edition line in June 2023 to show off her style
+  [prism]     kept: [Gina|2023-06-21] acquired new unique pieces for her store
+  [prism]     kept: [Gina|2023-05-27] is trying to learn as much as she can about fashion
+  [prism] adder    iter 1/3 (5.65s): keep=5 (+0 new)
+  [prism] selector iter 2/3 (10.0s): keep=5 of 75
+  [prism]     kept: [Gina|2023-06-13] developed a video presentation to teach how to style her fashion pieces
+  [prism]     kept: [Gina|2023-06-13] committed to sending her video presentation to Jon and said "I will send it to you"
+  [prism]     kept: [Gina|2023-06-21] made a limited edition line in June 2023 to show off her style
+  [prism]     kept: [Jon and Gina|2023-05-11] agreed that Jon would send Gina a video of one of his dance routines for Gina to watch
+  [prism]     kept: [Jon|2023-05-11] decided to send Gina a video of one of his dance routines and said "I'll send you a vid"
+  [prism] adder    iter 2/3 (4.78s): keep=5 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=5, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Gina|2023-06-13] developed a video presentation to teach how to style her fashion pieces
+  [prism]              - [Gina|2023-06-21] made a limited edition line in June 2023 to show off her style
+  [prism]              - [Jon and Gina|2023-05-11] agreed that Jon would send Gina a video of one of his dance routines for Gina to watch
+  [prism]              - [Jon|2023-05-11] decided to send Gina a video of one of his dance routines and said "I'll send you a vid"
+  [prism]              - [Gina|2023-06-13] committed to sending her video presentation to Jon and said "I will send it to you"
+  [prism] generator (3.34s, n=3): 'June 13, 2023'
+  [prism]              cand[1]: 'June 13, 2023'
+  [prism]              cand[2]: 'June 13, 2023'
+  [prism]              cand[3]: 'June 13, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q23/81] [temporal  ] [CORRECT ✅] | overall=23/23 (100.0%) | in=36642 out=2375 | t=38.1s | gold='June, 2023' pred='June 13, 2023'[0m
+  [prism] [1;33m>>> answer: 'How did Gina promote her clothes store?'[0m
+  [prism] analyzer (10.18s): 5 sub-Qs  intent=single_fact
+             - How did Gina advertise her clothes store?
+             - What marketing did Gina do for her clothes store?
+             - How did Gina get the word out about her clothes store?
+             - What collaborations did Gina do for her clothes store?
+             - What special items or editions did Gina make for her clothes store?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.5s): top-150 of 150
+  [prism] pool built (0.66s): 150 candidate memories
+  [prism] selector iter 1/3 (11.35s): keep=12 of 150
+  [prism]     kept: [Gina|2023-01-29] launched an ad campaign for her clothing store to grow the business
+  [prism]     kept: [Gina|2023-04-03] has new promotions on her online store to bring in new customers
+  [prism]     kept: [Gina|2023-04-03] has new offers on her online store to bring in new customers
+  [prism]     kept: [Gina|2023-04-03] seeing customers love her new offers and promotions led to more sales
+  [prism]     kept: [Gina|2023-04-03] is thinking of working with influencers "in the next few months" to get more attention for her store
+  [prism]     ... +7 more
+  [prism] adder    iter 1/3 (12.11s): keep=12 (+0 new)
+  [prism] selector iter 2/3 (10.44s): keep=11 of 150
+  [prism]     kept: [Gina|2023-01-29] launched an ad campaign for her clothing store to grow the business
+  [prism]     kept: [Gina|2023-04-03] has new promotions on her online store to bring in new customers
+  [prism]     kept: [Gina|2023-04-03] has new offers on her online store to bring in new customers
+  [prism]     kept: [Gina|2023-04-03] seeing customers love her new offers and promotions led to more sales
+  [prism]     kept: [Gina|2023-04-03] is thinking of working with influencers "in the next few months" to get more attention for her store
+  [prism]     ... +6 more
+  [prism] adder    iter 2/3 (12.0s): keep=12 (+1 new)
+  [prism]     added: [Gina|2023-03-23] is always working on building relationships for her store
+  [prism] selector iter 3/3 (11.63s): keep=12 of 150
+  [prism]     kept: [Gina|2023-01-29] launched an ad campaign for her clothing store to grow the business
+  [prism]     kept: [Gina|2023-04-03] has new promotions on her online store to bring in new customers
+  [prism]     kept: [Gina|2023-04-03] has new offers on her online store to bring in new customers
+  [prism]     kept: [Gina|2023-04-03] seeing customers love her new offers and promotions led to more sales
+  [prism]     kept: [Gina|2023-04-03] is thinking of working with influencers "in the next few months" to get more attention for her store
+  [prism]     ... +7 more
+  [prism] adder    iter 3/3 (11.09s): keep=12 (+0 new)
+  [prism] evidence: 25 memories passed to generator
+  [prism]              - [Gina|2023-01-29] launched an ad campaign for her clothing store to grow the business
+  [prism]              - [Gina|2023-04-03] has new promotions on her online store to bring in new customers
+  [prism]              - [Gina|2023-06-21] acquired new unique pieces for her store
+  [prism]              - [Gina|2023-04-03] seeing customers love her new offers and promotions led to more sales
+  [prism]              - [Gina|2023-03-23] is always working on creating a strong brand image for her store
+  [prism] generator (5.16s, n=3): 'Launched an ad campaign, added online offers and promotions, built a strong brand image and customer relationships, team'
+  [prism]              cand[1]: 'Launched an ad campaign, offered new online promotions/offers, built a strong brand image and custom'
+  [prism]              cand[2]: 'Launched an ad campaign, added online offers and promotions, built a strong brand image and customer'
+  [prism]              cand[3]: 'Launched an ad campaign, ran online offers/promotions, built a strong brand image and customer relat'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q24/81] [multi-hop ] [WRONG ❌] | overall=23/24 (95.8%) | in=76063 out=6066 | t=88.3s | gold='worked with an artist to make unique fashion pieces, made limited-edition sweatshirts, got some new ' pred='Launched an ad campaign, added online offers and promotions, built a strong brand image and customer'[0m
+  [prism] [1;33m>>> answer: 'Which events has Jon participated in to promote his business venture?'[0m
+  [prism] analyzer (16.89s): 5 sub-Qs  intent=list
+             - What fair / expo / show / competition / festival / conference / meetup / gatheri
+             - What public events has Jon performed at to promote the started business?
+             - What conferences has Jon performed at for the business venture?
+             - What competitions or contests has Jon performed in to promote the store?
+             - What places has Jon traveled to for events promoting the started business?
+  [prism] entity filter: 4 ids from 2 question entities
+  [prism] reranker (0.3s): top-114 of 114
+  [prism] pool built (0.49s): 114 candidate memories
+  [prism] selector iter 1/3 (10.23s): keep=12 of 114
+  [prism]     kept: [Jon|2023-07-21] the motivating energy at the networking event led to Jon getting "a boost to go after my goals"
+  [prism]     kept: [Gina|2023-06-21] told Jon "Keep it up!" about attending networking events
+  [prism]     kept: [Gina|2023-04-03] said "I'd love to join in and show my support!" about Jon's dance competition in May 2023
+  [prism]     kept: [Gina|2023-02-04] told Jon his hard work will pay off in the dance competition
+  [prism]     kept: [Gina|2023-02-04] told Jon his talent will pay off in the dance competition
+  [prism]     ... +7 more
+  [prism] adder    iter 1/3 (18.78s): keep=13 (+1 new)
+  [prism]     added: [Jon|2023-05-27] has a dance studio business
+  [prism] selector iter 2/3 (10.82s): keep=8 of 114
+  [prism]     kept: [Gina|2023-04-03] said "I'd love to join in and show my support!" about Jon's dance competition in May 2023
+  [prism]     kept: [Gina|2023-02-04] told Jon his hard work will pay off in the dance competition
+  [prism]     kept: [Gina|2023-02-04] told Jon his talent will pay off in the dance competition
+  [prism]     kept: [Gina|2023-04-03] said "I'm definitely in for the show" about Jon's dance competition in May 2023
+  [prism]     kept: [Gina|2023-06-21] told Jon "Keep it up!" about attending networking events
+  [prism]     ... +3 more
+  [prism] adder    iter 2/3 (9.28s): keep=8 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=8, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 25 memories passed to generator
+  [prism]              - [Gina|2023-06-21] told Jon "Keep it up!" about attending networking events
+  [prism]              - [Gina|2023-04-03] said "I'd love to join in and show my support!" about Jon's dance competition in May 2023
+  [prism]              - [Gina|2023-02-04] told Jon his hard work will pay off in the dance competition
+  [prism]              - [Gina|2023-02-04] told Jon his talent will pay off in the dance competition
+  [prism]              - [Gina|2023-04-03] said "I'm definitely in for the show" about Jon's dance competition in May 2023
+  [prism] generator (7.47s, n=7): 'Networking events and a dance competition in May 2023.'
+  [prism]              cand[1]: 'Networking events and a dance competition.'
+  [prism]              cand[2]: 'Networking events and a dance competition in May 2023.'
+  [prism]              cand[3]: 'Networking events and a dance competition.'
+  [prism]              cand[4]: 'Networking events and a dance competition.'
+  [prism]              cand[5]: 'Networking events and a dance competition.'
+  [prism]              cand[6]: 'Dance competition in May 2023, networking events'
+  [prism]              cand[7]: 'Networking events and his May 2023 dance competition.'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q25/81] [multi-hop ] [WRONG ❌] | overall=23/25 (92.0%) | in=72107 out=6068 | t=79.1s | gold='fair, networking events, dance competition' pred='Networking events and a dance competition in May 2023.'[0m
+  [prism] [1;33m>>> answer: "What does Jon's dance studio offer?"[0m
+  [prism] analyzer (15.15s): 4 sub-Qs  intent=list
+             - What classes did Gina and Jon say Jon's dance studio offer for students to studi
+             - What activities did Gina and Jon say are performed at Jon's dance studio?
+             - What business did Gina and Jon say Jon started business around the dance studio?
+             - What events did Gina and Jon say are performed at Jon's dance studio?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.3s): top-114 of 114
+  [prism] pool built (0.48s): 114 candidate memories
+  [prism] selector iter 1/3 (10.57s): keep=12 of 114
+  [prism]     kept: [Jon|2023-06-13] offers dance classes at his dance studio
+  [prism]     kept: [Jon|2023-06-13] offers workshops at his dance studio
+  [prism]     kept: [Jon|2023-06-13] offers one-on-one mentoring to help dancers reach their full potential
+  [prism]     kept: [Jon|2023-06-13] offers training to help dancers reach their full potential
+  [prism]     kept: [Gina|2023-06-13] said Jon's one-on-one mentoring will push dancers to reach their goals
+  [prism]     ... +7 more
+  [prism] adder    iter 1/3 (15.57s): keep=13 (+1 new)
+  [prism]     added: [Gina|2023-06-19] said Jon's dance studio opening on June 20, 2023 was "gonna be a blast"
+  [prism] selector iter 2/3 (11.76s): keep=10 of 114
+  [prism]     kept: [Jon|2023-06-13] offers dance classes at his dance studio
+  [prism]     kept: [Jon|2023-06-13] offers workshops at his dance studio
+  [prism]     kept: [Jon|2023-06-13] offers one-on-one mentoring to help dancers reach their full potential
+  [prism]     kept: [Jon|2023-06-13] offers training to help dancers reach their full potential
+  [prism]     kept: [Gina|2023-06-13] said Jon's one-on-one mentoring will push dancers to reach their goals
+  [prism]     ... +5 more
+  [prism] adder    iter 2/3 (10.38s): keep=11 (+2 new)
+  [prism]     added: [Gina|2023-06-19] said Jon's dance studio opening on June 20, 2023 was "gonna be a blast"
+  [prism]     added: [Gina|2023-06-19] was "so pumped" for Jon's dance studio launch on June 20, 2023
+  [prism] selector iter 3/3 (10.78s): keep=10 of 114
+  [prism]     kept: [Jon|2023-06-13] offers dance classes at his dance studio
+  [prism]     kept: [Jon|2023-06-13] offers workshops at his dance studio
+  [prism]     kept: [Jon|2023-06-13] offers one-on-one mentoring to help dancers reach their full potential
+  [prism]     kept: [Jon|2023-06-13] offers training to help dancers reach their full potential
+  [prism]     kept: [Gina|2023-06-13] said Jon's one-on-one mentoring will push dancers to reach their goals
+  [prism]     ... +5 more
+  [prism] adder    iter 3/3 (24.35s): keep=10 (+0 new)
+  [prism] evidence: 25 memories passed to generator
+  [prism]              - [Jon|2023-06-13] offers dance classes at his dance studio
+  [prism]              - [Jon|2023-05-27] has a dance studio business
+  [prism]              - [Jon|2023-06-13] offers workshops at his dance studio
+  [prism]              - [Gina|2023-06-13] said Jon's one-on-one mentoring will push dancers to reach their goals
+  [prism]              - [Gina|2023-06-13] said Jon's training will push dancers to reach their goals
+  [prism] generator (3.63s, n=7): 'Dance classes, workshops, one-on-one mentoring, and training.'
+  [prism]              cand[1]: 'Dance classes, workshops, one-on-one mentoring, and training.'
+  [prism]              cand[2]: 'Dance classes, workshops, one-on-one mentoring, and training.'
+  [prism]              cand[3]: 'Dance classes, workshops, one-on-one mentoring, and training.'
+  [prism]              cand[4]: 'Dance classes, workshops, one-on-one mentoring, and training.'
+  [prism]              cand[5]: 'Dance classes, workshops, one-on-one mentoring, and training.'
+  [prism]              cand[6]: 'Dance classes, workshops, one-on-one mentoring, and training.'
+  [prism]              cand[7]: 'Dance classes, workshops, one-on-one mentoring, and training.'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q26/81] [multi-hop ] [CORRECT ✅] | overall=24/26 (92.3%) | in=84753 out=6798 | t=102.7s | gold='one-on-one metoring and training to dancers,  workshops and classes to local schools and centers' pred='Dance classes, workshops, one-on-one mentoring, and training.'[0m
+  [prism] [1;33m>>> answer: 'When did Jon receive mentorship to promote his venture?'[0m
+  [prism] analyzer (14.0s): 1 sub-Qs  intent=single_fact
+             - When did Gina and Jon receive mentorship to promote the store?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.2s): top-64 of 64
+  [prism] pool built (0.29s): 64 candidate memories
+  [prism] selector iter 1/3 (7.94s): keep=6 of 64
+  [prism]     kept: [Jon|2023-06-16] has been doing promotion for his business
+  [prism]     kept: [Jon|2023-06-16] is "hanging in there" while promoting his business
+  [prism]     kept: [Gina|2023-06-16] advised Jon to work with influencers for bigger marketing reach
+  [prism]     kept: [Gina|2023-06-16] advised Jon to use social media channels for marketing
+  [prism]     kept: [Gina|2023-07-21] said posting dance clips can help Jon promote the dance studio
+  [prism]     ... +1 more
+  [prism] adder    iter 1/3 (6.79s): keep=6 (+0 new)
+  [prism] selector iter 2/3 (10.86s): keep=5 of 64
+  [prism]     kept: [Jon|2023-06-16] has been doing promotion for his business
+  [prism]     kept: [Gina|2023-06-16] advised Jon to work with influencers for bigger marketing reach
+  [prism]     kept: [Gina|2023-06-16] advised Jon to use social media channels for marketing
+  [prism]     kept: [Gina|2023-07-21] said posting dance clips can help Jon promote the dance studio
+  [prism]     kept: [Gina|2023-07-21] said posting dance-related content can help Jon promote the dance studio
+  [prism] adder    iter 2/3 (5.84s): keep=5 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=5, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Jon|2023-06-16] has been doing promotion for his business
+  [prism]              - [Gina|2023-06-16] advised Jon to work with influencers for bigger marketing reach
+  [prism]              - [Gina|2023-07-21] said posting dance clips can help Jon promote the dance studio
+  [prism]              - [Gina|2023-06-16] advised Jon to use social media channels for marketing
+  [prism]              - [Gina|2023-07-21] said posting dance-related content can help Jon promote the dance studio
+  [prism] generator (4.77s, n=3): 'June 16, 2023'
+  [prism]              cand[1]: 'June 16, 2023'
+  [prism]              cand[2]: 'June 16, 2023'
+  [prism]              cand[3]: 'June 16, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q27/81] [temporal  ] [WRONG ❌] | overall=24/27 (88.9%) | in=34384 out=2998 | t=50.5s | gold='15 June, 2023' pred='June 16, 2023'[0m
+  [prism] [1;33m>>> answer: 'Did Jon and Gina both participate in dance competitions?'[0m
+  [prism] analyzer (8.52s): 2 sub-Qs  intent=compare
+             - Did Gina perform in dance competitions?
+             - Did Jon perform in dance competitions?
+  [prism] entity filter: 6 ids from 3 question entities
+  [prism] reranker (0.4s): top-150 of 150
+  [prism] pool built (0.56s): 150 candidate memories
+  [prism] selector iter 1/3 (6.64s): keep=8 of 150
+  [prism]     kept: [Gina|2023-01-20] used to compete in a few dance competitions
+  [prism]     kept: [Jon and Gina|2023-01-20] both described first-place wins in dance competitions
+  [prism]     kept: [Gina|2023-04-09] shared one of her trophies from a dance contest
+  [prism]     kept: [Gina|2023-01-20] her favorite dance memory was when her team won first place at regionals at age fifteen
+  [prism]     kept: [Jon|2023-02-04] is getting ready for a dance competition near him in March 2023
+  [prism]     ... +3 more
+  [prism] adder    iter 1/3 (5.91s): keep=8 (+0 new)
+  [prism] selector iter 2/3 (10.11s): keep=5 of 150
+  [prism]     kept: [Gina|2023-01-20] used to compete in a few dance competitions
+  [prism]     kept: [Jon and Gina|2023-01-20] both described first-place wins in dance competitions
+  [prism]     kept: [Gina|2023-04-09] shared one of her trophies from a dance contest
+  [prism]     kept: [Jon|2023-01-20] shared a picture from when his dance crew "took home first" in a local competition in 2022
+  [prism]     kept: [Jon|2023-01-20] his dance crew "took home first" in a local competition in 2022
+  [prism] adder    iter 2/3 (8.04s): keep=6 (+1 new)
+  [prism]     added: [Jon|2023-02-04] is getting ready for a dance competition near him in March 2023
+  [prism] selector iter 3/3 (11.68s): keep=6 of 150
+  [prism]     kept: [Gina|2023-01-20] used to compete in a few dance competitions
+  [prism]     kept: [Jon and Gina|2023-01-20] both described first-place wins in dance competitions
+  [prism]     kept: [Gina|2023-04-09] shared one of her trophies from a dance contest
+  [prism]     kept: [Jon|2023-01-20] shared a picture from when his dance crew "took home first" in a local competition in 2022
+  [prism]     kept: [Jon|2023-01-20] his dance crew "took home first" in a local competition in 2022
+  [prism]     ... +1 more
+  [prism] adder    iter 3/3 (6.59s): keep=6 (+0 new)
+  [prism] evidence: 8 memories passed to generator
+  [prism]              - [Gina|2023-01-20] used to compete in a few dance competitions
+  [prism]              - [Jon and Gina|2023-01-20] both described first-place wins in dance competitions
+  [prism]              - [Gina|2023-04-09] shared one of her trophies from a dance contest
+  [prism]              - [Jon|2023-02-04] is getting ready for a dance competition near him in March 2023
+  [prism]              - [Jon|2023-01-20] shared a picture from when his dance crew "took home first" in a local competition in 2022
+  [prism] generator (2.81s, n=7): 'Yes'
+  [prism]              cand[1]: 'Yes'
+  [prism]              cand[2]: 'Yes'
+  [prism]              cand[3]: 'Yes'
+  [prism]              cand[4]: 'Yes'
+  [prism]              cand[5]: 'Yes'
+  [prism]              cand[6]: 'Yes'
+  [prism]              cand[7]: 'Yes'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q28/81] [multi-hop ] [CORRECT ✅] | overall=25/28 (89.3%) | in=88090 out=3769 | t=60.9s | gold='Yes' pred='Yes'[0m
+  [prism] [1;33m>>> answer: 'When was Jon in Rome?'[0m
+  [prism] analyzer (10.86s): 1 sub-Qs  intent=single_fact
+             - When had Gina and Jon traveled to Rome?
+  [prism] entity filter: 6 ids from 2 question entities
+  [prism] reranker (0.2s): top-66 of 66
+  [prism] pool built (0.28s): 66 candidate memories
+  [prism] selector iter 1/3 (9.25s): keep=5 of 66
+  [prism]     kept: [Gina|2023-06-19] believed Jon's short trip to Rome in June 2023 would help him concentrate on his business
+  [prism]     kept: [Jon|2023-06-19] took a short trip to Rome in June 2023 to clear his mind
+  [prism]     kept: [Gina|2023-06-19] planned to see Jon on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] was "so pumped" for Jon's dance studio launch on June 20, 2023
+  [prism]     kept: [Gina|2023-06-21] said making the limited edition line in June 2023 was "tough but worth it!"
+  [prism] adder    iter 1/3 (6.55s): keep=5 (+0 new)
+  [prism] selector iter 2/3 (10.7s): keep=5 of 66
+  [prism]     kept: [Gina|2023-06-19] believed Jon's short trip to Rome in June 2023 would help him concentrate on his business
+  [prism]     kept: [Jon|2023-06-19] took a short trip to Rome in June 2023 to clear his mind
+  [prism]     kept: [Gina|2023-06-19] planned to see Jon on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] was "so pumped" for Jon's dance studio launch on June 20, 2023
+  [prism]     kept: [Gina|2023-06-21] said making the limited edition line in June 2023 was "tough but worth it!"
+  [prism] adder    iter 2/3 (6.5s): keep=5 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=5, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Gina|2023-06-19] believed Jon's short trip to Rome in June 2023 would help him concentrate on his business
+  [prism]              - [Jon|2023-06-19] took a short trip to Rome in June 2023 to clear his mind
+  [prism]              - [Gina|2023-06-19] planned to see Jon on June 20, 2023
+  [prism]              - [Gina|2023-06-19] was "so pumped" for Jon's dance studio launch on June 20, 2023
+  [prism]              - [Gina|2023-06-21] said making the limited edition line in June 2023 was "tough but worth it!"
+  [prism] generator (2.75s, n=3): 'June 2023'
+  [prism]              cand[1]: 'June 2023'
+  [prism]              cand[2]: 'June 2023'
+  [prism]              cand[3]: 'June 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q29/81] [temporal  ] [CORRECT ✅] | overall=26/29 (89.7%) | in=34867 out=2635 | t=46.9s | gold='June 2023' pred='June 2023'[0m
+  [prism] [1;33m>>> answer: 'Which cities has Jon visited?'[0m
+  [prism] analyzer (14.29s): 5 sub-Qs  intent=list
+             - Have Gina and Jon traveled to Paris?
+             - Have Gina and Jon traveled to Rome?
+             - Have Gina and Jon traveled to New York?
+             - What cities have Gina and Jon traveled to?
+             - What countries have Gina and Jon traveled to?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.3s): top-113 of 113
+  [prism] pool built (0.44s): 113 candidate memories
+  [prism] selector iter 1/3 (11.49s): keep=5 of 113
+  [prism]     kept: [Gina|2023-06-19] believed Jon's short trip to Rome in June 2023 would help him concentrate on his business
+  [prism]     kept: [Gina|2023-01-29] has been to Rome once
+  [prism]     kept: [Gina|2023-01-29] has never had a chance to visit Paris
+  [prism]     kept: [Jon|2023-01-29] said Paris "was sooo cool" after visiting on January 28, 2023
+  [prism]     kept: [Gina|2023-07-09] described Jon as the perfect guide
+  [prism] adder    iter 1/3 (11.06s): keep=5 (+0 new)
+  [prism] probe    iter 1/3 (0.08s): 'Jon visited New York traveled NYC' -> +0 new memories
+  [prism] selector iter 2/3 (9.94s): keep=5 of 113
+  [prism]     kept: [Gina|2023-06-19] believed Jon's short trip to Rome in June 2023 would help him concentrate on his business
+  [prism]     kept: [Gina|2023-01-29] has been to Rome once
+  [prism]     kept: [Gina|2023-01-29] has never had a chance to visit Paris
+  [prism]     kept: [Jon|2023-01-29] said Paris "was sooo cool" after visiting on January 28, 2023
+  [prism]     kept: [Gina|2023-07-09] described Jon as the perfect guide
+  [prism] adder    iter 2/3 (10.52s): keep=5 (+0 new)
+  [prism] probe    iter 2/3 (0.07s): 'Jon visited New York traveled NYC' -> +0 new memories
+  [prism] selector iter 3/3 (8.95s): keep=5 of 113
+  [prism]     kept: [Gina|2023-06-19] believed Jon's short trip to Rome in June 2023 would help him concentrate on his business
+  [prism]     kept: [Gina|2023-01-29] has been to Rome once
+  [prism]     kept: [Gina|2023-01-29] has never had a chance to visit Paris
+  [prism]     kept: [Jon|2023-01-29] said Paris "was sooo cool" after visiting on January 28, 2023
+  [prism]     kept: [Gina|2023-07-09] described Jon as the perfect guide
+  [prism] adder    iter 3/3 (11.02s): keep=5 (+0 new)
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Gina|2023-06-19] believed Jon's short trip to Rome in June 2023 would help him concentrate on his business
+  [prism]              - [Gina|2023-01-29] has been to Rome once
+  [prism]              - [Gina|2023-01-29] has never had a chance to visit Paris
+  [prism]              - [Jon|2023-01-29] said Paris "was sooo cool" after visiting on January 28, 2023
+  [prism]              - [Gina|2023-07-09] described Jon as the perfect guide
+  [prism] generator (6.72s, n=7): 'Rome, Paris'
+  [prism]              cand[1]: 'Rome, Paris'
+  [prism]              cand[2]: 'Rome, Paris'
+  [prism]              cand[3]: 'Rome, Paris'
+  [prism]              cand[4]: 'Rome, Paris'
+  [prism]              cand[5]: 'Rome, Paris'
+  [prism]              cand[6]: 'Rome, Paris'
+  [prism]              cand[7]: 'Rome, Paris'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q30/81] [multi-hop ] [CORRECT ✅] | overall=27/30 (90.0%) | in=74556 out=5314 | t=84.6s | gold='Paris, Rome' pred='Rome, Paris'[0m
+  [prism] [1;33m>>> answer: 'When Jon is planning to open his dance studio?'[0m
+  [prism] analyzer (12.92s): 1 sub-Qs  intent=single_fact
+             - When is Gina and Jon planning to started business for Jon's dance studio?
+  [prism] reranker (0.2s): top-66 of 66
+  [prism] pool built (0.33s): 66 candidate memories
+  [prism] selector iter 1/3 (13.07s): keep=12 of 66
+  [prism]     kept: [Gina|2023-06-19] said Jon's dance studio opening on June 20, 2023 was "gonna be a blast"
+  [prism]     kept: [Gina|2023-06-19] said Jon earned the chance to enjoy the dance studio opening on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] told Jon to "savor it" at the dance studio opening on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] told Jon to enjoy the "good feels" at the dance studio opening on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] committed to being by Jon's side at the dance studio opening on June 20, 2023 and said "I'll be righ
+  [prism]     ... +7 more
+  [prism] adder    iter 1/3 (7.08s): keep=12 (+0 new)
+  [prism] selector iter 2/3 (10.9s): keep=12 of 66
+  [prism]     kept: [Gina|2023-06-19] said Jon's dance studio opening on June 20, 2023 was "gonna be a blast"
+  [prism]     kept: [Gina|2023-06-19] said Jon earned the chance to enjoy the dance studio opening on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] told Jon to "savor it" at the dance studio opening on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] told Jon to enjoy the "good feels" at the dance studio opening on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] committed to being by Jon's side at the dance studio opening on June 20, 2023 and said "I'll be righ
+  [prism]     ... +7 more
+  [prism] adder    iter 2/3 (5.36s): keep=12 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=12, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 12 memories passed to generator
+  [prism]              - [Gina|2023-06-19] said Jon's dance studio opening on June 20, 2023 was "gonna be a blast"
+  [prism]              - [Gina|2023-06-19] said Jon earned the chance to enjoy the dance studio opening on June 20, 2023
+  [prism]              - [Gina|2023-06-19] told Jon to "savor it" at the dance studio opening on June 20, 2023
+  [prism]              - [Gina|2023-06-19] told Jon to enjoy the "good feels" at the dance studio opening on June 20, 2023
+  [prism]              - [Gina|2023-06-19] committed to being by Jon's side at the dance studio opening on June 20, 2023 and said "I'
+  [prism] generator (3.11s, n=3): 'June 20, 2023'
+  [prism]              cand[1]: 'June 20, 2023'
+  [prism]              cand[2]: 'June 20, 2023'
+  [prism]              cand[3]: 'June 20, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q31/81] [temporal  ] [CORRECT ✅] | overall=28/31 (90.3%) | in=37154 out=3433 | t=52.8s | gold='20 June, 2023' pred='June 20, 2023'[0m
+  [prism] [1;33m>>> answer: 'How long did it take for Jon to open his studio?'[0m
+  [prism] analyzer (13.94s): 4 sub-Qs  intent=duration
+             - When did Jon decide to started business by opening his studio?
+             - What event triggered Jon started business for his studio?
+             - When did Jon started business by opening his studio?
+             - How many months were between Jon's plan and when he started business by opening 
+  [prism] entity filter: 4 ids from 2 question entities
+  [prism] reranker (0.3s): top-114 of 114
+  [prism] pool built (0.47s): 114 candidate memories
+  [prism] selector iter 1/3 (20.69s): keep=9 of 114
+  [prism]     kept: [Jon|2023-06-19] said the official opening night for his dance studio is June 20, 2023
+  [prism]     kept: [Jon|2023-01-29] has been looking at different places for his dance studio
+  [prism]     kept: [Gina|2023-01-29] told Jon to push through the tough process of opening his dance studio
+  [prism]     kept: [Jon|2023-01-29] described looking for the ideal spot for his dance studio as "quite a journey"
+  [prism]     kept: [Jon|2023-02-01] is still searching for a place to open his dance studio
+  [prism]     ... +4 more
+  [prism] adder    iter 1/3 (10.84s): keep=9 (+0 new)
+  [prism] selector iter 2/3 (10.1s): keep=6 of 114
+  [prism]     kept: [Jon|2023-06-19] said the official opening night for his dance studio is June 20, 2023
+  [prism]     kept: [Jon|2023-01-29] has been looking at different places for his dance studio
+  [prism]     kept: [Jon|2023-01-29] described looking for the ideal spot for his dance studio as "quite a journey"
+  [prism]     kept: [Gina|2023-01-29] told Jon to push through the tough process of opening his dance studio
+  [prism]     kept: [Jon|2023-07-09] losing his job led him to decide to "take the plunge" and go for his business dreams
+  [prism]     ... +1 more
+  [prism] adder    iter 2/3 (9.94s): keep=6 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=6, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 7 memories passed to generator
+  [prism]              - [Gina|2023-01-29] told Jon to push through the tough process of opening his dance studio
+  [prism]              - [Jon|2023-06-19] said the official opening night for his dance studio is June 20, 2023
+  [prism]              - [Jon|2023-01-29] has been looking at different places for his dance studio
+  [prism]              - [Jon|2023-01-29] described looking for the ideal spot for his dance studio as "quite a journey"
+  [prism]              - [Jon|2023-07-09] decided to "take the plunge" and go for his business dreams
+  [prism] generator (11.54s, n=7): 'five months'
+  [prism]              cand[1]: 'five months'
+  [prism]              cand[2]: 'five months'
+  [prism]              cand[3]: 'five months'
+  [prism]              cand[4]: 'five months'
+  [prism]              cand[5]: 'five months'
+  [prism]              cand[6]: 'five months'
+  [prism]              cand[7]: 'five months'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q32/81] [multi-hop ] [WRONG ❌] | overall=28/32 (87.5%) | in=64003 out=6962 | t=77.5s | gold='six months' pred='five months'[0m
+  [prism] [1;33m>>> answer: 'When did Gina design a limited collection of hoodies?'[0m
+  [prism] analyzer (8.94s): 1 sub-Qs  intent=single_fact
+             - When did Gina design a limited collection of hoodies for her store?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.3s): top-75 of 75
+  [prism] pool built (0.36s): 75 candidate memories
+  [prism] selector iter 1/3 (7.74s): keep=6 of 75
+  [prism]     kept: [Gina|2023-06-21] made a limited edition line in June 2023 to show off her creativity
+  [prism]     kept: [Gina|2023-06-21] made a limited edition line in June 2023 to show off her style
+  [prism]     kept: [Gina|2023-06-21] made a limited edition line in June 2023
+  [prism]     kept: [Gina|2023-06-21] said the hoodie is from her own collection
+  [prism]     kept: [Gina|2023-06-21] said the hoodie is not for sale
+  [prism]     ... +1 more
+  [prism] adder    iter 1/3 (3.48s): keep=6 (+0 new)
+  [prism] selector iter 2/3 (10.34s): keep=6 of 75
+  [prism]     kept: [Gina|2023-06-21] made a limited edition line in June 2023 to show off her creativity
+  [prism]     kept: [Gina|2023-06-21] made a limited edition line in June 2023 to show off her style
+  [prism]     kept: [Gina|2023-06-21] made a limited edition line in June 2023
+  [prism]     kept: [Gina|2023-06-21] said the hoodie is from her own collection
+  [prism]     kept: [Gina|2023-06-21] said the hoodie is not for sale
+  [prism]     ... +1 more
+  [prism] adder    iter 2/3 (4.12s): keep=6 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=6, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 6 memories passed to generator
+  [prism]              - [Gina|2023-06-21] made a limited edition line in June 2023 to show off her creativity
+  [prism]              - [Gina|2023-06-21] made a limited edition line in June 2023 to show off her style
+  [prism]              - [Gina|2023-06-21] made a limited edition line in June 2023
+  [prism]              - [Gina|2023-06-21] said the hoodie is from her own collection
+  [prism]              - [Gina|2023-06-21] said the hoodie is not for sale
+  [prism] generator (3.02s, n=3): 'June 2023'
+  [prism]              cand[1]: 'June 2023'
+  [prism]              cand[2]: 'June 2023'
+  [prism]              cand[3]: 'June 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q33/81] [temporal  ] [CORRECT ✅] | overall=29/33 (87.9%) | in=36612 out=2041 | t=38.0s | gold='June 2023' pred='June 2023'[0m
+  [prism] [1;33m>>> answer: 'When did Jon visit networking events for his store?'[0m
+  [prism] analyzer (7.98s): 1 sub-Qs  intent=single_fact
+             - When did Gina and Jon traveled to networking events for the store?
+  [prism] entity filter: 4 ids from 3 question entities
+  [prism] reranker (0.2s): top-65 of 65
+  [prism] pool built (0.28s): 65 candidate memories
+  [prism] selector iter 1/3 (11.16s): keep=5 of 65
+  [prism]     kept: [Jon|2023-06-21] chose to go to networking events on June 20, 2023 to "make things happen"
+  [prism]     kept: [Jon|2023-06-21] chose to go to networking events on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] believed Jon's short trip to Rome in June 2023 would help him concentrate on his business
+  [prism]     kept: [Gina|2023-06-19] planned to see Jon on June 20, 2023
+  [prism]     kept: [Jon|2023-01-29] said Paris "was sooo cool" after visiting on January 28, 2023
+  [prism] adder    iter 1/3 (7.44s): keep=5 (+0 new)
+  [prism] selector iter 2/3 (9.4s): keep=5 of 65
+  [prism]     kept: [Jon|2023-06-21] chose to go to networking events on June 20, 2023 to "make things happen"
+  [prism]     kept: [Jon|2023-06-21] chose to go to networking events on June 20, 2023
+  [prism]     kept: [Gina|2023-06-19] believed Jon's short trip to Rome in June 2023 would help him concentrate on his business
+  [prism]     kept: [Gina|2023-06-19] planned to see Jon on June 20, 2023
+  [prism]     kept: [Jon|2023-01-29] said Paris "was sooo cool" after visiting on January 28, 2023
+  [prism] adder    iter 2/3 (7.58s): keep=5 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=5, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Jon|2023-06-21] chose to go to networking events on June 20, 2023 to "make things happen"
+  [prism]              - [Jon|2023-06-21] chose to go to networking events on June 20, 2023
+  [prism]              - [Gina|2023-06-19] believed Jon's short trip to Rome in June 2023 would help him concentrate on his business
+  [prism]              - [Gina|2023-06-19] planned to see Jon on June 20, 2023
+  [prism]              - [Jon|2023-01-29] said Paris "was sooo cool" after visiting on January 28, 2023
+  [prism] generator (2.96s, n=3): 'June 20, 2023'
+  [prism]              cand[1]: 'June 20, 2023'
+  [prism]              cand[2]: 'June 20, 2023'
+  [prism]              cand[3]: 'June 20, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q34/81] [temporal  ] [CORRECT ✅] | overall=30/34 (88.2%) | in=34894 out=2810 | t=46.8s | gold='20 June, 2023' pred='June 20, 2023'[0m
+  [prism] [1;33m>>> answer: 'When did Gina start being recognized by fashion editors?'[0m
+  [prism] analyzer (9.22s): 1 sub-Qs  intent=single_fact
+             - When did Gina start being recognized by fashion editors for her store?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.3s): top-75 of 75
+  [prism] pool built (0.37s): 75 candidate memories
+  [prism] selector iter 1/3 (10.6s): keep=6 of 75
+  [prism]     kept: [Gina|2023-07-09] got noticed by fashion editors in July 2023
+  [prism]     kept: [Gina|2023-07-09] felt pressure to "keep going up" after being noticed by fashion editors in July 2023
+  [prism]     kept: [Gina|2023-07-09] found being noticed by fashion editors amazing in July 2023
+  [prism]     kept: [Gina|2023-07-09] found being noticed by fashion editors scary in July 2023
+  [prism]     kept: [Gina|2023-05-27] had been accepted for a fashion internship by May 27, 2023
+  [prism]     ... +1 more
+  [prism] adder    iter 1/3 (4.98s): keep=6 (+0 new)
+  [prism] selector iter 2/3 (9.71s): keep=6 of 75
+  [prism]     kept: [Gina|2023-07-09] got noticed by fashion editors in July 2023
+  [prism]     kept: [Gina|2023-07-09] felt pressure to "keep going up" after being noticed by fashion editors in July 2023
+  [prism]     kept: [Gina|2023-07-09] found being noticed by fashion editors amazing in July 2023
+  [prism]     kept: [Gina|2023-07-09] found being noticed by fashion editors scary in July 2023
+  [prism]     kept: [Gina|2023-05-27] had been accepted for a fashion internship by May 27, 2023
+  [prism]     ... +1 more
+  [prism] adder    iter 2/3 (5.32s): keep=6 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=6, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 6 memories passed to generator
+  [prism]              - [Gina|2023-07-09] got noticed by fashion editors in July 2023
+  [prism]              - [Gina|2023-07-09] felt pressure to "keep going up" after being noticed by fashion editors in July 2023
+  [prism]              - [Gina|2023-07-09] found being noticed by fashion editors amazing in July 2023
+  [prism]              - [Gina|2023-07-09] found being noticed by fashion editors scary in July 2023
+  [prism]              - [Gina|2023-05-27] had been accepted for a fashion internship by May 27, 2023
+  [prism] generator (3.0s, n=3): 'July 2023'
+  [prism]              cand[1]: 'July 2023'
+  [prism]              cand[2]: 'July 2023'
+  [prism]              cand[3]: 'July 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q35/81] [temporal  ] [CORRECT ✅] | overall=31/35 (88.6%) | in=36649 out=2329 | t=43.2s | gold='July 2023' pred='July 2023'[0m
+  [prism] [1;33m>>> answer: 'When did Jon start learning marketing and analytics tools?'[0m
+  [prism] analyzer (6.02s): 1 sub-Qs  intent=single_fact
+             - When did Jon start learning the marketing and analytics tools he studied?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.2s): top-62 of 62
+  [prism] pool built (0.31s): 62 candidate memories
+  [prism] selector iter 1/3 (10.79s): keep=5 of 62
+  [prism]     kept: [Jon|2023-07-09] started learning analytics tools to push his business forward on July 09, 2023
+  [prism]     kept: [Jon|2023-07-09] started learning marketing tools to push his business forward on July 09, 2023
+  [prism]     kept: [Jon|2023-07-09] said learning marketing and analytics tools has been tricky
+  [prism]     kept: [Gina|2023-07-21] said marketing is key for getting Jon's dance studio noticed
+  [prism]     kept: [Jon|2023-07-21] needs help with marketing strategies for the dance studio
+  [prism] adder    iter 1/3 (3.44s): keep=5 (+0 new)
+  [prism] selector iter 2/3 (13.4s): keep=5 of 62
+  [prism]     kept: [Jon|2023-07-09] started learning analytics tools to push his business forward on July 09, 2023
+  [prism]     kept: [Jon|2023-07-09] started learning marketing tools to push his business forward on July 09, 2023
+  [prism]     kept: [Jon|2023-07-09] said learning marketing and analytics tools has been tricky
+  [prism]     kept: [Jon|2023-06-16] started following Gina's advice about social media marketing
+  [prism]     kept: [Jon|2023-07-21] needs help with marketing strategies for the dance studio
+  [prism] adder    iter 2/3 (3.36s): keep=5 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=5, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Jon|2023-07-09] started learning analytics tools to push his business forward on July 09, 2023
+  [prism]              - [Jon|2023-07-09] started learning marketing tools to push his business forward on July 09, 2023
+  [prism]              - [Jon|2023-07-09] said learning marketing and analytics tools has been tricky
+  [prism]              - [Jon|2023-06-16] started following Gina's advice about social media marketing
+  [prism]              - [Jon|2023-07-21] needs help with marketing strategies for the dance studio
+  [prism] generator (3.08s, n=3): 'July 09, 2023'
+  [prism]              cand[1]: 'July 09, 2023'
+  [prism]              cand[2]: 'July 09, 2023'
+  [prism]              cand[3]: 'July 09, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q36/81] [temporal  ] [CORRECT ✅] | overall=32/36 (88.9%) | in=34107 out=2233 | t=40.4s | gold='July, 2023' pred='July 09, 2023'[0m
+  [prism] [1;33m>>> answer: 'When did Jon and Gina decide to collaborate to create dance content?'[0m
+  [prism] analyzer (11.82s): 1 sub-Qs  intent=single_fact
+             - When did Gina and Jon decide to collaborate on dance content they performed?
+  [prism] entity filter: 6 ids from 2 question entities
+  [prism] reranker (0.2s): top-64 of 64
+  [prism] pool built (0.33s): 64 candidate memories
+  [prism] selector iter 1/3 (16.17s): keep=13 of 64
+  [prism]     kept: [Gina and Jon|2023-07-21] decided to collaborate on making content for Jon's dance studio
+  [prism]     kept: [Jon and Gina|2023-06-19] decided to make memories at Jon's grand opening on June 20, 2023, with Gina saying "make some great 
+  [prism]     kept: [Jon and Gina|2023-04-03] agreed that Gina will attend Jon's dance competition in May 2023
+  [prism]     kept: [Gina|2023-07-21] said posting dance-related content can help Jon promote the dance studio
+  [prism]     kept: [Gina|2023-07-21] offered to help Jon with making content
+  [prism]     ... +8 more
+  [prism] adder    iter 1/3 (6.8s): keep=12 (+0 new)
+  [prism] selector iter 2/3 (10.58s): keep=12 of 64
+  [prism]     kept: [Gina and Jon|2023-07-21] decided to collaborate on making content for Jon's dance studio
+  [prism]     kept: [Gina|2023-07-21] said posting dance-related content can help Jon promote the dance studio
+  [prism]     kept: [Gina|2023-07-21] offered to help Jon with making content
+  [prism]     kept: [Jon|2023-07-21] said he would appreciate Gina's help with making content
+  [prism]     kept: [Gina|2023-07-21] said posting dance clips can help Jon promote the dance studio
+  [prism]     ... +7 more
+  [prism] adder    iter 2/3 (6.04s): keep=12 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=12, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 12 memories passed to generator
+  [prism]              - [Gina and Jon|2023-07-21] decided to collaborate on making content for Jon's dance studio
+  [prism]              - [Jon and Gina|2023-06-19] decided to make memories at Jon's grand opening on June 20, 2023, with Gina saying "make s
+  [prism]              - [Jon and Gina|2023-04-03] agreed that Gina will attend Jon's dance competition in May 2023
+  [prism]              - [Gina|2023-07-21] said posting dance-related content can help Jon promote the dance studio
+  [prism]              - [Gina|2023-07-21] offered to help Jon with making content
+  [prism] generator (3.86s, n=3): 'July 21, 2023'
+  [prism]              cand[1]: 'July 21, 2023'
+  [prism]              cand[2]: 'July 21, 2023'
+  [prism]              cand[3]: '21 July, 2023'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q37/81] [temporal  ] [CORRECT ✅] | overall=33/37 (89.2%) | in=38587 out=3195 | t=58.1s | gold='21 July 2023' pred='July 21, 2023'[0m
+  [prism] [1;33m>>> answer: 'When did Gina mention Shia Labeouf?'[0m
+  [prism] analyzer (13.44s): 1 sub-Qs  intent=single_fact
+             - When did Gina mention Shia Labeouf?
+  [prism] entity filter: 5 ids from 2 question entities
+  [prism] reranker (0.3s): top-75 of 75
+  [prism] pool built (0.33s): 75 candidate memories
+  [prism] selector iter 1/3 (10.52s): keep=5 of 75
+  [prism]     kept: [Gina|2023-07-23] attributed the "Just do it!" words to Shia Labeouf
+  [prism]     kept: [Gina|2023-07-23] was happy that her words were motivating Jon
+  [prism]     kept: [Jon|2023-07-23] said Gina's help and encouragement mean a lot
+  [prism]     kept: [Gina|2023-05-11] said her design internship interview on May 10, 2023 was great
+  [prism]     kept: [Gina|2023-02-08] has a quote that kept her positive through tough times
+  [prism] adder    iter 1/3 (4.22s): keep=5 (+0 new)
+  [prism] selector iter 2/3 (10.77s): keep=5 of 75
+  [prism]     kept: [Gina|2023-07-23] attributed the "Just do it!" words to Shia Labeouf
+  [prism]     kept: [Gina|2023-02-08] has a quote that kept her positive through tough times
+  [prism]     kept: [Gina|2023-07-23] was happy that her words were motivating Jon
+  [prism]     kept: [Jon|2023-07-23] said Gina's help and encouragement mean a lot
+  [prism]     kept: [Gina|2023-05-11] said her design internship interview on May 10, 2023 was great
+  [prism] adder    iter 2/3 (10.87s): keep=4 (+0 new)
+  [prism] selector iter 3/3 (17.74s): keep=5 of 75
+  [prism]     kept: [Gina|2023-07-23] attributed the "Just do it!" words to Shia Labeouf
+  [prism]     kept: [Gina|2023-02-08] has a quote that kept her positive through tough times
+  [prism]     kept: [Gina|2023-07-23] was happy that her words were motivating Jon
+  [prism]     kept: [Jon|2023-07-23] said Gina's help and encouragement mean a lot
+  [prism]     kept: [Gina|2023-05-11] said her design internship interview on May 10, 2023 was great
+  [prism] adder    iter 3/3 (6.2s): keep=4 (+0 new)
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Gina|2023-07-23] attributed the "Just do it!" words to Shia Labeouf
+  [prism]              - [Gina|2023-05-11] said her design internship interview on May 10, 2023 was great
+  [prism]              - [Gina|2023-07-23] was happy that her words were motivating Jon
+  [prism]              - [Gina|2023-02-08] has a quote that kept her positive through tough times
+  [prism]              - [Jon|2023-06-21] said Gina's help matters to him
+  [prism] generator (3.78s, n=3): 'July 23, 2023'
+  [prism]              cand[1]: 'July 23, 2023'
+  [prism]              cand[2]: 'July 23, 2023'
+  [prism]              cand[3]: 'July 23, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q38/81] [temporal  ] [CORRECT ✅] | overall=34/38 (89.5%) | in=46264 out=4410 | t=77.9s | gold=' 23 July, 2023' pred='July 23, 2023'[0m
+  [prism] [1;33m>>> answer: 'When did Gina go to a dance class with a group of friends?'[0m
+  [prism] analyzer (15.26s): 1 sub-Qs  intent=single_fact
+             - When did Gina studied dance in a dance class with a group of friends?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.3s): top-75 of 75
+  [prism] pool built (0.38s): 75 candidate memories
+  [prism] selector iter 1/3 (10.85s): keep=6 of 75
+  [prism]     kept: [Gina|2023-07-23] felt the importance of a creative space for dancers at dance class with a group of friends on July 2
+  [prism]     kept: [Jon|2023-06-19] wanted Gina to be at the dance studio opening on June 20, 2023
+  [prism]     kept: [Jon and Gina|2023-04-03] agreed that Gina will attend Jon's dance competition in May 2023
+  [prism]     kept: [Jon|2023-06-19] looked forward to enjoying the dance studio opening moment with Gina on June 20, 2023
+  [prism]     kept: [Jon|2023-04-03] invited Gina to his dance competition in May 2023
+  [prism]     ... +1 more
+  [prism] adder    iter 1/3 (6.87s): keep=6 (+0 new)
+  [prism] selector iter 2/3 (11.16s): keep=8 of 75
+  [prism]     kept: [Gina|2023-07-23] felt the importance of a creative space for dancers at dance class with a group of friends on July 2
+  [prism]     kept: [Jon|2023-01-20] said "Let's go to a dance class" to Gina
+  [prism]     kept: [Jon|2023-01-20] said going to a dance class with Gina "will be so much fun"
+  [prism]     kept: [Jon|2023-06-19] wanted Gina to be at the dance studio opening on June 20, 2023
+  [prism]     kept: [Jon and Gina|2023-04-03] agreed that Gina will attend Jon's dance competition in May 2023
+  [prism]     ... +3 more
+  [prism] adder    iter 2/3 (5.7s): keep=8 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=8, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 8 memories passed to generator
+  [prism]              - [Gina|2023-07-23] felt the importance of a creative space for dancers at dance class with a group of friends
+  [prism]              - [Jon|2023-01-20] said "Let's go to a dance class" to Gina
+  [prism]              - [Jon|2023-06-19] wanted Gina to be at the dance studio opening on June 20, 2023
+  [prism]              - [Jon and Gina|2023-04-03] agreed that Gina will attend Jon's dance competition in May 2023
+  [prism]              - [Jon|2023-06-19] looked forward to enjoying the dance studio opening moment with Gina on June 20, 2023
+  [prism] generator (3.28s, n=3): 'July 21, 2023'
+  [prism]              cand[1]: 'July 21, 2023'
+  [prism]              cand[2]: 'July 21, 2023'
+  [prism]              cand[3]: 'July 21, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q39/81] [temporal  ] [CORRECT ✅] | overall=35/39 (89.7%) | in=37268 out=2884 | t=53.5s | gold='21 July 2023' pred='July 21, 2023'[0m
+  [prism] [1;33m>>> answer: "What is Gina's favorite style of dance?"[0m
+  [prism] analyzer (8.85s): 2 sub-Qs  intent=single_fact
+             - What style of dance has Gina studied?
+             - What style of dance has Gina performed?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.5s): top-150 of 150
+  [prism] pool built (0.58s): 150 candidate memories
+  [prism] selector iter 1/3 (11.1s): keep=6 of 150
+  [prism]     kept: [Gina|2023-01-20] likes contemporary dance
+  [prism]     kept: [Gina|2023-01-20] said contemporary dance "really speaks to me"
+  [prism]     kept: [Gina|2023-01-20] described contemporary dance as "so expressive and graceful"
+  [prism]     kept: [Gina|2023-04-03] shared a picture of her favorite dance session
+  [prism]     kept: [Gina|2023-06-13] had a mentor when she was learning how to dance
+  [prism]     ... +1 more
+  [prism] adder    iter 1/3 (10.02s): keep=6 (+0 new)
+  [prism] selector iter 2/3 (9.22s): keep=5 of 150
+  [prism]     kept: [Gina|2023-01-20] likes contemporary dance
+  [prism]     kept: [Gina|2023-01-20] said contemporary dance "really speaks to me"
+  [prism]     kept: [Gina|2023-01-20] described contemporary dance as "so expressive and graceful"
+  [prism]     kept: [Gina|2023-06-13] had a mentor when she was learning how to dance
+  [prism]     kept: [Gina|2023-01-20] her favorite dance memory was when her team won first place at regionals at age fifteen
+  [prism] adder    iter 2/3 (8.82s): keep=5 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=5, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Gina|2023-01-20] likes contemporary dance
+  [prism]              - [Gina|2023-01-20] her favorite dance memory was when her team won first place at regionals at age fifteen
+  [prism]              - [Gina|2023-06-13] had a mentor when she was learning how to dance
+  [prism]              - [Gina|2023-01-20] said contemporary dance "really speaks to me"
+  [prism]              - [Gina|2023-01-20] described contemporary dance as "so expressive and graceful"
+  [prism] generator (3.95s, n=3): 'contemporary dance'
+  [prism]              cand[1]: 'contemporary dance'
+  [prism]              cand[2]: 'contemporary dance'
+  [prism]              cand[3]: 'contemporary dance'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q40/81] [single-hop] [CORRECT ✅] | overall=36/40 (90.0%) | in=50692 out=2530 | t=52.6s | gold='Contemporary' pred='contemporary dance'[0m
+  [prism] [1;33m>>> answer: "What is Jon's favorite style of dance?"[0m
+  [prism] analyzer (14.14s): 2 sub-Qs  intent=single_fact
+             - What style of dance has Jon performed?
+             - What style of dance has Gina and Jon performed?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.3s): top-112 of 112
+  [prism] pool built (0.41s): 112 candidate memories
+  [prism] selector iter 1/3 (12.39s): keep=5 of 112
+  [prism]     kept: [Jon|2023-01-20] contemporary dance is Jon's top pick
+  [prism]     kept: [Jon and Gina|2023-05-11] agreed that Jon would send Gina a video of one of his dance routines for Gina to watch
+  [prism]     kept: [Gina|2023-05-11] committed to watching Jon's dance routine and said "I'll watch your routine!"
+  [prism]     kept: [Jon|2023-03-23] shared photo shows Jon and others during one of the dance classes
+  [prism]     kept: [Gina and Jon|2023-02-08] described dancing as a way to be themselves and express freedom
+  [prism] adder    iter 1/3 (7.01s): keep=5 (+0 new)
+  [prism] selector iter 2/3 (7.2s): keep=5 of 112
+  [prism]     kept: [Jon|2023-01-20] contemporary dance is Jon's top pick
+  [prism]     kept: [Jon and Gina|2023-05-11] agreed that Jon would send Gina a video of one of his dance routines for Gina to watch
+  [prism]     kept: [Gina|2023-05-11] committed to watching Jon's dance routine and said "I'll watch your routine!"
+  [prism]     kept: [Jon|2023-03-23] shared photo shows Jon and others during one of the dance classes
+  [prism]     kept: [Gina and Jon|2023-02-08] described dancing as a way to be themselves and express freedom
+  [prism] adder    iter 2/3 (7.37s): keep=5 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=5, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Jon|2023-01-20] contemporary dance is Jon's top pick
+  [prism]              - [Jon|2023-03-23] shared photo shows Jon and others during one of the dance classes
+  [prism]              - [Gina|2023-05-11] committed to watching Jon's dance routine and said "I'll watch your routine!"
+  [prism]              - [Jon and Gina|2023-05-11] agreed that Jon would send Gina a video of one of his dance routines for Gina to watch
+  [prism]              - [Gina and Jon|2023-02-08] described dancing as a way to be themselves and express freedom
+  [prism] generator (3.02s, n=3): 'contemporary dance'
+  [prism]              cand[1]: 'contemporary dance'
+  [prism]              cand[2]: 'contemporary dance'
+  [prism]              cand[3]: 'contemporary dance'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q41/81] [single-hop] [CORRECT ✅] | overall=37/41 (90.2%) | in=44198 out=2514 | t=51.5s | gold='Contemporary' pred='contemporary dance'[0m
+  [prism] [1;33m>>> answer: "What was Gina's favorite dancing memory?"[0m
+  [prism] analyzer (11.35s): 3 sub-Qs  intent=single_fact
+             - What dance has Gina performed?
+             - Where has Gina performed dancing?
+             - What was Gina's favorite memory from when she performed dancing?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.6s): top-150 of 150
+  [prism] pool built (0.72s): 150 candidate memories
+  [prism] selector iter 1/3 (10.03s): keep=7 of 150
+  [prism]     kept: [Gina|2023-01-20] her favorite dance memory was when her team won first place at regionals at age fifteen
+  [prism]     kept: [Gina|2023-01-20] used to compete in a few dance competitions
+  [prism]     kept: [Gina|2023-01-20] likes contemporary dance
+  [prism]     kept: [Gina|2023-01-20] described contemporary dance as "so expressive and graceful"
+  [prism]     kept: [Gina|2023-04-09] shared one of her trophies from a dance contest
+  [prism]     ... +2 more
+  [prism] adder    iter 1/3 (6.17s): keep=6 (+0 new)
+  [prism] selector iter 2/3 (10.52s): keep=6 of 150
+  [prism]     kept: [Gina|2023-01-20] her favorite dance memory was when her team won first place at regionals at age fifteen
+  [prism]     kept: [Gina|2023-01-20] used to compete in a few dance competitions
+  [prism]     kept: [Gina|2023-01-20] likes contemporary dance
+  [prism]     kept: [Gina|2023-04-09] shared one of her trophies from a dance contest
+  [prism]     kept: [Gina|2023-04-03] shared a picture of her favorite dance session
+  [prism]     ... +1 more
+  [prism] adder    iter 2/3 (5.33s): keep=6 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=6, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 6 memories passed to generator
+  [prism]              - [Gina|2023-01-20] her favorite dance memory was when her team won first place at regionals at age fifteen
+  [prism]              - [Gina|2023-04-03] shared a picture of her favorite dance session
+  [prism]              - [Gina|2023-06-16] shared a pic from when she was dancing
+  [prism]              - [Gina|2023-04-09] shared one of her trophies from a dance contest
+  [prism]              - [Gina|2023-01-20] used to compete in a few dance competitions
+  [prism] generator (3.07s, n=3): 'Her team winning first place at regionals when she was fifteen.'
+  [prism]              cand[1]: 'Her team winning first place at regionals when she was fifteen.'
+  [prism]              cand[2]: 'When her team won first place at regionals at age fifteen.'
+  [prism]              cand[3]: 'When her team won first place at regionals at age fifteen.'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q42/81] [single-hop] [CORRECT ✅] | overall=38/42 (90.5%) | in=52892 out=2480 | t=48.7s | gold='Winning first place at a regionals dance competition' pred='Her team winning first place at regionals when she was fifteen.'[0m
+  [prism] [1;33m>>> answer: "What kind of dance piece did Gina's team perform to win first place?"[0m
+  [prism] analyzer (8.25s): 2 sub-Qs  intent=single_fact
+             - What dance piece did Gina perform to win first place?
+             - What did Gina's team perform?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.7s): top-150 of 150
+  [prism] pool built (0.83s): 150 candidate memories
+  [prism] selector iter 1/3 (7.61s): keep=6 of 150
+  [prism]     kept: [Gina|2023-01-20] performed a contemporary piece called "Finding Freedom" at regionals
+  [prism]     kept: [Gina|2023-01-20] her favorite dance memory was when her team won first place at regionals at age fifteen
+  [prism]     kept: [Gina|2023-01-20] described winning first place at regionals as "an awesome feeling of accomplishment"
+  [prism]     kept: [Gina|2023-01-20] used to compete in a few dance competitions
+  [prism]     kept: [Gina|2023-01-20] likes contemporary dance
+  [prism]     ... +1 more
+  [prism] adder    iter 1/3 (6.77s): keep=6 (+0 new)
+  [prism] selector iter 2/3 (8.4s): keep=5 of 150
+  [prism]     kept: [Gina|2023-01-20] performed a contemporary piece called "Finding Freedom" at regionals
+  [prism]     kept: [Gina|2023-01-20] her favorite dance memory was when her team won first place at regionals at age fifteen
+  [prism]     kept: [Gina|2023-01-20] described winning first place at regionals as "an awesome feeling of accomplishment"
+  [prism]     kept: [Gina|2023-01-20] likes contemporary dance
+  [prism]     kept: [Gina|2023-01-20] said contemporary dance "really speaks to me"
+  [prism] adder    iter 2/3 (4.28s): keep=5 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=5, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Gina|2023-01-20] her favorite dance memory was when her team won first place at regionals at age fifteen
+  [prism]              - [Gina|2023-01-20] performed a contemporary piece called "Finding Freedom" at regionals
+  [prism]              - [Gina|2023-01-20] likes contemporary dance
+  [prism]              - [Gina|2023-01-20] described winning first place at regionals as "an awesome feeling of accomplishment"
+  [prism]              - [Gina|2023-01-20] said contemporary dance "really speaks to me"
+  [prism] generator (4.26s, n=3): '"Finding Freedom"'
+  [prism]              cand[1]: '"Finding Freedom"'
+  [prism]              cand[2]: '"Finding Freedom"'
+  [prism]              cand[3]: '"Finding Freedom"'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q43/81] [single-hop] [CORRECT ✅] | overall=39/43 (90.7%) | in=51358 out=2172 | t=40.4s | gold='"Finding Freedom"' pred='"Finding Freedom"'[0m
+  [prism] [1;33m>>> answer: 'What do the dancers in the photo represent?'[0m
+  [prism] analyzer (15.57s): 3 sub-Qs  intent=single_fact
+             - What did Gina say the dancers in the photo represented when they performed?
+             - Where did Gina say the dancers in the photo performed?
+             - What dance did Gina say the dancers in the photo performed?
+  [prism] reranker (0.4s): top-150 of 150
+  [prism] pool built (0.59s): 150 candidate memories
+  [prism] selector iter 1/3 (17.34s): keep=10 of 150
+  [prism]     kept: [Gina and Jon|2023-02-08] described dancing as a way to be themselves and express freedom
+  [prism]     kept: [Jon and Gina|2023-04-09] described dance as a way to express yourself
+  [prism]     kept: [Gina|2023-02-08] agreed that dancing lets people be themselves
+  [prism]     kept: [Gina|2023-04-09] said dance is awesome for expressing yourself
+  [prism]     kept: [Gina|2023-01-20] said she "Can't wait to see them rock the festival" about Jon's dancers performing in February 2023
+  [prism]     ... +5 more
+  [prism] adder    iter 1/3 (44.55s): keep=10 (+0 new)
+  [prism] selector iter 2/3 (54.5s): keep=13 of 150
+  [prism]     kept: [Jon|2023-06-16] said Gina and the others in the dancing pic looked passionate about dancing
+  [prism]     kept: [Jon|2023-06-13] said young dancers show passion
+  [prism]     kept: [Jon|2023-06-13] said young dancers show commitment
+  [prism]     kept: [Gina and Jon|2023-02-08] described dancing as a way to be themselves and express freedom
+  [prism]     kept: [Jon and Gina|2023-04-09] described dance as a way to express yourself
+  [prism]     ... +8 more
+  [prism] adder    iter 2/3 (20.42s): keep=13 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=13, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 13 memories passed to generator
+  [prism]              - [Jon|2023-06-13] said young dancers show passion
+  [prism]              - [Jon|2023-06-13] said young dancers show commitment
+  [prism]              - [Jon|2023-06-16] said Gina and the others in the dancing pic looked passionate about dancing
+  [prism]              - [Gina and Jon|2023-02-08] described dancing as a way to be themselves and express freedom
+  [prism]              - [Jon and Gina|2023-04-09] described dance as a way to express yourself
+  [prism] generator (5.28s, n=3): 'passion and commitment'
+  [prism]              cand[1]: 'passion and commitment'
+  [prism]              cand[2]: 'passion and commitment'
+  [prism]              cand[3]: 'passion and commitment'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q44/81] [single-hop] [WRONG ❌] | overall=39/44 (88.6%) | in=53220 out=9854 | t=158.3s | gold='They are performing at the festival' pred='passion and commitment'[0m
+  [prism] [1;33m>>> answer: 'What does Gina say about the dancers in the photo?'[0m
+  [prism] analyzer (11.62s): 2 sub-Qs  intent=single_fact
+             - What did Gina say about the dancers who performed in the photo?
+             - Where did Gina say the dancers performed in the photo?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.5s): top-150 of 150
+  [prism] pool built (0.66s): 150 candidate memories
+  [prism] selector iter 1/3 (21.16s): keep=6 of 150
+  [prism]     kept: [Gina|2023-01-20] said she "Can't wait to see them rock the festival" about Jon's dancers performing in February 2023
+  [prism]     kept: [Gina|2023-04-09] said the photo looks awesome
+  [prism]     kept: [Gina|2023-04-03] shared a picture of her favorite dance session
+  [prism]     kept: [Gina|2023-06-16] shared a pic from when she was dancing
+  [prism]     kept: [Gina|2023-04-09] said the photo brings back lots of memories
+  [prism]     ... +1 more
+  [prism] adder    iter 1/3 (17.16s): keep=6 (+0 new)
+  [prism] selector iter 2/3 (21.29s): keep=5 of 150
+  [prism]     kept: [Gina|2023-01-20] said she "Can't wait to see them rock the festival" about Jon's dancers performing in February 2023
+  [prism]     kept: [Gina|2023-04-09] said the photo looks awesome
+  [prism]     kept: [Gina|2023-04-03] shared a picture of her favorite dance session
+  [prism]     kept: [Gina|2023-06-16] shared a pic from when she was dancing
+  [prism]     kept: [Gina|2023-04-09] said the photo brings back lots of memories
+  [prism] adder    iter 2/3 (9.75s): keep=5 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=5, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 6 memories passed to generator
+  [prism]              - [Gina|2023-01-20] said she "Can't wait to see them rock the festival" about Jon's dancers performing in Febr
+  [prism]              - [Gina|2023-04-09] said the photo looks awesome
+  [prism]              - [Gina|2023-04-03] shared a picture of her favorite dance session
+  [prism]              - [Gina|2023-06-16] shared a pic from when she was dancing
+  [prism]              - [Gina|2023-04-09] said the photo brings back lots of memories
+  [prism] generator (9.56s, n=3): "Can't wait to see them rock the festival"
+  [prism]              cand[1]: "Can't wait to see them rock the festival"
+  [prism]              cand[2]: "Can't wait to see them rock the festival"
+  [prism]              cand[3]: "Can't wait to see them rock the festival"
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q45/81] [single-hop] [WRONG ❌] | overall=39/45 (86.7%) | in=51788 out=5678 | t=91.2s | gold='They look graceful' pred="Can't wait to see them rock the festival"[0m
+  [prism] [1;33m>>> answer: "What is Jon's attitude towards being part of the dance festival?"[0m
+  [prism] analyzer (14.29s): 3 sub-Qs  intent=single_fact
+             - Did Jon perform at the dance festival?
+             - What did Jon say after Gina and Jon performed at the dance festival?
+             - How did Jon feel when Gina and Jon performed at the dance festival?
+  [prism] entity filter: 4 ids from 2 question entities
+  [prism] reranker (0.4s): top-111 of 111
+  [prism] pool built (0.49s): 111 candidate memories
+  [prism] selector iter 1/3 (9.09s): keep=5 of 111
+  [prism]     kept: [Jon|2023-01-20] said he is glad to be part of the nearby festival performance in February 2023
+  [prism]     kept: [Jon|2023-02-08] performed at the festival he had told Gina about
+  [prism]     kept: [Jon|2023-02-08] said his festival performance was awesome
+  [prism]     kept: [Jon|2023-02-08] was reminded by the festival performance why he is passionate about dancing
+  [prism]     kept: [Jon|2023-02-08] received many compliments on his dance moves at the festival performance
+  [prism] adder    iter 1/3 (6.84s): keep=5 (+0 new)
+  [prism] selector iter 2/3 (10.18s): keep=5 of 111
+  [prism]     kept: [Jon|2023-01-20] said he is glad to be part of the nearby festival performance in February 2023
+  [prism]     kept: [Jon|2023-02-08] performed at the festival he had told Gina about
+  [prism]     kept: [Jon|2023-02-08] said his festival performance was awesome
+  [prism]     kept: [Jon|2023-02-08] was reminded by the festival performance why he is passionate about dancing
+  [prism]     kept: [Jon|2023-02-08] received many compliments on his dance moves at the festival performance
+  [prism] adder    iter 2/3 (7.01s): keep=5 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=5, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Jon|2023-02-08] was reminded by the festival performance why he is passionate about dancing
+  [prism]              - [Jon|2023-01-20] said he is glad to be part of the nearby festival performance in February 2023
+  [prism]              - [Jon|2023-02-08] received many compliments on his dance moves at the festival performance
+  [prism]              - [Jon|2023-02-08] performed at the festival he had told Gina about
+  [prism]              - [Jon|2023-02-08] said his festival performance was awesome
+  [prism] generator (3.62s, n=3): 'glad'
+  [prism]              cand[1]: 'glad'
+  [prism]              cand[2]: 'glad'
+  [prism]              cand[3]: 'glad'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q46/81] [single-hop] [CORRECT ✅] | overall=40/46 (87.0%) | in=44530 out=2687 | t=51.5s | gold='Glad' pred='glad'[0m
+  [prism] [1;33m>>> answer: 'What kind of flooring is Jon looking for in his dance studio?'[0m
+  [prism] analyzer (9.6s): 1 sub-Qs  intent=single_fact
+             - What kind of flooring did Gina and Jon say Jon is looking for in his dance studi
+  [prism] entity filter: 5 ids from 2 question entities
+  [prism] reranker (0.2s): top-64 of 64
+  [prism] pool built (0.32s): 64 candidate memories
+  [prism] selector iter 1/3 (5.43s): keep=7 of 64
+  [prism]     kept: [Gina|2023-01-29] said Marley flooring is perfect for Jon’s dance studio
+  [prism]     kept: [Jon|2023-01-29] wants Marley flooring for his dance studio
+  [prism]     kept: [Jon|2023-01-29] said Marley flooring is what dance studios usually use
+  [prism]     kept: [Jon|2023-01-29] needs a dance floor with enough bounce for him and his students to dance safely
+  [prism]     kept: [Jon|2023-01-29] needs a good dance floor for his dance studio
+  [prism]     ... +2 more
+  [prism] adder    iter 1/3 (3.79s): keep=6 (+0 new)
+  [prism] selector iter 2/3 (7.32s): keep=5 of 64
+  [prism]     kept: [Gina|2023-01-29] said Marley flooring is perfect for Jon’s dance studio
+  [prism]     kept: [Jon|2023-01-29] wants Marley flooring for his dance studio
+  [prism]     kept: [Jon|2023-01-29] said Marley flooring is what dance studios usually use
+  [prism]     kept: [Jon|2023-01-29] needs a dance floor with enough bounce for him and his students to dance safely
+  [prism]     kept: [Jon|2023-01-29] said good flooring is crucial for his dance studio
+  [prism] adder    iter 2/3 (3.37s): keep=5 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=5, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 5 memories passed to generator
+  [prism]              - [Gina|2023-01-29] said Marley flooring is perfect for Jon’s dance studio
+  [prism]              - [Jon|2023-01-29] said good flooring is crucial for his dance studio
+  [prism]              - [Jon|2023-01-29] needs a dance floor with enough bounce for him and his students to dance safely
+  [prism]              - [Jon|2023-01-29] wants Marley flooring for his dance studio
+  [prism]              - [Jon|2023-01-29] said Marley flooring is what dance studios usually use
+  [prism] generator (2.77s, n=3): 'Marley flooring'
+  [prism]              cand[1]: 'Marley flooring'
+  [prism]              cand[2]: 'Marley flooring'
+  [prism]              cand[3]: 'Marley flooring'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q47/81] [single-hop] [CORRECT ✅] | overall=41/47 (87.2%) | in=34629 out=1933 | t=32.6s | gold='Marley flooring' pred='Marley flooring'[0m
+  [prism] [1;33m>>> answer: 'What did Gina find for her clothing store on 1 February, 2023?'[0m
+  [prism] analyzer (9.7s): 2 sub-Qs  intent=single_fact
+             - What did Gina find for her store on 1 February, 2023?
+             - What did Gina buy for her store on 1 February, 2023?
+  [prism] entity filter: 9 ids from 3 question entities
+  [prism] reranker (0.4s): top-146 of 146
+  [prism] pool built (0.55s): 146 candidate memories
+  [prism] selector iter 1/3 (22.1s): keep=10 of 146
+  [prism]     kept: [Gina|2023-02-01] received a yes from one wholesaler on February 01, 2023, which led to her being able to expand her c
+  [prism]     kept: [Gina|2023-02-01] can expand her clothing store after one wholesaler replied yes on February 01, 2023
+  [prism]     kept: [Gina|2023-02-01] received a yes from one wholesaler on February 01, 2023
+  [prism]     kept: [Gina|2023-02-01] shared a peek at the space she designed for her clothing store
+  [prism]     kept: [Gina|2023-02-01] shared a pic of the spot for her clothing store
+  [prism]     ... +5 more
+  [prism] adder    iter 1/3 (9.83s): keep=10 (+0 new)
+  [prism] selector iter 2/3 (28.19s): keep=7 of 146
+  [prism]     kept: [Gina|2023-02-01] shared a peek at the space she designed for her clothing store
+  [prism]     kept: [Gina|2023-02-01] designed a cozy space for her clothing store
+  [prism]     kept: [Gina|2023-02-01] shared a pic of the spot for her clothing store
+  [prism]     kept: [Gina|2023-02-01] described the spot for her clothing store as a great spot
+  [prism]     kept: [Gina|2023-02-01] chose furniture for her clothing store that is comfy
+  [prism]     ... +2 more
+  [prism] adder    iter 2/3 (23.42s): keep=8 (+1 new)
+  [prism]     added: [Gina|2023-02-01] received a yes from one wholesaler on February 01, 2023
+  [prism] selector iter 3/3 (18.05s): keep=7 of 146
+  [prism]     kept: [Gina|2023-02-01] shared a peek at the space she designed for her clothing store
+  [prism]     kept: [Gina|2023-02-01] designed a cozy space for her clothing store
+  [prism]     kept: [Gina|2023-02-01] shared a pic of the spot for her clothing store
+  [prism]     kept: [Gina|2023-02-01] described the spot for her clothing store as a great spot
+  [prism]     kept: [Gina|2023-02-01] chose furniture for her clothing store that is comfy
+  [prism]     ... +2 more
+  [prism] adder    iter 3/3 (8.16s): keep=6 (+0 new)
+  [prism] evidence: 6 memories passed to generator
+  [prism]              - [Gina|2023-02-01] shared a peek at the space she designed for her clothing store
+  [prism]              - [Gina|2023-02-01] designed a cozy space for her clothing store
+  [prism]              - [Gina|2023-02-01] shared a pic of the spot for her clothing store
+  [prism]              - [Gina|2023-02-01] chose furniture for her clothing store that is comfy
+  [prism]              - [Gina|2023-02-01] chose furniture for her clothing store that looks great
+  [prism] generator (3.7s, n=3): 'a great spot for her clothing store'
+  [prism]              cand[1]: 'a great spot for her clothing store'
+  [prism]              cand[2]: 'a great spot'
+  [prism]              cand[3]: 'a great spot'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q48/81] [single-hop] [CORRECT ✅] | overall=42/48 (87.5%) | in=71767 out=7249 | t=126.1s | gold='The perfect spot for her store' pred='a great spot for her clothing store'[0m
+  [prism] [1;33m>>> answer: 'What did Gina design for her store?'[0m
+  [prism] analyzer (10.49s): 3 sub-Qs  intent=single_fact
+             - What did Gina design for her store?
+             - What store did Gina start?
+             - What did Gina buy for her store?
+  [prism] entity filter: 4 ids from 1 question entities
+  [prism] reranker (0.4s): top-150 of 150
+  [prism] pool built (0.53s): 150 candidate memories
+  [prism] selector iter 1/3 (10.6s): keep=12 of 150
+  [prism]     kept: [Gina|2023-02-01] designed a cozy space for her clothing store
+  [prism]     kept: [Gina|2023-02-01] designed an inviting space for her clothing store
+  [prism]     kept: [Gina|2023-02-01] designed her clothing store space to be perfect for customers to check out trendy pieces
+  [prism]     kept: [Gina|2023-02-01] shared a peek at the space she designed for her clothing store
+  [prism]     kept: [Gina|2023-01-29] owns her own clothing store
+  [prism]     ... +7 more
+  [prism] adder    iter 1/3 (10.71s): keep=13 (+1 new)
+  [prism]     added: [Gina|2023-02-08] teamed up with a local artist for cool designs for her online store
+  [prism] selector iter 2/3 (14.12s): keep=12 of 150
+  [prism]     kept: [Gina|2023-02-01] designed a cozy space for her clothing store
+  [prism]     kept: [Gina|2023-02-01] designed an inviting space for her clothing store
+  [prism]     kept: [Gina|2023-02-01] designed her clothing store space to be perfect for customers to check out trendy pieces
+  [prism]     kept: [Gina|2023-02-01] shared a peek at the space she designed for her clothing store
+  [prism]     kept: [Gina|2023-03-16] opened her online clothes store
+  [prism]     ... +7 more
+  [prism] adder    iter 2/3 (12.29s): keep=13 (+1 new)
+  [prism]     added: [Gina|2023-06-21] acquired new unique pieces for her store
+  [prism] selector iter 3/3 (12.9s): keep=13 of 150
+  [prism]     kept: [Gina|2023-02-01] designed a cozy space for her clothing store
+  [prism]     kept: [Gina|2023-02-01] designed an inviting space for her clothing store
+  [prism]     kept: [Gina|2023-02-01] designed her clothing store space to be perfect for customers to check out trendy pieces
+  [prism]     kept: [Gina|2023-02-01] shared a peek at the space she designed for her clothing store
+  [prism]     kept: [Gina|2023-03-16] opened her online clothes store
+  [prism]     ... +8 more
+  [prism] adder    iter 3/3 (11.07s): keep=13 (+0 new)
+  [prism] evidence: 13 memories passed to generator
+  [prism]              - [Gina|2023-02-01] designed a cozy space for her clothing store
+  [prism]              - [Gina|2023-02-08] found a cool new fashion piece for her store
+  [prism]              - [Gina|2023-02-01] designed an inviting space for her clothing store
+  [prism]              - [Gina|2023-02-01] designed her clothing store space to be perfect for customers to check out trendy pieces
+  [prism]              - [Gina|2023-02-01] shared a peek at the space she designed for her clothing store
+  [prism] generator (3.82s, n=3): 'a cozy, inviting space for her clothing store'
+  [prism]              cand[1]: 'a cozy, inviting space for her clothing store'
+  [prism]              cand[2]: 'a cozy, inviting space'
+  [prism]              cand[3]: 'a cozy, inviting space'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q49/81] [single-hop] [WRONG ❌] | overall=42/49 (85.7%) | in=73394 out=5442 | t=88.4s | gold='the space, furniture, and decor' pred='a cozy, inviting space for her clothing store'[0m
+  [prism] [1;33m>>> answer: 'What did Gina want her customers to feel in her store?'[0m
+  [prism] analyzer (5.12s): 3 sub-Qs  intent=single_fact
+             - What did Gina want customers to feel in her store?
+             - What did Gina say her store should feel like?
+             - What feeling did Gina want in her store?
+  [prism] entity filter: 12 ids from 2 question entities
+  [prism] reranker (0.4s): top-150 of 150
+  [prism] pool built (0.54s): 150 candidate memories
+  [prism] selector iter 1/3 (9.86s): keep=8 of 150
+  [prism]     kept: [Gina|2023-02-01] wanted her customers to feel cozy in her clothing store
+  [prism]     kept: [Gina|2023-02-01] wants customers to feel like they are in a "cool oasis" in her clothing store
+  [prism]     kept: [Gina|2023-02-01] said making her clothing store comfortable for customers is key
+  [prism]     kept: [Gina|2023-02-01] said making her clothing store inviting for customers is key
+  [prism]     kept: [Gina|2023-02-01] designed a cozy space for her clothing store
+  [prism]     ... +3 more
+  [prism] adder    iter 1/3 (4.16s): keep=8 (+0 new)
+  [prism] selector iter 2/3 (9.49s): keep=6 of 150
+  [prism]     kept: [Gina|2023-02-01] wanted her customers to feel cozy in her clothing store
+  [prism]     kept: [Gina|2023-02-01] wants customers to feel like they are in a "cool oasis" in her clothing store
+  [prism]     kept: [Gina|2023-02-01] said making her clothing store comfortable for customers is key
+  [prism]     kept: [Gina|2023-02-01] said making her clothing store inviting for customers is key
+  [prism]     kept: [Gina|2023-02-01] designed a cozy space for her clothing store
+  [prism]     ... +1 more
+  [prism] adder    iter 2/3 (5.78s): keep=6 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=6, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 6 memories passed to generator
+  [prism]              - [Gina|2023-02-01] wanted her customers to feel cozy in her clothing store
+  [prism]              - [Gina|2023-02-01] wants customers to feel like they are in a "cool oasis" in her clothing store
+  [prism]              - [Gina|2023-02-01] said making her clothing store comfortable for customers is key
+  [prism]              - [Gina|2023-02-01] said making her clothing store inviting for customers is key
+  [prism]              - [Gina|2023-02-01] designed an inviting space for her clothing store

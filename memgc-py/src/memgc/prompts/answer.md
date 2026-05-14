@@ -48,6 +48,18 @@ TEMPORAL QUESTIONS (top-priority rule):
                            from "a few years ago" is a hallucination)
 - If multiple dated memories match, pick the one whose ``text`` most directly
   describes the event the question asks about.
+- DATE-CONFLICT TIEBREAK (Fix #24) — when TWO OR MORE memories describe the
+  SAME event but have DIFFERENT ``date=`` headers (off by 1-3 days), prefer
+  the EARLIER date. Reason: the earlier conversation captured the decision
+  AT THE TIME it happened; the later conversation references it after the
+  fact ("yesterday we decided", "we agreed last week"). The earlier date is
+  the event date; the later date is just when someone mentioned it again.
+  Example:
+    Q: "When did X and Y decide to collaborate?"
+    Memory A: "X and Y decided to collaborate" date=2023-06-15
+    Memory B: "X and Y have been collaborating since" date=2023-06-16
+    ✓ "15 June, 2023"  (earlier — the decision date)
+    X "June 16, 2023"  (later — references a prior decision)
 
 QUESTION-TYPE PRIORITY (read first — this sets which rules below win):
 
@@ -186,7 +198,22 @@ ANSWER COMPLETENESS (when the question is LIST / COMPOUND):
        "Not Answerable" rather than guess the duration from a single memory's
        prose. The "how long" answer requires BOTH anchors.
     2. Find ALL candidate START dates in evidence (decisions, plans, transitions).
-    3. Pick the EARLIEST start date tied to the question.
+       SCAN EVERY memory text — not just the most relevant-looking ones.
+       A memory whose text mentions a different sub-event (e.g. "lost his job")
+       can still be the START anchor if it contains a decision/plan verb.
+       Example: a memory dated 2023-01-20 saying "lost his job, led him to
+       decide to start his own business" IS a valid START anchor for "how
+       long to open his studio" — the business and the studio are the
+       same enterprise.
+    3. Pick the EARLIEST start date tied to the question (Fix #26).
+       CRITICAL: prefer the EARLIEST decision date over later restatements
+       of the same decision. If evidence contains:
+         Memory A: "[Speaker|2023-01-20] decided to start a business"
+         Memory B: "[Speaker|2023-05-11] decided to start the dream business"
+       both describe the same decision; pick the earliest (Jan 20) — the
+       May 11 memory is a RESTATEMENT of the original Jan 20 commitment,
+       not a separate decision. Using the later date underestimates the
+       duration.
     4. Find the END date (completion / opening / final event).
     5. Compute calendar months between start and end.
     6. ROUND UP if there are ANY remaining days (this rule is mandatory):

@@ -112,8 +112,10 @@ def test_sweep_wrapper_archives_below_threshold(tmp_path: Path) -> None:
             recall_count=0,
         )
         mc.storage.insert(old)
-        archived = mc.sweep(threshold=0.5, half_life_days=30.0)
-        assert archived == 1
+        stats = mc.sweep(threshold=0.5, half_life_days=30.0)
+        assert stats.archived == 1
+        assert stats.scanned == 1
+        assert stats.kept == 0
         # Confirm wrapper actually defaults: calling with no args also works.
         # Insert another fresh memory and run with defaults — it shouldn't archive.
         fresh = Memory(
@@ -125,7 +127,9 @@ def test_sweep_wrapper_archives_below_threshold(tmp_path: Path) -> None:
             recall_count=10,
         )
         mc.storage.insert(fresh)
-        assert mc.sweep() == 0
+        stats = mc.sweep()
+        assert stats.archived == 0
+        assert stats.scanned == 1  # only the fresh one survived from prior sweep
     finally:
         mc.close()
 

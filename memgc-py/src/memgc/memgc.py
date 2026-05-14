@@ -22,9 +22,9 @@ from .embedding import Embedder
 from .extract import extract as _extract
 from .llm.azure_openai import AzureOpenAIClient
 from .llm.base import LlmClient
-from .schema import Answer, Memory
+from .schema import Answer, Memory, SweepStats
 from .storage import Storage
-from .sweep import DEFAULT_HALF_LIFE_DAYS, DEFAULT_THRESHOLD
+from .sweep import DEFAULT_HALF_LIFE_DAYS, DEFAULT_THRESHOLD, ScoreWeights
 from .sweep import sweep as _sweep
 
 if TYPE_CHECKING:
@@ -139,15 +139,46 @@ class MemGC:
         self,
         threshold: float = DEFAULT_THRESHOLD,
         half_life_days: float = DEFAULT_HALF_LIFE_DAYS,
-    ) -> int:
-        """Decay-score every active memory and archive cold rows."""
-        return _sweep(self.storage, threshold=threshold, half_life_days=half_life_days)
+        *,
+        weights: ScoreWeights | None = None,
+        dry_run: bool = False,
+    ) -> SweepStats:
+        """Decay-score every active memory and archive cold rows.
+
+        v0.4.0 promotes the return type from ``int`` to ``SweepStats``,
+        replaces the v0.3.x 2-factor formula with a 4-component weighted-sum
+        score (frequency / recency / consolidation / conceptual), fixes the
+        half-life math (true half-life, not e-folding), and adds ``dry_run``
+        for previewing.
+
+            # Before (v0.3.x)
+            archived = mc.sweep()
+
+            # After (v0.4.0)
+            stats = mc.sweep()
+            archived = stats.archived   # or simply: print(stats)
+
+            # Preview a sweep config without touching the DB:
+            preview = mc.sweep(threshold=0.05, dry_run=True)
+            print(preview)  # 'sweep (dry-run): scanned=... archived=... ...'
+
+            # Override the default weights (must still sum to 1.0):
+            mc.sweep(weights=ScoreWeights(frequency=0.5, recency=0.3,
+                                          consolidation=0.15, conceptual=0.05))
+        """
+        return _sweep(
+            self.storage,
+            threshold=threshold,
+            half_life_days=half_life_days,
+            weights=weights,
+            dry_run=dry_run,
+        )
 
     def answer(
         self,
         question: str,
         *,
-        k_pool: int = 40,
+        k_pool: int = 100,
         n_iterations: int = 3,
         n_samples: int = 7,
         use_reranker: bool = True,

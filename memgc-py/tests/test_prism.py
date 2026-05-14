@@ -311,7 +311,7 @@ def test_prism_probe_widens_pool_for_next_iteration(
     assert len(llm.calls) == 9
 
 
-def test_format_pool_snippet_mode_truncates_body() -> None:
+def test_format_pool_snippet_mode_truncates_body(tmp_path: Path) -> None:
     from memgc.agent.prism import PrismAgent
 
     long_text = (
@@ -319,10 +319,15 @@ def test_format_pool_snippet_mode_truncates_body() -> None:
         "characters so we can verify truncation"
     )
     mems = [Memory(text=long_text, speaker="Test", date="2026-01-01")]
+    mc = MemGC.open(tmp_path / "fmt.db", embedder=MockEmbedder())  # type: ignore[arg-type]
+    agent = PrismAgent(mc=mc)
 
-    full = PrismAgent._format_pool(mems, snippet=False)
-    snip = PrismAgent._format_pool(mems, snippet=True)
+    full = agent._format_pool(mems, snippet=False)
+    snip = agent._format_pool(mems, snippet=True)
 
     assert long_text in full
     assert long_text not in snip
     assert "..." in snip
+    mc.close()
+
+

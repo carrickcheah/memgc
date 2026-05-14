@@ -128,3 +128,59 @@ def test_touch_recall_increments_count(storage: Storage) -> None:
     assert got is not None
     assert got.recall_count == 2
     assert got.last_recalled_at is not None
+
+
+# ---- v0.4.0 commit 4: storage helpers for the new scored sweep ----
+
+
+def test_archive_many_batches(storage: Storage) -> None:
+    """archive_many flips status on all given ids in one transaction."""
+    ids: list[str] = []
+    for i in range(5):
+        m = Memory(text=f"item {i}", embedding=_fake_embedding(seed=10 + i))
+        storage.insert(m)
+        ids.append(m.id)
+
+    # Archive 3 of the 5 in one call.
+    storage.archive_many(ids[:3])
+    active = {m.id for m in storage.list_active()}
+    assert active == set(ids[3:])
+    # The archived three still exist with status='archived'.
+    for archived_id in ids[:3]:
+        row = storage.get_by_id(archived_id)
+        assert row is not None
+        assert row.status == "archived"
+
+
+def test_archive_many_empty_is_noop(storage: Storage) -> None:
+    """Passing an empty list does nothing — no error, no commit."""
+    m = Memory(text="lone fact", embedding=_fake_embedding(seed=99))
+    storage.insert(m)
+    storage.archive_many([])
+    active = storage.list_active()
+    assert len(active) == 1
+    assert active[0].status == "active"
+
+
+def test_entity_counts_for_batches_join(storage: Storage) -> None:
+    """entity_counts_for returns {memory_id: count} for linked entities."""
+    e1 = _fake_embedding(seed=20)
+    e2 = _fake_embedding(seed=21)
+    e3 = _fake_embedding(seed=22)
+    m1 = Memory(text="alpha", embedding=e1)
+    m2 = Memory(text="beta", embedding=e2)
+    m3 = Memory(text="gamma", embedding=e3)
+    storage.insert(m1, entities=[("Alice", "person"), ("Bob", "person")])
+    storage.insert(m2, entities=[("Charlie", "person")])
+    storage.insert(m3)  # no entities
+
+    counts = storage.entity_counts_for([m1.id, m2.id, m3.id])
+    assert counts[m1.id] == 2
+    assert counts[m2.id] == 1
+    # m3 has no linked entities → missing from the dict (caller defaults to 0).
+    assert m3.id not in counts
+
+
+def test_entity_counts_for_empty_input_returns_empty(storage: Storage) -> None:
+    """No memory IDs → no query, empty dict."""
+    assert storage.entity_counts_for([]) == {}

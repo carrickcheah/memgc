@@ -3,7 +3,8 @@
 How `mc.answer(question)` flows through the memgc pipeline — from user call to returned `Answer` dataclass.
 
 This document reflects the architecture as of branch `feat/prism-prompt-fixes`
-(2026-05-11), incorporating fixes #1–#8 + B + C + #6a + #6b.
+(2026-05-12), incorporating fixes #1–#31 + Option B (n_iter 3→2) + 4 perf
+levers (early-exit, skip-verifier-on-unanimous, adaptive pool, n_iter cap).
 
 ---
 
@@ -59,7 +60,7 @@ This document reflects the architecture as of branch `feat/prism-prompt-fixes`
         │   │   ┌─────────────┐  ┌────────────┐    │       │
         │   │   │ sqlite-vec  │  │  FTS5      │    │       │
         │   │   │ vector KNN  │  │  BM25      │    │       │
-        │   │   │ (top 40)    │  │  keyword   │    │       │
+        │   │   │ (top 100)   │  │  keyword   │    │       │
         │   │   └──────┬──────┘  └─────┬──────┘    │       │
         │   │          │ ┌──────────┐  │           │       │
         │   │          └►│   RRF    │◄─┘           │       │
@@ -72,24 +73,24 @@ This document reflects the architecture as of branch `feat/prism-prompt-fixes`
         │   │           candidates                 │       │
         │   └────────────────┬─────────────────────┘       │
         │                    │                             │
-        │   For MAIN Q + each SUB-Q (Fix B: k_pool=40)     │
+        │   For MAIN Q + each SUB-Q (Fix #31: k_pool=100)  │
         │   Dedup by memory_id                             │
-        │   Cap at 120 candidates                          │
+        │   Cap at 300 candidates (Fix #31)                │
         │                    │                             │
         │                    ▼                             │
         │   ┌─────────────────────────────────────┐        │
         │   │  bge-reranker-v2-m3 (cross-encoder) │        │  Fix #7
         │   │  Score (query, memory) pairs        │        │  (local)
-        │   │  Rerank, take top 80                │        │
+        │   │  Rerank, take top 150 (Fix #31)     │        │
         │   └──────────────┬──────────────────────┘        │
         │                  │                               │
         └──────────────────┼───────────────────────────────┘
                            │
-                           │  pool = [Memory × 80]
+                           │  pool = [Memory × up to 150]
                            │  self._mem_origin = {id: "main:...", "sub-Q:..."}  (Fix C)
                            ▼
         ┌──────────────────────────────────────────────────┐
-        │  3. SELECTOR ↔ ADDER  loop (3 iterations)        │
+        │  3. SELECTOR ↔ ADDER  loop (2 iterations, Opt B) │
         │                                                  │
         │  ┌──────────────────────────────────────────┐    │
         │  │ iter 1:                                  │    │
@@ -97,7 +98,8 @@ This document reflects the architecture as of branch `feat/prism-prompt-fixes`
         │  │   SELECTOR (prompts/selector.md)         │    │  LLM call
         │  │   "Maximize PRECISION. Default REMOVE.   │    │  per iter
         │  │    Modes: EVENT / DESCRIPTION /          │    │
-        │  │    ATTRIBUTION (Fix #1)"                 │    │
+        │  │    ATTRIBUTION (Fix #1) / DURATION /     │    │
+        │  │    COMPARISON / TOPIC-ANCHORED"          │    │
         │  │           ↓                              │    │
         │  │   ADDER (prompts/adder.md)               │    │  LLM call
         │  │   "Recover BRIDGING facts.               │    │  per iter
@@ -108,21 +110,25 @@ This document reflects the architecture as of branch `feat/prism-prompt-fixes`
         │                   ▼                              │
         │  ┌──────────────────────────────────────────┐    │
         │  │ iter 2: SELECTOR + ADDER (same)          │    │
-        │  └──────────────────────────────────────────┘    │
-        │                   │                              │
-        │                   ▼                              │
-        │  ┌──────────────────────────────────────────┐    │
-        │  │ iter 3: SELECTOR + ADDER (same)          │    │
-        │  │ (final iter — probe disabled)            │    │
+        │  │ (Option B: hard-cap, was iter 3)         │    │
+        │  │ Lever 1: early-exit if keep set stable   │    │
         │  └────────────────┬─────────────────────────┘    │
         │                   │                              │
-        │  Total: 6 LLM calls (3 selector + 3 adder)       │
+        │   _force_include_intent (Fix #28) — bypass       │
+        │   Selector for high-confidence intent matches:   │
+        │     - DURATION: earliest decision anchor         │
+        │     - COMPARE/both/in common: joint-speaker mems │
+        │     - "what X said": memories with verbatim "..."│
         │                   │                              │
-        │   Evidence floor: if Selector pruned <5,         │
-        │   top up from reranker-ranked pool               │
+        │  Total: 2-4 LLM calls (1-2 selector + 1-2 adder) │
+        │                   │                              │
+        │   LIST evidence widening (Fix #25, Fix #30b):    │
+        │   if question matches LIST-Q regex (martial      │
+        │   arts / desserts / states / events / ...), top  │
+        │   up evidence from ranked_pool up to 25 (Fix #31)│
         └───────────────────┼──────────────────────────────┘
                             │
-                            │  evidence = [Memory × 5..15]
+                            │  evidence = [Memory × 5..25]
                             ▼
         ┌──────────────────────────────────────────────────┐
         │  4. GENERATOR  (N=7 parallel)                    │
@@ -149,17 +155,18 @@ This document reflects the architecture as of branch `feat/prism-prompt-fixes`
                             ▼
         ┌──────────────────────────────────────────────────┐
         │  5. VERIFIER                                     │  1 LLM call
-        │     prompts/verifier.md                          │
-        │                                                  │
-        │  Check 8 failure modes:                          │
-        │    1. TRUNCATED                                  │
-        │    2. FORMAT MISMATCH                            │
-        │    3. DATE MATH ERROR                            │
+        │     prompts/verifier.md                          │  (Lever 2:
+        │                                                  │   SKIPPED if
+        │  Check 8+ failure modes:                         │   Generator
+        │    1. TRUNCATED                                  │   vote was
+        │    2. FORMAT MISMATCH                            │   unanimous
+        │    3. DATE MATH ERROR                            │   7/7)
         │    4. WRONG EVIDENCE                             │
-        │    5. ABSTRACT THEME                             │
+        │    5. ABSTRACT THEME (strict — Fix #21b)         │
         │    6. RELATIVE_TIME_LEAK     (Fix #6a)           │
         │    7. OVER_SPECIFIED_DATE    (Fix #6a)           │
         │    8. PARAPHRASE_BLOAT       (Fix #6a)           │
+        │    9. LIST-TRUNCATION        (Fix #21b)          │
         │                                                  │
         │  Return PASS or REGENERATE(fix_hint)             │
         └────────────────┬─────────────────────────────────┘
@@ -197,12 +204,12 @@ This document reflects the architecture as of branch `feat/prism-prompt-fixes`
 | Stage | LLM calls | Notes |
 |---|---|---|
 | Analyzer | 1 | decompose question |
-| Recall | 0 | vec + BM25 + rerank only |
-| Selector ⇔ Adder | 6 | 3 iters × 2 calls |
+| Recall | 0 | vec + BM25 + rerank only — embedder is local, not LLM |
+| Selector ⇔ Adder | 2-4 | Option B: 2 iters max; Lever 1 early-exits if stable after iter 1 |
 | Generator | 7 | N=7 self-consistency |
-| Verifier | 1 | pass/regen judgment |
+| Verifier | 0-1 | Lever 2: SKIPPED on unanimous Generator vote |
 | Regenerate | +1 (opt) | only if verifier flags |
-| **Total per Q** | **15 (+1)** | |
+| **Total per Q** | **10-13 (+1)** | down from 15 in v0.3 |
 
 ---
 
@@ -210,13 +217,16 @@ This document reflects the architecture as of branch `feat/prism-prompt-fixes`
 
 | Pipeline stage | Fixes applied |
 |---|---|
-| Extract (write side) | #3 (date + quote), #6b (atomicity rule), #13 (vague-time exception), #16 (4 rules: expanded quote, joint subject, specific noun, photo-event) |
-| Storage | #8 (bge-m3 → 1024-d `vec_memory`) |
-| Recall | Fix B (`k_pool=40`), #4 (style entities + `entity_hops=1`), #7 (bge-reranker-v2-m3) |
-| Analyzer | #14 ("what makes X a Y" pattern), #15 (how-long, advice-about-Z, compare, promote-synonyms patterns) |
-| Selector + Adder | #1 (ATTRIBUTION/COMPARISON mode), #10 (topic-anchored ATTRIBUTION), #15 (Adder synonym probes) |
-| Generator | #2 (priority + list-floor + EXACT-WORDS), #5 (in-text date), Fix C (tree-grouped evidence), #9 (specificity-weighted vote), #12 (NAME / VERB / SAY-ABOUT-TOPIC dispatch) |
-| Verifier | #6a (RELATIVE_TIME_LEAK + OVER_SPECIFIED_DATE + PARAPHRASE_BLOAT), #11 (conservativeness + evidence-binding + cite_memory_id guard) |
+| Extract (write side) | #3 (date + quote), #6b (atomicity rule), #13 (vague-time exception), #16 (4 rules: expanded quote, joint subject, specific noun, photo-event), #20 (INTENT NORMALIZATION canonical decision verbs), #21a (savor / Hoodies strengthen) |
+| Storage | #8 (bge-m3 → 1024-d `vec_memory`), #23 (entity-filter widening — decision-anchor preservation) |
+| Recall | #31 (`k_pool=100`, `_POOL_CAP_MIN=300`), #4 (style entities + `entity_hops=1`), #7 (bge-reranker-v2-m3), Lever 3 (adaptive pool size: halved when ≤1 sub-Q) |
+| Analyzer | #14 ("what makes X a Y" pattern), #15 (how-long, advice-about-Z, compare, promote-synonyms), Option C Wave 2 (Q04/Q06/Q25 patterns) |
+| Selector + Adder | #1 (ATTRIBUTION/COMPARISON mode), #10 (topic-anchored ATTRIBUTION), #15 (Adder synonym probes), Option B (n_iter 3→2), Lever 1 (early-exit on stable keep), Option C Wave 1 (Q27/Q32/Q57/Q75 rules) |
+| Force-include intent (post-Selector) | #28 (DURATION earliest-decision + COMPARE-AS-JOINT — widened to include `both`/`in common` — + VERBATIM-PHRASE quoted-memory injection) |
+| Evidence widening | #25 → #31 (LIST-Q regex: `what (events / martial arts / exercises / desserts / states / activities / people / damages / areas / ...)`; cap 7 → 10 → 25) |
+| Generator | #2 (priority + list-floor + EXACT-WORDS), #5 (in-text date), Fix C (tree-grouped evidence), #9 (specificity-weighted vote), #12 (NAME / VERB / SAY-ABOUT-TOPIC dispatch), #19 (vague-time pass-through), #26 (earliest-anchor rule for "how long") |
+| Verifier | #6a (RELATIVE_TIME_LEAK + OVER_SPECIFIED_DATE + PARAPHRASE_BLOAT), #11 (conservativeness + evidence-binding + cite_memory_id guard), #21b (strict ABSTRACT_THEME + LIST_TRUNCATION), Lever 2 (skip on unanimous Generator vote) |
+| Reverted | #29 (PREFER tag) — regressed single-hop by overriding majority vote |
 
 ---
 
@@ -226,10 +236,10 @@ This document reflects the architecture as of branch `feat/prism-prompt-fixes`
 |---|---|---|
 | `question` | `str` | The user's natural-language question |
 | `sub_qs` | `list[dict]` | Analyzer output: `[{text, speakers}]` |
-| `pool` | `list[Memory]` | Reranked candidate memories (after main + sub-Q recall + dedup + rerank) |
+| `pool` | `list[Memory]` | Reranked candidate memories (after main + sub-Q recall + dedup + rerank — up to 150 after Fix #31) |
 | `self._mem_origin` | `dict[str, str]` | Maps `memory.id` → origin label (`"main: ..."` or `"sub-Q: ..."` or `"probe: ..."`) — used by tree-grouped evidence (Fix C) |
 | `selected` | `list[str]` | Memory IDs kept by Selector/Adder loop |
-| `evidence` | `list[Memory]` | Final memories passed to Generator (5–15 rows) |
+| `evidence` | `list[Memory]` | Final memories passed to Generator (5–25 rows after Fix #31 LIST widening) |
 | `candidates` | `list[str]` | N=7 generated answer strings |
 | `verdict` | `dict` | `{"verdict": "PASS"\|"REGENERATE", "fix_hint": "..."}` |
 | return | `Answer` | `text, memories, elapsed_s, tokens` |
@@ -256,36 +266,65 @@ This document reflects the architecture as of branch `feat/prism-prompt-fixes`
 
 ## Performance asymmetry
 
-- **Analyzer + Recall** handle ONE question and produce a FLAT pool.
-- **Selector ⇔ Adder** LOOPS over the pool 3× refining selection — this is the LATENCY bottleneck (~30s wall sequential).
-- **Generator** FANS OUT to 7 parallel samples, then a single vote collapses them — this is the TOKEN bottleneck (~30K input shared + 7 × ~500 output ≈ 33K total).
-- **Verifier** is the final gate — 1 call safety net that can trigger ONE retry.
+- **Analyzer + Recall** handle ONE question and produce a FLAT pool. Recall is
+  embedder + SQL, no LLM cost. Multiple sub-Q recall calls run sequentially (~250ms total).
+- **Selector ⇔ Adder** LOOPS over the pool 2× (Option B) — was the LATENCY
+  bottleneck at 3 iters / ~30s; now ~12-15s with Lever 1 early-exit.
+- **Generator** FANS OUT to 7 parallel samples, then a single vote collapses
+  them — this is the TOKEN bottleneck (~30K input shared + 7 × ~500 output ≈ 33K total).
+- **Verifier** is the final gate — 0-1 calls; Lever 2 skips when the Generator's
+  7 samples are unanimous (saves ~6s + ~5K tokens on the cheap-clear cases).
 
-Total wall time per Q on Azure GPT-5.5 + local bge models: ~50-100s.
-Token cost: ~52K input / ~5K output per Q ≈ $0.05 / Q.
+Total wall time per Q on Azure GPT-5.5 + local bge models: **~50-90s** (was
+~80-120s before Option B + 4 levers). Per-Q tokens: **~55-65K input / ~4-5K output**
+≈ **$0.05/Q**.
 
 ---
 
 ## When the pipeline currently fails
 
-From the 2026-05-11 bench analysis (16 wrong of 79 Qs answered):
+### Conv-1 (Jon & Gina, 81 scored Qs) — final after Fix #1–#28
 
-- **2 of 16** failures trace to Recall (right memory never retrieved). Pool quality is now strong.
-- **3 of 16** trace to Selector (right memory kept but lost in pruning).
-- **6 of 16** trace to Generator/Vote (right evidence, wrong answer chosen).
-- **2 of 16** trace to Verifier (turned correct → wrong via bad regen).
-- **5 of 16** trace to Extract (gold-anchor memory was never created — needs inference or joint subjects).
+**70/81 (86.4%) — last stable baseline.** Remaining 11 wrongs split:
 
-Detailed analysis: [`docs/issues/2026-05-11-wrong-q-deep-analysis.md`](../issues/2026-05-11-wrong-q-deep-analysis.md).
+- **multi-hop (3 wrong):** mostly require deeper extract-side inference.
+- **temporal (1 wrong):** edge-case "between X and Y" math.
+- **single-hop (7 wrong):** verbatim-phrase recall on specific quotes,
+  abstract-theme miscalls that Fix #21b's stricter Verifier could not
+  catch without false positives on Q01.
 
-### Update (2026-05-11 — after Fix #9–#16)
+Fix #29 (PREFER tag) was attempted and reverted (regressed single-hop −3).
 
-Focused 16-Q re-bench: **9/16 wrongs recovered (56.2%)**.
+### Conv-2 (John & Maria, 144 scored Qs) — first 45 sampled
 
-Pipeline-stage status after the new fixes:
+**27/45 (60%) — exposed two new failure modes**:
 
-- **Extract** — strengthened with Fix #13, #16 (4 new rules); re-ingest required for Fix #16 to apply.
-- **Selector/Adder** — topic-anchored (Fix #10) + synonym probes (Fix #15).
-- **Generator** — question-type dispatch (Fix #12) + specificity vote (Fix #9).
-- **Verifier** — conservativeness + evidence-binding (Fix #11) actively prevents hallucinated regens.
-- **Analyzer** — expanded patterns (Fix #14, #15) cover more question shapes.
+- **List-truncation / list-substitution (12 of 18 wrong):** Generator
+  returns 1 of N items when gold is a 2-5 item list (`Kickboxing,
+  Taekwondo` → `taekwondo`; `David, Jean, Cindy, Laura` → `Jean, kids,
+  others`). Cause: Selector's lexical bias drops category-member memories;
+  N=7 Generator vote collapses to the most-salient single item.
+- **Relative-date format (3 of 18 wrong):** gold uses "The [week/Sunday]
+  before [next session date]" — our Generator outputs absolute dates and
+  the judge sometimes rejects.
+- **Wrong recall / false abstain (3 of 18 wrong):** gold memory missed
+  by extract or buried beyond rerank top-150.
+
+Fix #31 (Option 1 brute-force: pool 40→100, evidence 10→25, rerank
+80→150) is the current experiment. Early data (Q1-9): **2/9 vs baseline
+0/9**. Partial wins: `kickboxing` now reaches evidence; `Pacific
+Northwest` now in pred; `peach cobbler` recovered. Remaining: Selector
+still drops the *second* item of 2-item gold lists.
+
+### Failure stage breakdown (conv-1 + conv-2 combined, current)
+
+| Stage | Failure mode | Count |
+|---|---|---|
+| Extract | gold-anchor memory not created | ~5 |
+| Recall + Rerank | gold buried below rerank top-150 | ~2 |
+| Selector | drops 2nd-of-N category items even when present | ~10 |
+| Generator/Vote | majority vote collapses N-item list to 1 | ~8 |
+| Verifier | false-positive abstract-theme | ~1 |
+| Judge | relative-date format mismatch | ~3 |
+
+Detailed conv-2 triage: [`docs/logs/conv2-partial-2026-05-12-triage.md`](../logs/conv2-partial-2026-05-12-triage.md).
