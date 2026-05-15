@@ -17,6 +17,7 @@ EMBEDDING_DIM = 1024  # BAAI/bge-m3 dense head (default since Fix #8)
 # bench script does this automatically on default ingest path.
 
 Status = Literal["active", "archived"]
+MemoryKind = Literal["extracted", "summary", "insight", "narrative"]
 
 
 class Memory(BaseModel):
@@ -39,6 +40,9 @@ class Memory(BaseModel):
     recall_count: int = 0
     last_recalled_at: str | None = None
     embedding: list[float] | None = None
+    kind: MemoryKind = "extracted"
+    promoted_at: str | None = None
+    importance: float | None = None
 
     def model_post_init(self, _ctx: object, /) -> None:
         if not self.hash:

@@ -153,8 +153,96 @@ class Storage:
             CREATE INDEX IF NOT EXISTS idx_entity_name_lower ON entity(LOWER(name));
             CREATE INDEX IF NOT EXISTS idx_entity_edge_a     ON entity_edge(entity_id_a);
             CREATE INDEX IF NOT EXISTS idx_entity_edge_b     ON entity_edge(entity_id_b);
+
+            CREATE TABLE IF NOT EXISTS session (
+                id              TEXT PRIMARY KEY,
+                started_at      TEXT NOT NULL,
+                speaker_a       TEXT,
+                speaker_b       TEXT,
+                extracted_at    TEXT,
+                archived_at     TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS session_message (
+                session_id      TEXT NOT NULL REFERENCES session(id),
+                idx             INTEGER NOT NULL,
+                speaker         TEXT,
+                date            TEXT,
+                text            TEXT NOT NULL,
+                PRIMARY KEY (session_id, idx)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_session_message_session
+                ON session_message(session_id);
+
+            CREATE TABLE IF NOT EXISTS memory_provenance (
+                memory_id       TEXT REFERENCES memory(id),
+                session_id      TEXT REFERENCES session(id),
+                message_idx     INTEGER,
+                PRIMARY KEY (memory_id, session_id, message_idx)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_memory_provenance_memory
+                ON memory_provenance(memory_id);
+
+            CREATE INDEX IF NOT EXISTS idx_memory_provenance_session
+                ON memory_provenance(session_id);
+
+            CREATE TABLE IF NOT EXISTS memory_recall_log (
+                memory_id   TEXT NOT NULL REFERENCES memory(id),
+                query_hash  TEXT NOT NULL,
+                cosine      REAL NOT NULL,
+                ts          TEXT NOT NULL,
+                PRIMARY KEY (memory_id, query_hash, ts)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_memory_recall_log_memory
+                ON memory_recall_log(memory_id);
+
+            CREATE TABLE IF NOT EXISTS dream_log (
+                id               INTEGER PRIMARY KEY AUTOINCREMENT,
+                dream_id         TEXT NOT NULL,
+                source_db_path   TEXT NOT NULL,
+                output_db_path   TEXT NOT NULL,
+                instructions     TEXT,
+                status           TEXT NOT NULL,
+                error_type       TEXT,
+                error_message    TEXT,
+                scanned          INTEGER NOT NULL,
+                archived         INTEGER NOT NULL,
+                merged           INTEGER NOT NULL,
+                promoted         INTEGER NOT NULL,
+                insights_pending INTEGER NOT NULL,
+                elapsed_s        REAL NOT NULL,
+                started_at       TEXT NOT NULL,
+                ended_at         TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS dream_decision (
+                dream_id     TEXT NOT NULL,
+                cluster_id   INTEGER NOT NULL,
+                decision     TEXT NOT NULL,
+                reason       TEXT,
+                archived_ids TEXT,
+                canonical_id TEXT,
+                PRIMARY KEY (dream_id, cluster_id)
+            );
             """
         )
+        # v1.0 column additions on existing memory table — additive, safe to re-run.
+        # Must run outside executescript() because ALTER TABLE cannot be batched
+        # inside the same script that may have already committed above.
+        existing_cols = {
+            r[1] for r in self.conn.execute("PRAGMA table_info(memory)").fetchall()
+        }
+        for column, ddl in [
+            ("kind",        "ALTER TABLE memory ADD COLUMN kind TEXT NOT NULL DEFAULT 'extracted'"),
+            ("promoted_at", "ALTER TABLE memory ADD COLUMN promoted_at TEXT"),
+            ("importance",  "ALTER TABLE memory ADD COLUMN importance REAL"),
+        ]:
+            if column not in existing_cols:
+                self.conn.execute(ddl)
+        self.conn.commit()
         # v0.3.7 P3: wrap the three-step backfill in an explicit transaction
         # so a crash mid-backfill leaves the DB in a consistent state (all
         # three statements either all apply, or none do). All three are
