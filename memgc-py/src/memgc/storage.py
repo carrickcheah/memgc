@@ -87,6 +87,29 @@ class Storage:
     def close(self) -> None:
         self.conn.close()
 
+    def clone_to_path(self, dst_path: str | Path) -> None:
+        """Copy this DB to ``dst_path`` byte-for-byte using SQLite's online
+        BACKUP API. Used by ``mc.dreaming(into=...)`` (v1.0) to materialize
+        the output DB without ever mutating ``self``.
+
+        Raises ``FileExistsError`` if ``dst_path`` already exists.
+
+        The output DB is openable as a regular Storage; existing
+        connection on ``self`` is not affected.
+        """
+        dst = Path(dst_path)
+        if dst.exists():
+            raise FileExistsError(f"destination already exists: {dst}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        # Use SQLite's online backup — atomic, faster than a file copy
+        # because it avoids copying journal/WAL pages mid-write.
+        dst_conn = sqlite3.connect(str(dst))
+        try:
+            with dst_conn:
+                self.conn.backup(dst_conn)
+        finally:
+            dst_conn.close()
+
     def __enter__(self) -> Storage:
         return self
 

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from memgc.schema import EMBEDDING_DIM, Memory
 from memgc.storage import Storage
@@ -85,3 +87,41 @@ def test_memory_kind_promoted_importance_roundtrip(tmp_path: Path) -> None:
     assert got.importance == 0.7
     assert got.promoted_at == "2026-01-01T00:00:00+00:00"
     storage.close()
+
+
+def test_storage_clone_to_path_copies_db_byte_for_byte(tmp_path: Path) -> None:
+    """clone_to_path produces a new DB with the same content."""
+    src_path = tmp_path / "src.db"
+    storage = Storage(src_path)
+    mem = Memory(text="hello", embedding=[0.0] * 1024)
+    storage.insert(mem)
+    storage.close()
+
+    # Source hash before clone
+    src_hash_before = hashlib.sha1(src_path.read_bytes()).hexdigest()
+
+    # Reopen and clone
+    storage = Storage(src_path)
+    dst_path = tmp_path / "dst.db"
+    storage.clone_to_path(dst_path)
+    storage.close()
+
+    # Source untouched
+    assert hashlib.sha1(src_path.read_bytes()).hexdigest() == src_hash_before
+    # Destination exists
+    assert dst_path.exists()
+    # Destination is openable and contains the same row
+    dst_storage = Storage(dst_path)
+    rows = dst_storage.conn.execute("SELECT id, text FROM memory").fetchall()
+    assert len(rows) == 1
+    assert rows[0][1] == "hello"
+    dst_storage.close()
+
+
+def test_storage_clone_to_path_refuses_existing_destination(tmp_path: Path) -> None:
+    """clone_to_path raises FileExistsError when destination exists."""
+    storage = Storage(tmp_path / "src.db")
+    dst = tmp_path / "dst.db"
+    dst.write_text("existing")
+    with pytest.raises(FileExistsError):
+        storage.clone_to_path(dst)
