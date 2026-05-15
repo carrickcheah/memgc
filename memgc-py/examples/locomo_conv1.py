@@ -42,8 +42,10 @@ import json
 import os
 import random
 import sys
+import threading
 import time
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from statistics import median
@@ -61,6 +63,9 @@ from memgc import MemGC
 from memgc.dreaming import DEFAULT_HALF_LIFE_DAYS, DEFAULT_THRESHOLD
 from memgc.llm.azure_openai import AzureOpenAIClient
 from memgc.llm.base import ChatMessage, ChatResponse, LlmClient
+from memgc.llm.cerebras import CerebrasClient
+from memgc.llm.deepseek import DeepSeekClient
+from memgc.llm.ollama import OllamaClient
 
 DATASET = (
     "/Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/"
@@ -178,13 +183,19 @@ def _synthetic_age(
 
 
 class TokenTracker:
-    """LlmClient wrapper that accumulates token usage."""
+    """LlmClient wrapper that accumulates token usage.
+
+    Thread-safe: aggregate counters are guarded by an internal lock so
+    concurrent ``chat()`` calls from multiple worker threads
+    (``--concurrency N``) don't lose updates.
+    """
 
     def __init__(self, inner: LlmClient) -> None:
         self._inner = inner
         self.input_tokens = 0
         self.output_tokens = 0
         self.calls = 0
+        self._lock = threading.Lock()
 
     def chat(
         self,
@@ -202,9 +213,10 @@ class TokenTracker:
             response_format=response_format,
             stream_cb=stream_cb,
         )
-        self.input_tokens += response.input_tokens
-        self.output_tokens += response.output_tokens
-        self.calls += 1
+        with self._lock:
+            self.input_tokens += response.input_tokens
+            self.output_tokens += response.output_tokens
+            self.calls += 1
         return response
 
 
@@ -235,6 +247,34 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--skip-ingest", action="store_true")
+    parser.add_argument(
+        "--llm",
+        choices=["azure", "deepseek", "cerebras", "ollama"],
+        default="azure",
+        help="Which provider to use for the bench LLM (judge always uses Azure).",
+    )
+    parser.add_argument(
+        "--analyzer-llm",
+        choices=["azure", "deepseek", "cerebras", "ollama"],
+        default=None,
+        help="Override the LLM used for the Analyzer step only. "
+        "Useful for routing cheap stages to a local model (e.g. ollama) "
+        "while the heavy stages stay on the main --llm. Defaults to --llm.",
+    )
+    parser.add_argument(
+        "--verifier-llm",
+        choices=["azure", "deepseek", "cerebras", "ollama"],
+        default=None,
+        help="Override the LLM used for the Verifier step only. Defaults to --llm.",
+    )
+    parser.add_argument(
+        "--concurrency",
+        type=int,
+        default=1,
+        help="Run N questions in parallel. Default 1 (serial). Concurrency "
+        "8-10 works well within typical Azure GPT-5.5 rate limits and gives "
+        "~6-8x wall-time speedup on a full 81-Q bench. Use 1 for debugging.",
+    )
     parser.add_argument(
         "--conv-index",
         type=int,
@@ -333,9 +373,43 @@ def main() -> int:
 
     # v0.3.7 P5: judge tokens were uncounted, breaking apples-to-apples
     # cost comparisons vs Mem0/MemMachine. Wrap judge in its own tracker.
+    #
+    # Bench LLM is swappable via --llm. Judge stays on Azure for consistent
+    # grading across cross-provider runs.
+    def _build_llm(name: str) -> LlmClient:
+        if name == "deepseek":
+            return DeepSeekClient.from_env()
+        if name == "cerebras":
+            return CerebrasClient.from_env()
+        if name == "ollama":
+            return OllamaClient.from_env()
+        return AzureOpenAIClient.from_env()
+
     judge_llm = TokenTracker(AzureOpenAIClient.from_env())
-    bench_llm = TokenTracker(AzureOpenAIClient.from_env())  # tracked for per-Q metrics
-    mc = MemGC.open(db_path, llm=bench_llm)
+    bench_llm = TokenTracker(_build_llm(args.llm))
+
+    # Per-stage overrides: only built when the user asked for a different
+    # backend than --llm. The same TokenTracker wraps each so token usage
+    # for each stage is counted toward the aggregate cost report below.
+    analyzer_llm: TokenTracker | None = None
+    verifier_llm: TokenTracker | None = None
+    if args.analyzer_llm and args.analyzer_llm != args.llm:
+        analyzer_llm = TokenTracker(_build_llm(args.analyzer_llm))
+    if args.verifier_llm and args.verifier_llm != args.llm:
+        verifier_llm = TokenTracker(_build_llm(args.verifier_llm))
+
+    print(
+        f"=== Bench LLM: {args.llm}"
+        f"  analyzer={args.analyzer_llm or args.llm}"
+        f"  verifier={args.verifier_llm or args.llm} ===",
+        flush=True,
+    )
+    mc = MemGC.open(
+        db_path,
+        llm=bench_llm,
+        analyzer_llm=analyzer_llm,
+        verifier_llm=verifier_llm,
+    )
 
     # 1. INGEST
     if not args.skip_ingest:
@@ -445,15 +519,13 @@ def main() -> int:
         if qa is orig_qa
     }
 
-    t_bench_start = time.time()
-    for i, qa in enumerate(questions, 1):
-        cat = CATEGORY_NAME[qa["category"]]
-        total_by_cat[cat] += 1
+    def _run_one(i: int, qa: dict[str, Any]) -> dict[str, Any]:
+        """Run one question end-to-end: PRISM answer + judge. Thread-safe.
 
-        before_in = bench_llm.input_tokens
-        before_out = bench_llm.output_tokens
-
-        # Use original Qid for trace filename (P5: --qids preserves history).
+        Per-Q tokens come from ``Answer.tokens`` (PrismAgent's internal
+        counter, which is per-call and isolated), NOT from the shared
+        ``bench_llm`` deltas — those would race under concurrency.
+        """
         orig_qid = orig_qid_by_filter_idx.get(i, i)
         trace_path = trace_dir / f"q{orig_qid:02d}.json" if trace_dir else None
         t0 = time.time()
@@ -464,34 +536,74 @@ def main() -> int:
                 trace_path=trace_path,
             )
             predicted = result.text
+            in_q = result.tokens.get("input", 0) if result.tokens else 0
+            out_q = result.tokens.get("output", 0) if result.tokens else 0
         except Exception as exc:
             predicted = f"(error: {exc})"
+            in_q = 0
+            out_q = 0
         elapsed = time.time() - t0
-
-        in_q = bench_llm.input_tokens - before_in
-        out_q = bench_llm.output_tokens - before_out
-        per_q_in.append(in_q)
-        per_q_out.append(out_q)
-        latencies.append(elapsed)
-
         is_correct = strict_judge(qa["question"], qa["answer"], predicted, judge_llm)
-        qa_results.append((qa, predicted, is_correct))
-        if is_correct:
+        return {
+            "i": i,
+            "qa": qa,
+            "predicted": predicted,
+            "is_correct": is_correct,
+            "in_q": in_q,
+            "out_q": out_q,
+            "elapsed": elapsed,
+        }
+
+    def _record(res: dict[str, Any]) -> None:
+        """Aggregate one Q's result into shared state + print the per-Q line.
+
+        Called serially from the main thread regardless of concurrency, so
+        ``overall_correct``, ``correct_by_cat`` etc. don't need their own
+        locks.
+        """
+        nonlocal overall_correct
+        i = res["i"]
+        qa = res["qa"]
+        cat = CATEGORY_NAME[qa["category"]]
+        total_by_cat[cat] += 1
+        per_q_in.append(res["in_q"])
+        per_q_out.append(res["out_q"])
+        latencies.append(res["elapsed"])
+        qa_results.append((qa, res["predicted"], res["is_correct"]))
+        if res["is_correct"]:
             overall_correct += 1
             correct_by_cat[cat] += 1
-
-        sym = "[CORRECT ✅]" if is_correct else "[WRONG ❌]"
-        # v0.3.7 P5: bump per-Q line truncation 40 -> 100 chars so a near-miss
-        # is visible without grepping the per-Q table at the end.
+        sym = "[CORRECT ✅]" if res["is_correct"] else "[WRONG ❌]"
         gold_short = _gold_to_str(qa["answer"])[:100]
-        pred_short = predicted[:100]
+        pred_short = res["predicted"][:100]
+        denom = len(qa_results)
         print(
             f"{_YELLOW}[Q{i:02d}/{n_total}] [{cat:10s}] {sym} | "
-            f"overall={overall_correct}/{i} ({overall_correct / i * 100:.1f}%) | "
-            f"in={in_q:5d} out={out_q:4d} | t={elapsed:.1f}s | "
+            f"overall={overall_correct}/{denom} "
+            f"({overall_correct / denom * 100:.1f}%) | "
+            f"in={res['in_q']:5d} out={res['out_q']:4d} | t={res['elapsed']:.1f}s | "
             f"gold={gold_short!r} pred={pred_short!r}{_RESET}",
             flush=True,
         )
+
+    t_bench_start = time.time()
+    if args.concurrency <= 1:
+        # Serial path — unchanged behavior.
+        for i, qa in enumerate(questions, 1):
+            _record(_run_one(i, qa))
+    else:
+        # Batch path — run N Qs in parallel via ThreadPoolExecutor.
+        print(
+            f"=== Batch mode: --concurrency={args.concurrency} ===",
+            flush=True,
+        )
+        with ThreadPoolExecutor(max_workers=args.concurrency) as pool:
+            futures = {
+                pool.submit(_run_one, i, qa): i
+                for i, qa in enumerate(questions, 1)
+            }
+            for fut in as_completed(futures):
+                _record(fut.result())
 
     elapsed = time.time() - t_bench_start
 
@@ -547,6 +659,18 @@ def main() -> int:
         f"out={bench_llm.output_tokens - ingest_out:,} "
         f"(plus ingest: in={ingest_in:,} out={ingest_out:,})"
     )
+    if analyzer_llm is not None:
+        print(
+            f"Analyzer tokens ({args.analyzer_llm}): "
+            f"in={analyzer_llm.input_tokens:,} out={analyzer_llm.output_tokens:,} "
+            f"(calls: {analyzer_llm.calls})"
+        )
+    if verifier_llm is not None:
+        print(
+            f"Verifier tokens ({args.verifier_llm}): "
+            f"in={verifier_llm.input_tokens:,} out={verifier_llm.output_tokens:,} "
+            f"(calls: {verifier_llm.calls})"
+        )
     # v0.3.7 P5: judge token cost reported separately so cost comparisons
     # against Mem0/MemMachine use the same denominator (we report total
     # = bench + judge for end-to-end, plus the breakdown so callers can

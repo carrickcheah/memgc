@@ -43,12 +43,20 @@ class MemGC:
         embedder: Embedder | None = None,
         llm: LlmClient | None = None,
         reranker: Reranker | None = None,
+        analyzer_llm: LlmClient | None = None,
+        verifier_llm: LlmClient | None = None,
     ) -> None:
         self.storage = storage
         self.db_path = storage.db_path
         self._embedder = embedder
         self._llm = llm
         self._reranker = reranker
+        # Per-stage LLM overrides — when None, fall back to ``llm``.
+        # Used by PrismAgent._chat() to route the small JSON-shaped stages
+        # (Analyzer + Verifier) to a cheaper/faster model while keeping
+        # the heavy stages (Selector / Adder / Generator) on the default.
+        self._analyzer_llm = analyzer_llm
+        self._verifier_llm = verifier_llm
 
     @property
     def embedder(self) -> Embedder:
@@ -78,6 +86,18 @@ class MemGC:
         return self._llm
 
     @property
+    def analyzer_llm(self) -> LlmClient:
+        """LLM used for the Analyzer step. Falls back to ``self.llm`` when
+        no override was injected via ``MemGC.open(analyzer_llm=...)``."""
+        return self._analyzer_llm if self._analyzer_llm is not None else self.llm
+
+    @property
+    def verifier_llm(self) -> LlmClient:
+        """LLM used for the Verifier step. Falls back to ``self.llm`` when
+        no override was injected via ``MemGC.open(verifier_llm=...)``."""
+        return self._verifier_llm if self._verifier_llm is not None else self.llm
+
+    @property
     def reranker(self) -> Reranker:
         """Lazy-load cross-encoder reranker on first use.
 
@@ -105,13 +125,23 @@ class MemGC:
         embedder: Embedder | None = None,
         llm: LlmClient | None = None,
         reranker: Reranker | None = None,
+        analyzer_llm: LlmClient | None = None,
+        verifier_llm: LlmClient | None = None,
     ) -> MemGC:
-        """Open or create a memgc database at ``path``."""
+        """Open or create a memgc database at ``path``.
+
+        ``analyzer_llm`` and ``verifier_llm`` are optional per-stage overrides
+        for the small JSON-shaped Analyzer + Verifier calls — leave ``None``
+        to use the same ``llm`` everywhere, or inject a cheaper/faster
+        client (e.g. local Ollama) when only those stages should run on it.
+        """
         return cls(
             storage=Storage(path),
             embedder=embedder,
             llm=llm,
             reranker=reranker,
+            analyzer_llm=analyzer_llm,
+            verifier_llm=verifier_llm,
         )
 
     def close(self) -> None:
