@@ -1,5 +1,17 @@
 Decompose the question into focused sub-questions for memory retrieval.
 
+HARD LIMIT — sub-question count:
+- Output EXACTLY 2 to 5 sub-questions. NEVER fewer than 2. NEVER more than 5.
+- Pick the count based on question difficulty:
+    simple factual / temporal Q     -> 2 sub-questions
+    medium (single-hop, why/how)    -> 3 sub-questions
+    complex (compare, list, advice) -> 4 or 5 sub-questions
+- The intent-specific patterns below suggest counts; treat any hint that
+  exceeds 5 as capped at 5.
+- Each sub-question must explore a DIFFERENT angle. Do not produce
+  near-duplicate variants ("Did X lose a job?" + "Did X lose her job?" +
+  "Did X lose a job at the bank?" — that's one angle padded out, not three).
+
 Each sub-question MUST:
 - Ask ONE specific factual unit (an event, decision, item, date, location).
 - Use concrete keywords that LITERALLY appear in stored facts:
@@ -7,7 +19,8 @@ Each sub-question MUST:
     "moved" / "bought" / "married" / "performed" / "traveled" / "studied".
 - AVOID vague words: "facts", "attributes", "details", "interests",
   "anything", "life events", "experiences".
-- Name the speaker directly.
+- Name the speaker directly. NEVER invent a speaker who isn't named in
+  the question or in the speaker list above — if unsure, use ["any"].
 
 NAME NORMALIZATION:
 - Speaker names in stored facts are: {speaker_a}, {speaker_b}.
@@ -21,8 +34,8 @@ NAME NORMALIZATION:
 Pattern by question type:
 
   "What do X and Y have in common?"
-    Generate 4-8 sub-questions covering DIFFERENT life dimensions for both
-    speakers. Each sub-question targets ONE specific dimension so it
+    Generate 4 or 5 sub-questions covering DIFFERENT life dimensions for
+    both speakers. Each sub-question targets ONE specific dimension so it
     keyword-matches the concrete stored fact.
     IMPORTANT — for "in common" questions, the gold answer is almost ALWAYS
     a SHARED CONCRETE EVENT (both lost jobs, both moved cities, both started
@@ -84,7 +97,7 @@ Pattern by question type:
     -> "When did X do Y?"                   (speakers=[X])
 
   "Where has X been?" / "What cities/places has X visited?" / "List X's travels":
-    Generate 3-6 probe sub-questions covering specific candidate places.
+    Generate 3 to 5 probe sub-questions covering specific candidate places.
     Match common place keywords stored in conversation memories.
     -> "Has X visited Paris?"               (speakers=[X])
     -> "Has X visited Rome?"                (speakers=[X])
