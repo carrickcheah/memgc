@@ -1,0 +1,255 @@
+=== Bench LLM: deepseek  analyzer=ollama  verifier=deepseek ===
+=== Skipping ingest, using existing DB at /tmp/memgc-py-locomo1.db ===
+
+=== Running 5 questions through PRISM ===
+  [prism] [1;33m>>> answer: 'When Jon has lost his job as a banker?'[0m
+  [prism] analyzer (14.97s): 2 sub-Qs  intent=single_fact
+             - When did Jon lose his job as a banker?
+             - When did Jon get fired from his banking job?
+Loading weights:   0%|          | 0/391 [00:00<?, ?it/s]Loading weights: 100%|██████████| 391/391 [00:00<00:00, 66181.31it/s]
+Loading weights:   0%|          | 0/393 [00:00<?, ?it/s]Loading weights: 100%|██████████| 393/393 [00:00<00:00, 8000.01it/s]
+  [prism] reranker (2.5s): top-150 of 150
+  [prism] pool built (6.94s): 150 candidate memories
+  [prism] selector iter 1/3 (18.09s): keep=14 of 150
+  [prism]     kept: [Jon|2023-01-20] lost his job as a banker on January 19, 2023, which led him to decide to "take a shot at starting my
+  [prism]     kept: [Jon|2023-01-20] lost his job as a banker on January 19, 2023
+  [prism]     kept: [Jon|2023-01-20] said "I'm gonna take a shot at starting my own business" after losing his banker job on January 19, 
+  [prism]     kept: [Jon|2023-03-16] lost his job
+  [prism]     kept: [Jon|2023-02-08] said taking risks got him out of his secure 9-to-5 job as a banker
+  [prism]     ... +9 more
+  [prism] adder    iter 1/3 (11.74s): keep=14 (+0 new)
+  [prism] selector iter 2/3 (11.43s): keep=14 of 150
+  [prism]     kept: [Jon|2023-01-20] lost his job as a banker on January 19, 2023, which led him to decide to "take a shot at starting my
+  [prism]     kept: [Jon|2023-01-20] lost his job as a banker on January 19, 2023
+  [prism]     kept: [Jon|2023-01-20] said "I'm gonna take a shot at starting my own business" after losing his banker job on January 19, 
+  [prism]     kept: [Jon|2023-03-16] lost his job
+  [prism]     kept: [Jon|2023-02-08] said taking risks got him out of his secure 9-to-5 job as a banker
+  [prism]     ... +9 more
+  [prism] adder    iter 2/3 (24.17s): keep=14 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=14, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 14 memories passed to generator
+  [prism]              - [Jon|2023-01-20] lost his job as a banker on January 19, 2023, which led him to decide to "take a shot at s
+  [prism]              - [Jon|2023-01-20] lost his job as a banker on January 19, 2023
+  [prism]              - [Jon|2023-01-20] said "I'm gonna take a shot at starting my own business" after losing his banker job on Ja
+  [prism]              - [Jon|2023-03-16] lost his job
+  [prism]              - [Jon|2023-02-08] said taking risks got him out of his secure 9-to-5 job as a banker
+  [prism] generator (3.93s, n=3): 'January 19, 2023'
+  [prism]              cand[1]: 'January 19, 2023'
+  [prism]              cand[2]: 'January 19, 2023'
+  [prism]              cand[3]: 'January 19, 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q01/5] [temporal  ] [CORRECT ✅] | overall=1/1 (100.0%) | in=54588 out=1566 | t=91.3s | gold='19 January, 2023' pred='January 19, 2023'[0m
+  [prism] [1;33m>>> answer: 'When Gina has lost her job at Door Dash?'[0m
+  [prism] analyzer (10.87s): 2 sub-Qs  intent=single_fact
+             - When did Gina lose her job at Door Dash?
+             - Did Gina lose her job at Door Dash?
+  [prism] entity filter: 1 ids from 2 question entities
+  [prism] reranker (0.5s): top-150 of 150
+  [prism] pool built (0.59s): 150 candidate memories
+  [prism] selector iter 1/3 (23.72s): keep=9 of 150
+  [prism]     kept: [Gina|2023-01-20] lost her job at Door Dash in January 2023
+  [prism]     kept: [Gina|2023-03-16] lost her job at Door Dash
+  [prism]     kept: [Gina|2023-03-16] losing her job at Door Dash caused things to be tough
+  [prism]     kept: [Gina|2023-06-16] lost her job
+  [prism]     kept: [Gina and Jon|2023-01-20] both lost their jobs in January 2023
+  [prism]     ... +4 more
+  [prism] adder    iter 1/3 (12.42s): keep=9 (+0 new)
+  [prism] selector iter 2/3 (7.58s): keep=9 of 150
+  [prism]     kept: [Gina|2023-01-20] lost her job at Door Dash in January 2023
+  [prism]     kept: [Gina|2023-03-16] lost her job at Door Dash
+  [prism]     kept: [Gina|2023-03-16] losing her job at Door Dash caused things to be tough
+  [prism]     kept: [Gina|2023-06-16] lost her job
+  [prism]     kept: [Gina and Jon|2023-01-20] both lost their jobs in January 2023
+  [prism]     ... +4 more
+  [prism] adder    iter 2/3 (8.09s): keep=9 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=9, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 9 memories passed to generator
+  [prism]              - [Gina|2023-01-20] lost her job at Door Dash in January 2023
+  [prism]              - [Gina|2023-03-16] lost her job at Door Dash
+  [prism]              - [Gina|2023-03-16] losing her job at Door Dash caused things to be tough
+  [prism]              - [Gina|2023-06-16] lost her job
+  [prism]              - [Gina and Jon|2023-01-20] both lost their jobs in January 2023
+  [prism] generator (4.21s, n=3): 'January 2023'
+  [prism]              cand[1]: 'January 2023'
+  [prism]              cand[2]: 'January 2023'
+  [prism]              cand[3]: 'January 2023'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q02/5] [temporal  ] [CORRECT ✅] | overall=2/2 (100.0%) | in=53685 out=1022 | t=67.5s | gold='January, 2023' pred='January 2023'[0m
+  [prism] [1;33m>>> answer: 'How do Jon and Gina both like to destress?'[0m
+  [prism] analyzer (26.52s): 4 sub-Qs  intent=compare
+             - What activities does Jon do to destress?
+             - What activities does Gina do to destress?
+             - What hobbies or activities does Jon do?
+             - What hobbies or activities does Gina do?
+  [prism] entity filter: 8 ids from 2 question entities
+  [prism] reranker (0.7s): top-150 of 150
+  [prism] pool built (0.89s): 150 candidate memories
+  [prism] selector iter 1/3 (12.84s): keep=15 of 150
+  [prism]     kept: [Jon|2023-05-11] dancing helps him de-stress
+  [prism]     kept: [Gina|2023-04-03] uses dance as stress relief
+  [prism]     kept: [Gina|2023-01-20] described dance as her "go-to for stress relief"
+  [prism]     kept: [Gina|2023-05-11] dance is her "stress fix"
+  [prism]     kept: [Gina|2023-05-11] said "all my worries vanish" as soon as she starts dancing
+  [prism]     ... +10 more
+  [prism] adder    iter 1/3 (13.09s): keep=15 (+0 new)
+  [prism] selector iter 2/3 (47.86s): keep=10 of 150
+  [prism]     kept: [Jon|2023-05-11] dancing helps him de-stress
+  [prism]     kept: [Gina|2023-04-03] uses dance as stress relief
+  [prism]     kept: [Gina|2023-01-20] described dance as her "go-to for stress relief"
+  [prism]     kept: [Gina|2023-05-11] dance is her "stress fix"
+  [prism]     kept: [Gina|2023-05-11] said "all my worries vanish" as soon as she starts dancing
+  [prism]     ... +5 more
+  [prism] adder    iter 2/3 (9.55s): keep=10 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=10, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 12 memories passed to generator
+  [prism]              - [Jon|2023-04-09] said dance is a way for Jon and Gina to express themselves
+  [prism]              - [Gina|2023-01-29] advised Jon to "dance it out" when he needs to destress
+  [prism]              - [Jon|2023-04-09] said dance has a special meaning to both Jon and Gina
+  [prism]              - [Jon|2023-05-11] dancing helps him de-stress
+  [prism]              - [Gina|2023-04-03] uses dance as stress relief
+  [prism] generator (2.34s, n=7): 'by dancing'
+  [prism]              cand[1]: 'by dancing'
+  [prism]              cand[2]: 'by dancing'
+  [prism]              cand[3]: 'by dancing'
+  [prism]              cand[4]: 'by dancing'
+  [prism]              cand[5]: 'by dancing'
+  [prism]              cand[6]: 'by dancing'
+  [prism]              cand[7]: 'by dancing'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q03/5] [single-hop] [CORRECT ✅] | overall=3/3 (100.0%) | in=74624 out=1460 | t=113.1s | gold='by dancing' pred='by dancing'[0m
+  [prism] [1;33m>>> answer: 'What do Jon and Gina both have in common?'[0m
+  [prism] analyzer (20.33s): 4 sub-Qs  intent=compare
+             - What jobs has Jon had?
+             - What jobs has Gina had?
+             - Did Jon move?
+             - Did Gina move?
+  [prism] entity filter: 8 ids from 2 question entities
+  [prism] reranker (0.6s): top-150 of 150
+  [prism] pool built (0.91s): 150 candidate memories
+  [prism] selector iter 1/3 (11.26s): keep=15 of 150
+  [prism]     kept: [Gina and Jon|2023-01-20] both lost their jobs in January 2023
+  [prism]     kept: [Jon and Gina|2023-01-20] both favored contemporary dance
+  [prism]     kept: [Jon|2023-03-16] said he and Gina both face the same challenges
+  [prism]     kept: [Jon|2023-02-01] said he and Gina have "put our hearts into our dreams"
+  [prism]     kept: [Gina|2023-02-08] said she and Jon are "Chasing our dreams and helping each other out"
+  [prism]     ... +10 more
+  [prism] adder    iter 1/3 (20.97s): keep=27 (+12 new)
+  [prism]     added: [Gina|2023-05-27] has a fashion internship in the fashion department of an international company
+  [prism]     added: [Gina|2023-05-27] has a part-time position for her fashion internship
+  [prism]     added: [Jon|2023-01-20] has been into dancing since he was a kid
+  [prism]     added: [Jon|2023-01-20] has cool projects in the works with his dance group
+  [prism]     added: [Jon|2023-01-29] has been looking at different places for his dance studio
+  [prism]     ... +7 more
+  [prism] selector iter 2/3 (21.53s): keep=27 of 150
+  [prism]     kept: [Gina and Jon|2023-01-20] both lost their jobs in January 2023
+  [prism]     kept: [Jon and Gina|2023-01-20] both favored contemporary dance
+  [prism]     kept: [Jon|2023-03-16] said he and Gina both face the same challenges
+  [prism]     kept: [Jon|2023-02-01] said he and Gina have "put our hearts into our dreams"
+  [prism]     kept: [Gina|2023-02-08] said she and Jon are "Chasing our dreams and helping each other out"
+  [prism]     ... +22 more
+  [prism] adder    iter 2/3 (21.62s): keep=27 (+0 new)
+  [prism] selector iter 3/3 (21.33s): keep=27 of 150
+  [prism]     kept: [Gina and Jon|2023-01-20] both lost their jobs in January 2023
+  [prism]     kept: [Jon and Gina|2023-01-20] both favored contemporary dance
+  [prism]     kept: [Jon|2023-03-16] said he and Gina both face the same challenges
+  [prism]     kept: [Jon|2023-02-01] said he and Gina have "put our hearts into our dreams"
+  [prism]     kept: [Gina|2023-02-08] said she and Jon are "Chasing our dreams and helping each other out"
+  [prism]     ... +22 more
+  [prism] adder    iter 3/3 (18.88s): keep=27 (+0 new)
+  [prism] evidence: 28 memories passed to generator
+  [prism]              - [Gina and Jon|2023-07-09] both described Gina as supporting Jon and cheering him on
+  [prism]              - [Jon|2023-04-09] said dance has a special meaning to both Jon and Gina
+  [prism]              - [Jon|2023-04-09] said dance is a way for Jon and Gina to express themselves
+  [prism]              - [Jon|2023-03-16] said he and Gina both face the same challenges
+  [prism]              - [Jon|2023-02-01] said he and Gina have "put our hearts into our dreams"
+  [prism] generator (30.48s, n=7): 'Both lost their jobs and started their own businesses'
+  [prism]              cand[1]: 'Both lost their jobs and started their own businesses'
+  [prism]              cand[2]: 'Both lost their jobs and started their own businesses'
+  [prism]              cand[3]: 'Both lost their jobs and started their own businesses'
+  [prism]              cand[4]: 'Both lost their jobs and started their own businesses'
+  [prism]              cand[5]: 'Both lost their jobs and started their own businesses'
+  [prism]              cand[6]: 'Both lost their jobs and started their own businesses'
+  [prism]              cand[7]: 'Both lost their jobs and started their own businesses'
+  [prism] [1;33mverifier: SKIP (unanimous Generator vote)[0m
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q04/5] [multi-hop ] [CORRECT ✅] | overall=4/4 (100.0%) | in=99858 out=4073 | t=167.3s | gold='They lost their jobs and decided to start their own businesses.' pred='Both lost their jobs and started their own businesses'[0m
+  [prism] [1;33m>>> answer: 'Why did Jon decide to start his dance studio?'[0m
+  [prism] analyzer (13.87s): 3 sub-Qs  intent=single_fact
+             - What business did Jon start?
+             - Did Jon lose his job?
+             - Did Jon open a store?
+  [prism] entity filter: 6 ids from 1 question entities
+  [prism] reranker (0.6s): top-150 of 150
+  [prism] pool built (0.7s): 150 candidate memories
+  [prism] selector iter 1/3 (13.87s): keep=15 of 150
+  [prism]     kept: [Jon|2023-01-20] lost his job as a banker on January 19, 2023, which led him to decide to "take a shot at starting my
+  [prism]     kept: [Jon|2023-05-11] losing his job "gave me the push" and led him to decide to "finally start my dream business: my own 
+  [prism]     kept: [Jon|2023-04-09] losing his job led him to start pursuing what he loves through his dance studio
+  [prism]     kept: [Jon|2023-04-09] said losing his job gave him the push he needed to do what he loves
+  [prism]     kept: [Jon|2023-07-09] losing his job pushed him to decide to "take the plunge and go for my biz dreams"
+  [prism]     ... +10 more
+  [prism] adder    iter 1/3 (14.17s): keep=15 (+0 new)
+  [prism] selector iter 2/3 (10.5s): keep=12 of 150
+  [prism]     kept: [Jon|2023-01-20] lost his job as a banker on January 19, 2023, which led him to decide to "take a shot at starting my
+  [prism]     kept: [Jon|2023-05-11] losing his job "gave me the push" and led him to decide to "finally start my dream business: my own 
+  [prism]     kept: [Jon|2023-04-09] losing his job led him to start pursuing what he loves through his dance studio
+  [prism]     kept: [Jon|2023-04-09] said losing his job gave him the push he needed to do what he loves
+  [prism]     kept: [Jon|2023-07-09] losing his job pushed him to decide to "take the plunge and go for my biz dreams"
+  [prism]     ... +7 more
+  [prism] adder    iter 2/3 (10.66s): keep=12 (+0 new)
+  [prism] early-exit after iter 2: stable (kept=12, +0 new, no probe) — skipping iter 3
+  [prism] evidence: 12 memories passed to generator
+  [prism]              - [Jon|2023-01-20] decided to start a dance studio to teach others the joy that dancing brings him
+  [prism]              - [Jon|2023-01-20] started a dance studio because he is passionate about dancing
+  [prism]              - [Jon|2023-05-11] started his dream business, his own dance studio
+  [prism]              - [Jon|2023-05-11] losing his job "gave me the push" and led him to decide to "finally start my dream busines
+  [prism]              - [Jon|2023-04-09] losing his job led him to start pursuing what he loves through his dance studio
+  [prism] generator (3.41s, n=3): 'He decided to start his dance studio because he is passionate about dancing and wanted to teach others the joy it brings'
+  [prism]              cand[1]: 'He decided to start his dance studio because he is passionate about dancing and wanted to teach othe'
+  [prism]              cand[2]: 'He decided to start his dance studio because he is passionate about dancing and wanted to teach othe'
+  [prism]              cand[3]: 'He decided to start his dance studio because he is passionate about dancing and wants to teach other'
+  [prism] [1;33mverifier: PASS[0m
+[1;33m[Q05/5] [single-hop] [CORRECT ✅] | overall=5/5 (100.0%) | in=57524 out=1626 | t=68.9s | gold='He lost his job and decided to start his own business to share his passion.' pred='He decided to start his dance studio because he is passionate about dancing and wanted to teach othe'[0m
+
+=== PREDICTIONS vs GOLD ===
+
+Q01 [temporal] [CORRECT ✅]
+  Q:    When Jon has lost his job as a banker?
+  Gold: 19 January, 2023
+  Pred: January 19, 2023
+
+Q02 [temporal] [CORRECT ✅]
+  Q:    When Gina has lost her job at Door Dash?
+  Gold: January, 2023
+  Pred: January 2023
+
+Q03 [single-hop] [CORRECT ✅]
+  Q:    How do Jon and Gina both like to destress?
+  Gold: by dancing
+  Pred: by dancing
+
+Q04 [multi-hop] [CORRECT ✅]
+  Q:    What do Jon and Gina both have in common?
+  Gold: They lost their jobs and decided to start their own businesses.
+  Pred: Both lost their jobs and started their own businesses
+
+Q05 [single-hop] [CORRECT ✅]
+  Q:    Why did Jon decide to start his dance studio?
+  Gold: He lost his job and decided to start his own business to share his passion.
+  Pred: He decided to start his dance studio because he is passionate about dancing and wanted to teach others the joy it brings him, and losing his job gave him the push to pursue it.
+
+
+=== FINAL ===
+Overall: 5/5 (100.0%)
+  multi-hop  1/1 (100.0%)
+  temporal   2/2 (100.0%)
+  single-hop 2/2 (100.0%)
+Tokens (per Q):  in=68056  out=1949  total=70005
+Latency (per Q): p50=91.26s  p95=167.31s
+Elapsed: 536.3s
+Bench tokens total: in=319,836 out=9,282 (plus ingest: in=0 out=0)
+Analyzer tokens (ollama): in=20,443 out=465 (calls: 5)
+Judge tokens: in=1,753 out=75 (judge calls: 5)
