@@ -136,6 +136,7 @@ const NAV = [
     title: 'Validation',
     items: [
       { label: 'LongMemEval R@5 = 0.984', href: 'longmemeval.html', id: 'longmemeval', badge: 'new' },
+      { label: 'Progress (LoCoMo)', href: 'progress.html', id: 'progress', badge: 'new' },
     ]
   },
   {
@@ -436,6 +437,8 @@ const SEARCH_INDEX = [
   // Validation
   { group: 'Validation', title: 'LongMemEval R@5 = 0.984 on 450-question held-out', path: '/longmemeval', href: 'longmemeval.html', icon: 'sparkle' },
   { group: 'Validation', title: 'Benchmark integrity disclosure — what we tuned, what we measured', path: '/longmemeval#integrity', href: 'longmemeval.html#integrity', icon: 'shield' },
+  { group: 'Validation', title: 'Progress — LoCoMo bench history week by week', path: '/progress', href: 'progress.html', icon: 'clock' },
+  { group: 'Validation', title: 'Conv-1 trajectory — 53/81 to 73/81 (90.1%) in 5 days', path: '/progress#trajectory', href: 'progress.html#trajectory', icon: 'arrowUp' },
 
   // Project
   { group: 'Project', title: 'License — Apache 2.0 (with patent grant)', path: '/license', href: 'license.html', icon: 'leaf' },
