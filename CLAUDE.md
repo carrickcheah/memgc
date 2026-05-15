@@ -54,6 +54,30 @@ tail -f <absolute log path>
 
 No extra ceremony. The user must never have to ask "what's the path?" — it's part of every launch announcement, every time.
 
+### Bench runs are ALWAYS verbose — never pass `--quiet`
+
+When launching any bench (`examples/locomo_conv1.py` or any future bench script), **do not pass `--quiet`**. The user must see the full PRISM step trace streaming live in the log:
+
+```
+  [prism] analyzer (X.Xs): N sub-Qs  intent=...
+  [prism] entity filter: N ids from M question entities
+  [prism] reranker (X.Xs): top-N of M
+  [prism] pool built (X.Xs): N candidate memories
+  [prism] selector iter K/3 (X.Xs): keep=N of M
+  [prism]     kept: [Speaker|date] memory text...
+  [prism] adder    iter K/3 (X.Xs): keep=N (+M new)
+  [prism] evidence: N memories passed to generator
+  [prism] generator (X.Xs, n=K): 'predicted answer'
+  [prism]              cand[1..K]: 'candidate K'
+  [prism] verifier: PASS / REGENERATE
+  [prism] >>> answer: 'next question'
+[QNN/81] [category] [CORRECT ✅ / WRONG ❌] | overall=N/M (X.X%) | in=N out=N | t=Xs | gold='...' pred='...'
+```
+
+Why: silent runs hide whether PRISM is making progress, hide rate-limit warnings, hide selector convergence, hide which sub-Qs the Analyzer fired, and turn a 25-minute bench into a black box. The user wants to **watch the bench think**, not stare at an empty log waiting for the FINAL line.
+
+If `--quiet` is genuinely needed for some special case (e.g. CI scoring where only the final tally matters), it must be explicitly requested by the user in that turn.
+
 ### One public method per category — no variants, no choices
 
 memgc exposes exactly **one** public method per primitive. No `*_basic` / `*_advanced` / `*_v2` variants. No "pick the right one for your use case" branching. The library is a sharpened weapon, not a toolbox.

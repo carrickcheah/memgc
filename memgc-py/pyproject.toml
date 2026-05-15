@@ -17,6 +17,7 @@ classifiers = [
 ]
 
 dependencies = [
+    # Core
     "httpx>=0.27",
     "pydantic>=2.7",
     "sqlite-vec>=0.1.6",
@@ -25,12 +26,24 @@ dependencies = [
     "python-dotenv>=1.0",
     "tiktoken>=0.7",
     "pyyaml>=6.0",
-    "openai>=1.50",
-    "sentence-transformers>=3.0",
+    # Cloud LLM SDKs — ship in the default install so `uv add memgc`
+    # works out of the box for API users (set keys via .env).
+    "openai>=1.50",                       # Azure / OpenAI / DeepSeek
+    "cerebras-cloud-sdk>=1.67.0",         # Cerebras
+    # Future: gemini, anthropic, grok will join here when wired.
 ]
 
 [project.optional-dependencies]
+# Fully-local stack: bge-m3 embedder + bge-reranker + Ollama LLM.
+# Pulls torch (~3GB). Use when you want offline / zero-API operation.
+#   uv add "memgc[local]"
+local = [
+    "sentence-transformers>=3.0",
+    "ollama>=0.3",
+]
+
 dev = [
+    "memgc[local]",
     "pytest>=8.0",
     "pytest-asyncio>=0.23",
     "ruff>=0.6",
