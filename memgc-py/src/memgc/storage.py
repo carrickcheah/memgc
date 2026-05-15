@@ -69,7 +69,12 @@ class Storage:
 
     def __init__(self, db_path: str | Path) -> None:
         self.db_path = Path(db_path)
-        self.conn = sqlite3.connect(self.db_path)
+        # check_same_thread=False allows concurrent reads from multiple
+        # worker threads (used by the bench harness's --concurrency mode).
+        # SQLite is thread-safe at the C level; the Python guard is overly
+        # conservative for our usage pattern (mostly read, plus careful
+        # writes under PRISM's own locks).
+        self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.enable_load_extension(True)
         sqlite_vec.load(self.conn)

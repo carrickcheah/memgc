@@ -7,7 +7,7 @@ Public API (5 methods):
     MemGC.open(path)         — constructor
     mc.extract(messages)     — write memories
     mc.consolidate(messages) — YAML state snapshot
-    mc.dreaming()               — GC pass (decay-based)
+    mc.dreaming()            — GC pass (decay-based)
     mc.answer(question)      — agentic RAG, returns Answer(text, memories, ...)
 """
 

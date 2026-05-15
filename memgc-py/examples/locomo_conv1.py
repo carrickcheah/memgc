@@ -182,6 +182,57 @@ def _synthetic_age(
     return len(sample)
 
 
+# Retry transient Azure / OpenAI errors so a single network blip doesn't
+# kill a 100+ Q bench. The judge call and any PRISM-internal call routed
+# through ``TokenTracker.chat`` get the same treatment. Exponential backoff
+# with jitter; on exhaustion the underlying exception re-raises so the caller
+# can decide (judge falls back to WRONG, mc.answer() is already wrapped).
+import openai as _openai  # noqa: E402  -- imported here to scope to the bench
+
+_RETRYABLE_ERRORS: tuple[type[BaseException], ...] = (
+    _openai.APIConnectionError,
+    _openai.APITimeoutError,
+    _openai.RateLimitError,
+    _openai.InternalServerError,
+)
+_RETRY_ATTEMPTS = 3  # 1 initial + 3 retries = 4 total attempts
+_RETRY_BASE_S = 1.0  # 1s → 2s → 4s → 8s
+
+
+def _call_with_retry(label: str, fn: Any, *args: Any, **kwargs: Any) -> Any:
+    """Call ``fn(*args, **kwargs)`` with retries on transient Azure errors.
+
+    ``label`` is logged in the WARN line so it's clear which path retried
+    (e.g. ``"judge"`` vs ``"bench-llm"``).
+    """
+    last_exc: BaseException | None = None
+    for attempt in range(_RETRY_ATTEMPTS + 1):
+        try:
+            return fn(*args, **kwargs)
+        except _RETRYABLE_ERRORS as exc:
+            last_exc = exc
+            if attempt >= _RETRY_ATTEMPTS:
+                print(
+                    f"  [bench] WARN {label} {type(exc).__name__} on final attempt "
+                    f"{attempt + 1}/{_RETRY_ATTEMPTS + 1}; giving up",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                raise
+            sleep_s = _RETRY_BASE_S * (2 ** attempt)
+            print(
+                f"  [bench] WARN {label} {type(exc).__name__} on attempt "
+                f"{attempt + 1}/{_RETRY_ATTEMPTS + 1}; sleeping {sleep_s:.1f}s",
+                file=sys.stderr,
+                flush=True,
+            )
+            time.sleep(sleep_s)
+    # Unreachable — the loop either returns or re-raises — but appease the type
+    # checker so mypy doesn't complain about a missing return.
+    assert last_exc is not None
+    raise last_exc
+
+
 class TokenTracker:
     """LlmClient wrapper that accumulates token usage.
 
@@ -190,8 +241,9 @@ class TokenTracker:
     (``--concurrency N``) don't lose updates.
     """
 
-    def __init__(self, inner: LlmClient) -> None:
+    def __init__(self, inner: LlmClient, label: str = "bench-llm") -> None:
         self._inner = inner
+        self._label = label
         self.input_tokens = 0
         self.output_tokens = 0
         self.calls = 0
@@ -206,7 +258,9 @@ class TokenTracker:
         response_format: dict[str, Any] | None = None,
         stream_cb: Any = None,
     ) -> ChatResponse:
-        response = self._inner.chat(
+        response = _call_with_retry(
+            self._label,
+            self._inner.chat,
             messages,
             temperature=temperature,
             max_tokens=max_tokens,
@@ -227,10 +281,25 @@ def _gold_to_str(gold: Any) -> str:
 
 
 def strict_judge(question: str, gold: Any, predicted: str, llm: LlmClient) -> bool:
+    """Score a prediction. On retry-exhausted Azure errors, returns False
+    (treat as WRONG) with a stderr warning — preferable to crashing the bench.
+    A TokenTracker-wrapped llm already retries internally; this try/except is
+    the belt-and-suspenders fallback for the rare case where retries are all
+    exhausted (e.g. sustained 30+ second Azure outage).
+    """
     prompt = JUDGE_PROMPT.format(
         question=question, gold=_gold_to_str(gold), predicted=predicted
     )
-    response = llm.chat([ChatMessage(role="user", content=prompt)])
+    try:
+        response = llm.chat([ChatMessage(role="user", content=prompt)])
+    except _RETRYABLE_ERRORS as exc:
+        print(
+            f"  [bench] WARN judge exhausted retries ({type(exc).__name__}); "
+            f"scoring as WRONG. Q={question[:80]!r}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return False
     verdict: str = response.content.strip().upper()
     return verdict.startswith("CORRECT")
 
@@ -385,8 +454,8 @@ def main() -> int:
             return OllamaClient.from_env()
         return AzureOpenAIClient.from_env()
 
-    judge_llm = TokenTracker(AzureOpenAIClient.from_env())
-    bench_llm = TokenTracker(_build_llm(args.llm))
+    judge_llm = TokenTracker(AzureOpenAIClient.from_env(), label="judge")
+    bench_llm = TokenTracker(_build_llm(args.llm), label=f"bench-{args.llm}")
 
     # Per-stage overrides: only built when the user asked for a different
     # backend than --llm. The same TokenTracker wraps each so token usage
@@ -394,9 +463,13 @@ def main() -> int:
     analyzer_llm: TokenTracker | None = None
     verifier_llm: TokenTracker | None = None
     if args.analyzer_llm and args.analyzer_llm != args.llm:
-        analyzer_llm = TokenTracker(_build_llm(args.analyzer_llm))
+        analyzer_llm = TokenTracker(
+            _build_llm(args.analyzer_llm), label=f"analyzer-{args.analyzer_llm}"
+        )
     if args.verifier_llm and args.verifier_llm != args.llm:
-        verifier_llm = TokenTracker(_build_llm(args.verifier_llm))
+        verifier_llm = TokenTracker(
+            _build_llm(args.verifier_llm), label=f"verifier-{args.verifier_llm}"
+        )
 
     print(
         f"=== Bench LLM: {args.llm}"

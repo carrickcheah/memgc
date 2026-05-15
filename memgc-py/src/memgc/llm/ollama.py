@@ -68,9 +68,8 @@ class OllamaClient:
         # Ollama's JSON-mode flag is `format="json"`; OpenAI-style
         # ``response_format={"type":"json_object"}`` does not work.
         fmt: Any = None
-        if response_format is not None:
-            if response_format.get("type") == "json_object":
-                fmt = "json"
+        if response_format is not None and response_format.get("type") == "json_object":
+            fmt = "json"
 
         api_messages = [{"role": m.role, "content": m.content} for m in messages]
 
