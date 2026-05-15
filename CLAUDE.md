@@ -126,6 +126,51 @@ Why: comparing against Mem0 / MemMachine / Backboard requires apples-to-apples (
 
 How: instrument the answerer + judge + recall LLM calls to count tokens (most provider responses include `usage` fields). Track per-question wall time. Print summary at end. Update `examples/locomo_conv1.rs` first; later bench scripts inherit the pattern.
 
+### Bench output must also include a per-Q step breakdown
+
+After every bench run, generate a per-Q step breakdown table and save it to
+`docs/logs/<bench-name>-breakdown.md` alongside the raw log. Format:
+
+```
+Q01 breakdown (parsed from log)
+
+Step                       Where             Time     % of total
+─────────────────────────────────────────────────────────────
+Analyzer                   <client>          XXs      XX%
+Recall (Step 2)            Pure code         XXs      XX%
+Selector iter 1            <client>          XXs      XX%
+Adder iter 1               <client>          XXs      XX%
+Selector iter 2            <client>          XXs      XX%
+Adder iter 2               <client>          XXs      XX%
+Selector iter 3 (if run)   <client>          XXs      XX%
+Adder iter 3 (if run)      <client>          XXs      XX%
+Generator (N=7 parallel)   <client>          XXs      XX%
+Verifier                   <client> / SKIP   XXs      XX%
+                                            ─────
+                                              XXXs
+```
+
+One block per question (Q01, Q02, ...). Each row names which LLM client
+served that step (e.g. ``DeepSeek cloud``, ``gpt-oss:20b local`` via
+``OLLAMA_MODEL`` env, ``Cerebras cloud``). The annotation column on the
+right should call out the bottleneck (typically the Selector⇔Adder loop)
+so the user sees at a glance where to optimize.
+
+Why: a single per-Q latency number hides where the time goes. The
+step-level breakdown shows which stage is the bottleneck and informs
+optimization targets — e.g. swapping the Analyzer to local saves ~5s per Q,
+but moving the Selector to local could save 40-60s. Without the breakdown,
+the user can't see this; with it, every bench run produces actionable data
+on where the next perf win lives.
+
+How: parse the verbose log (the ``[prism] analyzer/selector/adder/
+generator/verifier (X.Xs)`` lines), pair each step with the LLM client
+that served it (from the bench launch flags ``--llm`` /
+``--analyzer-llm`` / ``--verifier-llm``), compute percentages relative to
+the per-Q wall time (``t=XXs`` in the result line), and write to
+``docs/logs/<bench-name>-breakdown.md``. Save NEXT TO the raw log; both
+artifacts live forever in ``docs/logs/``.
+
 ### Solution recommendations: power first, pricing later
 
 When suggesting code changes, model choices, agent architectures, prompt
