@@ -67,18 +67,19 @@ def extract(
     if not facts:
         return []
 
-    # v0.4.0 audit: on verbatim duplicate (hash match) we currently SKIP the
-    # candidate entirely — the existing row's ``version`` is NOT bumped.
-    # Consequence: every memory has version=1 in practice, and dreaming's
-    # "consolidation" score component (weight 0.20) reads 0 for every row.
-    # The score still works correctly because the other three components
-    # carry the signal; this component is reserved for a future "bump
-    # version on dedup hit" wiring.
+    # v1.0 Gap B fix: on verbatim duplicate (hash match) bump the existing
+    # row's version so dreaming()'s consolidation score component sees the
+    # system's revisit signal. Previously, every memory had version=1 in
+    # practice, making the consolidation weight (0.20) silently dead.
     candidates: list[Memory] = []
     for speaker, text in facts:
         memory = Memory(text=text, speaker=speaker, date=session_date)
-        if not storage.exists_by_hash(memory.hash):
-            candidates.append(memory)
+        existing = storage.get_by_hash(memory.hash)
+        if existing is not None:
+            # Dedup hit — bump version on the surviving row and skip insert.
+            storage.bump_version(existing.id)
+            continue
+        candidates.append(memory)
 
     if not candidates:
         return []

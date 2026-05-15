@@ -485,6 +485,23 @@ class Storage:
         row = self.conn.execute("SELECT 1 FROM memory WHERE hash = ? LIMIT 1", (hash_,)).fetchone()
         return row is not None
 
+    def get_by_hash(self, hash_: str) -> Memory | None:
+        """Return the Memory row with this content hash, or None if absent."""
+        row = self.conn.execute("SELECT * FROM memory WHERE hash = ? LIMIT 1", (hash_,)).fetchone()
+        return _row_to_memory(row) if row else None
+
+    def bump_version(self, memory_id: str) -> None:
+        """Increment Memory.version on a dedup-merge. Updates only the version
+        column; lineage_id stays the same since this is the same lineage chain.
+
+        Used by ``extract()`` to record that the system has re-encountered
+        the same fact — feeds dreaming()'s consolidation score component.
+        """
+        self.conn.execute(
+            "UPDATE memory SET version = version + 1 WHERE id = ?", (memory_id,)
+        )
+        self.conn.commit()
+
     def list_active(self) -> list[Memory]:
         """Return all active memory rows (used by dreaming for decay scoring)."""
         rows = self.conn.execute(
