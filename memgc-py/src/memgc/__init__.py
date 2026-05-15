@@ -11,18 +11,21 @@ Public API (5 methods):
     mc.answer(question)      — agentic RAG, returns Answer(text, memories, ...)
 """
 
-from .dreaming import DEFAULT_HALF_LIFE_DAYS, DEFAULT_THRESHOLD, ScoreWeights
+from .dream.score import ScoreWeights
+from .dream.types import Dream, DreamError, DreamErrorType, DreamStats, PromotionGates
 from .memgc import MemGC
-from .schema import Answer, DreamStats, Memory, Status
+from .schema import Answer, Memory, Status
 
-__version__ = "0.4.0a1"  # 0.4 alpha — commit 2 of dreaming-full rollout
+__version__ = "0.4.0a1"  # 0.4 alpha — dreaming v1.0 orchestrator
 __all__ = [
-    "DEFAULT_HALF_LIFE_DAYS",
-    "DEFAULT_THRESHOLD",
     "Answer",
+    "Dream",
+    "DreamError",
+    "DreamErrorType",
     "DreamStats",
     "MemGC",
     "Memory",
+    "PromotionGates",
     "ScoreWeights",
     "Status",
 ]

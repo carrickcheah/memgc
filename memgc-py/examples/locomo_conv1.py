@@ -60,7 +60,6 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
 from memgc import MemGC
-from memgc.dreaming import DEFAULT_HALF_LIFE_DAYS, DEFAULT_THRESHOLD
 from memgc.llm.azure_openai import AzureOpenAIClient
 from memgc.llm.base import ChatMessage, ChatResponse, LlmClient
 from memgc.llm.cerebras import CerebrasClient
@@ -411,10 +410,10 @@ def main() -> int:
         "~= 0.044 < 0.05 -> archived).",
     )
     parser.add_argument(
-        "--dreaming-bench-threshold", type=float, default=DEFAULT_THRESHOLD
+        "--dreaming-bench-threshold", type=float, default=0.10
     )
     parser.add_argument(
-        "--dreaming-bench-half-life", type=float, default=DEFAULT_HALF_LIFE_DAYS
+        "--dreaming-bench-half-life", type=float, default=90.0
     )
     args = parser.parse_args()
     if args.preset and args.qids:
@@ -538,21 +537,18 @@ def main() -> int:
             f"fraction={args.dreaming_bench_fraction})",
             flush=True,
         )
-        stats = mc.dreaming(
-            threshold=args.dreaming_bench_threshold,
-            half_life_days=args.dreaming_bench_half_life,
-        )
-        # v0.4.0: dreaming() now returns DreamStats. Print the structured summary
-        # directly (its __str__ is the one-line operator-friendly form).
-        print(str(stats) + "\n", flush=True)
+        import tempfile
+
+        _dream_tmp = Path(tempfile.mkdtemp()) / "dream-bench-out.db"
+        dream_result = mc.dreaming(into=_dream_tmp)
+        # v1.0: dreaming() returns Dream; stats live in dream_result.stats.
+        print(str(dream_result) + "\n", flush=True)
         dreaming_summary = {
             "backdated": aged,
-            "scanned": stats.scanned,
-            "archived": stats.archived,
-            "kept": stats.kept,
-            "elapsed_s": stats.elapsed_s,
-            "threshold": stats.threshold,
-            "half_life_days": stats.half_life_days,
+            "scanned": dream_result.stats.scanned,
+            "archived": dream_result.stats.archived,
+            "kept": dream_result.stats.kept,
+            "elapsed_s": dream_result.stats.elapsed_s,
             "fraction": args.dreaming_bench_fraction,
             "days": args.dreaming_bench_days,
             "seed": args.dreaming_bench_seed,

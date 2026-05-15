@@ -90,16 +90,20 @@ def test_consolidate_wrapper_rejects_empty_input(tmp_path: Path) -> None:
         mc.close()
 
 
-def test_dreaming_wrapper_archives_below_threshold(tmp_path: Path) -> None:
-    mc = MemGC.open(
-        tmp_path / "dreaming.db",
-        embedder=MockEmbedder(),  # type: ignore[arg-type]
-    )
-    try:
-        # Insert a memory directly via storage and back-date it so it
-        # falls below the decay threshold immediately.
-        from datetime import UTC, datetime, timedelta
+def test_dreaming_wrapper_returns_dream_dataclass(tmp_path: Path) -> None:
+    """mc.dreaming(into=...) returns a Dream with status='completed' and writes output DB."""
+    import json
+    from datetime import UTC, datetime, timedelta
 
+    from memgc.dream import Dream
+
+    src = tmp_path / "dreaming.db"
+    out = tmp_path / "dreaming-out.db"
+    # MockLlm returns a fixed JSON that works for both Judge and Insight calls
+    mock_response = json.dumps({"decision": "KEEP", "reason": "test", "new_facts": []})
+    mc = MemGC.open(src, embedder=MockEmbedder(), llm=MockLlm(mock_response))  # type: ignore[arg-type]
+    try:
+        # Insert a back-dated memory so it falls in the COLD partition
         old_ts = (datetime.now(UTC) - timedelta(days=365)).isoformat()
         old = Memory(
             id="m-old",
@@ -112,24 +116,12 @@ def test_dreaming_wrapper_archives_below_threshold(tmp_path: Path) -> None:
             recall_count=0,
         )
         mc.storage.insert(old)
-        stats = mc.dreaming(threshold=0.5, half_life_days=30.0)
-        assert stats.archived == 1
-        assert stats.scanned == 1
-        assert stats.kept == 0
-        # Confirm wrapper actually defaults: calling with no args also works.
-        # Insert another fresh memory and run with defaults — it shouldn't archive.
-        fresh = Memory(
-            id="m-new",
-            text="recent fact",
-            speaker="Jon",
-            hash="h-new",
-            embedding=[0.0] * EMBEDDING_DIM,
-            recall_count=10,
-        )
-        mc.storage.insert(fresh)
-        stats = mc.dreaming()
-        assert stats.archived == 0
-        assert stats.scanned == 1  # only the fresh one survived from prior dreaming
+        dream = mc.dreaming(into=out)
+        assert isinstance(dream, Dream)
+        assert dream.status == "completed", f"got {dream.status}: {dream.error}"
+        assert dream.output_path == out
+        assert out.exists()
+        assert dream.stats.scanned >= 1
     finally:
         mc.close()
 

@@ -18,13 +18,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .consolidate import consolidate as _consolidate
-from .dreaming import DEFAULT_HALF_LIFE_DAYS, DEFAULT_THRESHOLD, ScoreWeights
-from .dreaming import dreaming as _dreaming
+from .dream.score import ScoreWeights
+from .dream.types import Dream, PromotionGates
 from .embedding import Embedder
 from .extract import extract as _extract
 from .llm.azure_openai import AzureOpenAIClient
 from .llm.base import LlmClient
-from .schema import Answer, DreamStats, Memory
+from .schema import Answer, Memory
 from .storage import Storage
 
 if TYPE_CHECKING:
@@ -182,41 +182,59 @@ class MemGC:
 
     def dreaming(
         self,
-        threshold: float = DEFAULT_THRESHOLD,
-        half_life_days: float = DEFAULT_HALF_LIFE_DAYS,
         *,
-        weights: ScoreWeights | None = None,
-        dry_run: bool = False,
-    ) -> DreamStats:
-        """Decay-score every active memory and archive cold rows.
+        into: str | Path,
+        instructions: str | None = None,
+        sessions: list[str] | None = None,
+        gates: PromotionGates | None = None,
+        timeout_s: float = 600.0,
+        diary_path: str | Path | None = None,
+        verbose: bool = False,
+        on_event: object = None,
+        _experimental_weights: ScoreWeights | None = None,
+    ) -> Dream:
+        """Agentic dreaming pipeline — clone, score, cluster, judge, commit.
 
-        v0.4.0 promotes the return type from ``int`` to ``DreamStats``,
-        replaces the v0.3.x 2-factor formula with a 4-component weighted-sum
-        score (frequency / recency / consolidation / conceptual), fixes the
-        half-life math (true half-life, not e-folding), and adds ``dry_run``
-        for previewing.
+        Creates an output DB at ``into`` (the source DB is never mutated),
+        runs the Light → REM → Deep pipeline, and writes a narrative diary.
 
-            # Before (v0.3.x)
-            archived = mc.dreaming()
+        Args:
+            into:                  Destination path for the output DB. Must not
+                                   exist — raises DreamError(OUTPUT_PATH_BLOCKED)
+                                   if it does.
+            instructions:          Optional operator hint threaded into Judge +
+                                   Insight prompts (domain context, preservation
+                                   rules, etc.).
+            sessions:              Extra session IDs to mine insights from, beyond
+                                   those linked to candidate memories.
+            gates:                 Multi-gate promotion criteria. Default:
+                                   PromotionGates(min_score=0.10, min_recall=1,
+                                   min_queries=1). A memory is archived only when
+                                   ALL three gates fail.
+            timeout_s:             Wall-clock timeout (default 600s).
+            diary_path:            Where to write the Markdown diary. Defaults to
+                                   ``<into>.diary.md``.
+            verbose:               Print per-phase trace to stderr.
+            on_event:              Optional callback(DreamEvent) for monitoring.
+            _experimental_weights: Override the 6-component score weights
+                                   (internal use / testing).
 
-            # After (v0.4.0)
-            stats = mc.dreaming()
-            archived = stats.archived   # or simply: print(stats)
-
-            # Preview a dreaming config without touching the DB:
-            preview = mc.dreaming(threshold=0.05, dry_run=True)
-            print(preview)  # 'dreaming (dry-run): scanned=... archived=... ...'
-
-            # Override the default weights (must still sum to 1.0):
-            mc.dreaming(weights=ScoreWeights(frequency=0.5, recency=0.3,
-                                          consolidation=0.15, conceptual=0.05))
+        Returns:
+            Dream dataclass with status, stats, output_path, diary_path, error.
         """
-        return _dreaming(
-            self.storage,
-            threshold=threshold,
-            half_life_days=half_life_days,
-            weights=weights,
-            dry_run=dry_run,
+        from .dream.orchestrator import dreaming as _dreaming_v1
+
+        return _dreaming_v1(
+            self,
+            into=into,
+            instructions=instructions,
+            sessions=sessions,
+            gates=gates,
+            timeout_s=timeout_s,
+            diary_path=diary_path,
+            verbose=verbose,
+            on_event=on_event,
+            _experimental_weights=_experimental_weights,
         )
 
     def answer(
