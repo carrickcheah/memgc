@@ -310,5 +310,12 @@ class MemGC:
             entity_ids=entity_ids,
         )
         ids = [r[0] for r in ranked]
+        # v1.0: log recall hits for relevance + diversity score components.
+        # search_hybrid returns RRF-fused rank scores (not pure cosines); we
+        # log them in the cosine column as a relevance proxy — the absolute
+        # scale doesn't matter because dreaming()'s relevance component clamps
+        # AVG(cosine) to [0, 1]. Logs ALL recalls including sub-question
+        # expansions so diversity accumulates across every query the memory serves.
+        self.storage.log_recall_batch(query, [(r[0], float(r[1])) for r in ranked])
         self.storage.touch_recall(ids)
         return self.storage.get_many_by_ids(ids)

@@ -75,6 +75,20 @@ class Answer:
 
 
 @dataclass(frozen=True)
+class RecallSignals:
+    """Aggregated recall signals for one memory used by dreaming's score model.
+
+    - avg_cosine:       mean cosine score across all logged recalls
+    - distinct_queries: COUNT(DISTINCT query_hash) — query-diversity signal
+    - total_hits:       COUNT(*) — total recall events (debug-only signal)
+    """
+
+    avg_cosine: float
+    distinct_queries: int
+    total_hits: int
+
+
+@dataclass(frozen=True)
 class DreamStats:
     """Return value of ``MemGC.dreaming()``.
 

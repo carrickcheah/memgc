@@ -211,3 +211,48 @@ def test_mc_extract_accepts_session_id_arg(tmp_path: Path) -> None:
                 "SELECT session_id FROM memory_provenance WHERE memory_id = ?", (mid,)
             ).fetchall()
             assert any(r[0] == "sess_explicit_123" for r in rows)
+
+
+def test_storage_log_recall_batch_writes_rows(tmp_path: Path) -> None:
+    """log_recall_batch persists per-recall (memory_id, query_hash, cosine, ts) tuples."""
+    from memgc.schema import Memory
+
+    storage = Storage(tmp_path / "r.db")
+    mem = Memory(text="x", embedding=[0.0] * 1024)
+    storage.insert(mem)
+
+    hits = [(mem.id, 0.83), (mem.id, 0.91)]
+    storage.log_recall_batch(query="what is x?", hits=hits)
+    rows = storage.conn.execute(
+        "SELECT cosine FROM memory_recall_log WHERE memory_id = ?",
+        (mem.id,),
+    ).fetchall()
+    assert sorted([float(r[0]) for r in rows]) == [0.83, 0.91]
+
+
+def test_storage_recall_signals_for_returns_avg_and_distinct(tmp_path: Path) -> None:
+    """recall_signals_for returns avg cosine + distinct query_hash count + total."""
+    from memgc.schema import Memory, RecallSignals
+
+    storage = Storage(tmp_path / "rs.db")
+    mem = Memory(text="x", embedding=[0.0] * 1024)
+    storage.insert(mem)
+    storage.log_recall_batch(query="alpha?", hits=[(mem.id, 0.8)])
+    storage.log_recall_batch(query="beta?", hits=[(mem.id, 0.9)])
+    storage.log_recall_batch(query="alpha?", hits=[(mem.id, 0.7)])  # dup query
+
+    sigs = storage.recall_signals_for([mem.id])
+    sig = sigs[mem.id]
+    assert isinstance(sig, RecallSignals)
+    assert sig.avg_cosine == pytest.approx((0.8 + 0.9 + 0.7) / 3, abs=1e-6)
+    assert sig.distinct_queries == 2  # alpha + beta
+    assert sig.total_hits == 3
+
+
+def test_storage_recall_signals_for_missing_memory_returns_zeros(tmp_path: Path) -> None:
+    """recall_signals_for returns RecallSignals(0, 0, 0) for memories with no log rows."""
+    from memgc.schema import RecallSignals
+
+    storage = Storage(tmp_path / "rs2.db")
+    sigs = storage.recall_signals_for(["nonexistent_id"])
+    assert sigs["nonexistent_id"] == RecallSignals(0.0, 0, 0)

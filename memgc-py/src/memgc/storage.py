@@ -21,7 +21,7 @@ from typing import Any
 
 import sqlite_vec
 
-from .schema import EMBEDDING_DIM, Memory
+from .schema import EMBEDDING_DIM, Memory, RecallSignals
 
 _FTS_TOKEN = re.compile(r"\w+")
 
@@ -219,7 +219,7 @@ class Storage:
                 query_hash  TEXT NOT NULL,
                 cosine      REAL NOT NULL,
                 ts          TEXT NOT NULL,
-                PRIMARY KEY (memory_id, query_hash, ts)
+                PRIMARY KEY (memory_id, query_hash, cosine, ts)
             );
 
             CREATE INDEX IF NOT EXISTS idx_memory_recall_log_memory
@@ -713,6 +713,72 @@ class Storage:
             (memory_id, session_id, message_idx),
         )
         self.conn.commit()
+
+    def log_recall_batch(
+        self,
+        query: str,
+        hits: list[tuple[str, float]],
+    ) -> None:
+        """Log a recall batch: for each (memory_id, cosine) pair, persist
+        (memory_id, query_hash, cosine, ts). Feeds dreaming()'s relevance +
+        query-diversity score components.
+
+        Note: ``search_hybrid`` returns RRF-fused rank scores (not pure cosine
+        distances). These are logged in the ``cosine`` column as a relevance
+        proxy — the absolute scale doesn't matter because ``dreaming()``'s
+        relevance component clamps the AVG to [0, 1].
+
+        Idempotent on (memory_id, query_hash, ts) PK — re-logging the same
+        triple at the same instant is a no-op via INSERT OR IGNORE.
+        """
+        import hashlib
+        from datetime import UTC, datetime
+
+        if not hits:
+            return
+        query_norm = " ".join(query.lower().split())
+        qh = hashlib.sha1(query_norm.encode("utf-8")).hexdigest()
+        ts = datetime.now(UTC).isoformat()
+        rows = [(mid, qh, float(cos), ts) for (mid, cos) in hits]
+        self.conn.executemany(
+            "INSERT OR IGNORE INTO memory_recall_log "
+            "(memory_id, query_hash, cosine, ts) VALUES (?, ?, ?, ?)",
+            rows,
+        )
+        self.conn.commit()
+
+    def recall_signals_for(
+        self, memory_ids: list[str]
+    ) -> dict[str, RecallSignals]:
+        """Return aggregated recall signals for the given memories. Memories
+        with no log rows are returned as RecallSignals(0.0, 0, 0).
+        """
+        if not memory_ids:
+            return {}
+        placeholders = ",".join("?" * len(memory_ids))
+        rows = self.conn.execute(
+            f"""
+            SELECT memory_id,
+                   AVG(cosine) AS avg_cos,
+                   COUNT(DISTINCT query_hash) AS distinct_q,
+                   COUNT(*) AS total
+            FROM memory_recall_log
+            WHERE memory_id IN ({placeholders})
+            GROUP BY memory_id
+            """,
+            memory_ids,
+        ).fetchall()
+        result: dict[str, RecallSignals] = {
+            r[0]: RecallSignals(
+                avg_cosine=float(r[1] or 0.0),
+                distinct_queries=int(r[2] or 0),
+                total_hits=int(r[3] or 0),
+            )
+            for r in rows
+        }
+        for mid in memory_ids:
+            result.setdefault(mid, RecallSignals(0.0, 0, 0))
+        return result
 
     def touch_recall(self, ids: list[str]) -> None:
         if not ids:
