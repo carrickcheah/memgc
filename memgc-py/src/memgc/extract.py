@@ -69,7 +69,7 @@ def extract(
 
     # v0.4.0 audit: on verbatim duplicate (hash match) we currently SKIP the
     # candidate entirely — the existing row's ``version`` is NOT bumped.
-    # Consequence: every memory has version=1 in practice, and sweep's
+    # Consequence: every memory has version=1 in practice, and dreaming's
     # "consolidation" score component (weight 0.20) reads 0 for every row.
     # The score still works correctly because the other three components
     # carry the signal; this component is reserved for a future "bump

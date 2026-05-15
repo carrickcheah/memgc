@@ -1,6 +1,6 @@
 """Direct coverage for the 5 public methods on `MemGC`.
 
-The other test modules call `extract()`, `consolidate()`, `sweep()` at
+The other test modules call `extract()`, `consolidate()`, `dreaming()` at
 module level and bypass the `MemGC.*` wrappers. These tests exercise
 the wrappers themselves: arg defaulting, storage threading, lazy LLM
 property loading, and `Answer` dataclass return shape.
@@ -90,9 +90,9 @@ def test_consolidate_wrapper_rejects_empty_input(tmp_path: Path) -> None:
         mc.close()
 
 
-def test_sweep_wrapper_archives_below_threshold(tmp_path: Path) -> None:
+def test_dreaming_wrapper_archives_below_threshold(tmp_path: Path) -> None:
     mc = MemGC.open(
-        tmp_path / "sweep.db",
+        tmp_path / "dreaming.db",
         embedder=MockEmbedder(),  # type: ignore[arg-type]
     )
     try:
@@ -112,7 +112,7 @@ def test_sweep_wrapper_archives_below_threshold(tmp_path: Path) -> None:
             recall_count=0,
         )
         mc.storage.insert(old)
-        stats = mc.sweep(threshold=0.5, half_life_days=30.0)
+        stats = mc.dreaming(threshold=0.5, half_life_days=30.0)
         assert stats.archived == 1
         assert stats.scanned == 1
         assert stats.kept == 0
@@ -127,9 +127,9 @@ def test_sweep_wrapper_archives_below_threshold(tmp_path: Path) -> None:
             recall_count=10,
         )
         mc.storage.insert(fresh)
-        stats = mc.sweep()
+        stats = mc.dreaming()
         assert stats.archived == 0
-        assert stats.scanned == 1  # only the fresh one survived from prior sweep
+        assert stats.scanned == 1  # only the fresh one survived from prior dreaming
     finally:
         mc.close()
 

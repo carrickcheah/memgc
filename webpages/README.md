@@ -1,8 +1,9 @@
 # MemGC docs site
 
-Static React docs for MemGC — design system + format borrowed from
-the ClawAgen docs (`ai-agents/webpages`), content rewritten for
-MemGC.
+Static React docs for MemGC. Design system + format borrowed from the
+ClawAgen docs (`ai-agents/webpages`), content fully MemGC-specific.
+Pure Python only — no Rust references anywhere. TypeScript bindings
+are listed as future-only.
 
 ## Layout
 
@@ -10,8 +11,9 @@ MemGC.
 webpages/
 ├── index.html              ← introduction (loads pages/home.jsx)
 ├── quickstart.html         ← getting started (loads pages/quickstart.jsx)
+├── flow.html               ← PRISM answer() flow walkthrough (NEW)
 ├── api.html                ← API reference (loads pages/api.jsx)
-├── longmemeval.html        ← R@5 = 0.984 benchmark page
+├── locomo.html             ← LoCoMo conv-1: 74.1% benchmark (NEW)
 ├── audit.html              ← audit & lineage explainer
 ├── license.html            ← Apache 2.0 explanation
 ├── 404.html                ← not-found page
@@ -23,8 +25,9 @@ webpages/
 └── pages/
     ├── home.jsx
     ├── quickstart.jsx
+    ├── flow.jsx            ← derived from docs/architecture/FLOW.md
     ├── api.jsx
-    ├── longmemeval.jsx
+    ├── locomo.jsx          ← LoCoMo conv-1 benchmark (replaces longmemeval)
     ├── audit.jsx
     ├── license.jsx
     └── notfound.jsx
@@ -55,7 +58,7 @@ is served as-is. Tested compatible with:
 - **GitHub Pages** — works (Pages rewrites `_redirects` semantics
   slightly; the `*` → 404 still works)
 
-The `?v=docs-v1` query strings on `<script>` and `<link>` tags exist
+The `?v=docs-v2` query strings on `<script>` and `<link>` tags exist
 so cache-busting is one find/replace away when content changes.
 
 ## Domain
@@ -79,11 +82,11 @@ grep -rl docs.memgc.dev . | xargs sed -i '' 's|docs.memgc.dev|docs.<your-domain>
 
 ## Versioning + cache busting
 
-- All `<script>` and `<link>` tags use `?v=docs-v1` — bump in lockstep
+- All `<script>` and `<link>` tags use `?v=docs-v2` — bump in lockstep
   when content changes meaningfully
-- The brand tag in the topbar reads `v0.0.2` to match the PyPI version
-- The benchmark page hardcodes the run timestamp + numbers; refresh
-  manually when re-running LongMemEval
+- The brand tag in the topbar reads `v0.3` to match the PyPI version
+- The LoCoMo benchmark page hardcodes the run numbers; refresh
+  manually when re-running `examples/locomo_conv1.py`
 
 ## Adding a new page
 
@@ -91,11 +94,21 @@ grep -rl docs.memgc.dev . | xargs sed -i '' 's|docs.memgc.dev|docs.<your-domain>
    (component returning `<div className="app">` with `Topbar`,
    `Sidebar`, `<article className="content">`, `TOC`, `SearchOverlay`,
    `TweaksPanel`)
-2. Create `<name>.html` mirroring `quickstart.html` with the right
+2. Create `<name>.html` mirroring `flow.html` with the right
    `<title>`, OG tags, and `<script>` referencing the new JSX
 3. Add to `NAV` in `shell.jsx` (the sidebar source)
 4. Add to `SEARCH_INDEX` in `shell.jsx` so ⌘K finds it
 5. Cross-link from at least one existing page
+
+## Content sources
+
+- `docs/architecture/FLOW.md` is the source of truth for `flow.jsx`
+  (the PRISM `answer()` flow page). Re-render that page when FLOW.md
+  changes.
+- `examples/locomo_conv1.py`'s `=== FINAL ===` block feeds the numbers
+  on `locomo.jsx`.
+- `memgc-py/src/memgc/memgc.py` is the source of truth for method
+  signatures on `api.jsx` and `quickstart.jsx`.
 
 ## Source attribution
 

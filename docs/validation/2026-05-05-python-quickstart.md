@@ -87,7 +87,7 @@ asyncio.run(main())
 ```
 
 The hybrid retrieval surface (`retrieve_hybrid`, `with_audit_log`,
-`dry_sweep`) is exposed via the Rust core but not yet wired into the
+`dry_dreaming`) is exposed via the Rust core but not yet wired into the
 Python bindings — that's M9b plumbing once the v0.0.1 wheel proves
 the publish pipeline works end-to-end.
 

@@ -1055,6 +1055,16 @@ class PrismAgent:
         return parsed
 
     def _chat(self, prompt: str, *, json_mode: bool, label: str = "") -> str:
+        # Per-stage LLM routing: Analyzer + Verifier can be served by a
+        # cheaper/faster model (see MemGC.open(analyzer_llm=..., verifier_llm=...)).
+        # When no override is injected, both fall back to ``self.mc.llm``.
+        if label == "analyzer":
+            llm = self.mc.analyzer_llm
+        elif label == "verifier":
+            llm = self.mc.verifier_llm
+        else:
+            llm = self.mc.llm
+
         # Only the Generator emits human-readable text; streaming the JSON
         # ID lists from Selector/Adder is unreadable noise. Stream only when
         # there's something a human would want to read live.
@@ -1067,7 +1077,7 @@ class PrismAgent:
                 sys.stderr.write(chunk)
                 sys.stderr.flush()
 
-            response = self.mc.llm.chat(
+            response = llm.chat(
                 [ChatMessage(role="user", content=prompt)],
                 response_format=JSON_RESPONSE if json_mode else None,
                 stream_cb=cb,
@@ -1075,7 +1085,7 @@ class PrismAgent:
             sys.stderr.write("\n")
             sys.stderr.flush()
         else:
-            response = self.mc.llm.chat(
+            response = llm.chat(
                 [ChatMessage(role="user", content=prompt)],
                 response_format=JSON_RESPONSE if json_mode else None,
             )

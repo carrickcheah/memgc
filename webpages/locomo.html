@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>LongMemEval R@5 = 0.984 — MemGC</title>
+  <title>LoCoMo conv-1 — 74.1% — MemGC</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="MemGC's hybrid retrieval scored 0.984 R@5 on the 450-question LongMemEval-S held-out split. Methodology, integrity disclosure, and reproduction recipe." />
+  <meta name="description" content="MemGC v0.3 scored 60/81 (74.1%) on LoCoMo conv-1: 8/11 multi-hop, 22/26 temporal, 30/44 single-hop. Methodology, integrity disclosure, full reproduction recipe." />
 
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <meta name="theme-color" content="#FAF7F2" media="(prefers-color-scheme: light)" />
@@ -12,16 +12,16 @@
 
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="MemGC" />
-  <meta property="og:title" content="LongMemEval R@5 = 0.984" />
-  <meta property="og:description" content="450-question held-out, locked config, no LLM rerank, full reproduction recipe." />
-  <meta property="og:url" content="https://docs.memgc.dev/longmemeval.html" />
+  <meta property="og:title" content="LoCoMo conv-1 — 74.1% — MemGC" />
+  <meta property="og:description" content="End-to-end QA, full PRISM loop, locked config, reproducible." />
+  <meta property="og:url" content="https://docs.memgc.dev/locomo.html" />
   <meta property="og:image" content="https://docs.memgc.dev/og-image.svg" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="LongMemEval R@5 = 0.984" />
+  <meta name="twitter:title" content="LoCoMo conv-1 — 74.1%" />
   <meta name="twitter:description" content="The benchmark numbers, the methodology, the reproduction recipe." />
   <meta name="twitter:image" content="https://docs.memgc.dev/og-image.svg" />
 
-  <link rel="stylesheet" href="styles.css?v=docs-v1" />
+  <link rel="stylesheet" href="styles.css?v=docs-v3" />
   <script>
     const saved = localStorage.getItem('memgc-theme');
     document.documentElement.setAttribute('data-theme', saved || 'light');
@@ -32,7 +32,7 @@
   <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
   <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
   <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
-  <script type="text/babel" src="shell.jsx?v=docs-v1"></script>
-  <script type="text/babel" src="pages/longmemeval.jsx?v=docs-v1"></script>
+  <script type="text/babel" src="shell.jsx?v=docs-v3"></script>
+  <script type="text/babel" src="pages/locomo.jsx?v=docs-v3"></script>
 </body>
 </html>

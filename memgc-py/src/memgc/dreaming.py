@@ -1,10 +1,10 @@
-"""Decay-based GC pass — 4-component weighted-sum scored sweep.
+"""Decay-based GC pass — 4-component weighted-sum scored dreaming.
 
 Score every active memory and archive those whose weighted score has
 fallen below a threshold. No LLM calls, no embeddings — pure DB read +
 batched write.
 
-Score model (v0.4.0 — commit 4 of sweep-full rollout, port of Rust M7b):
+Score model (v0.4.0 — commit 4 of dreaming-full rollout, port of Rust M7b):
 
     score = w_freq · frequency
           + w_rec  · recency
@@ -49,15 +49,15 @@ entity_count``. On data shapes where every memory has at least one entity
 every row), the floor is at least ``0.10 · 0.167 = 0.0167``. Add the
 weighted recency at age N: e.g. age=250d → ``0.30 · 0.146 ≈ 0.044``, so a
 1-entity 250d cold row scores ``~0.061`` — *above* the default 0.05
-threshold. **At the calibrated default, sweep on such data archives 0.**
+threshold. **At the calibrated default, dreaming on such data archives 0.**
 
 Two operator levers:
-  - Lower threshold via ``sweep(threshold=...)``: e.g. 0.075 archives
+  - Lower threshold via ``dreaming(threshold=...)``: e.g. 0.075 archives
     single-entity old rows but keeps multi-entity ones.
-  - Tune weights via ``sweep(weights=ScoreWeights(...))``: e.g. lower
+  - Tune weights via ``dreaming(weights=ScoreWeights(...))``: e.g. lower
     ``conceptual=0.05`` halves the entity floor.
 
-Use ``sweep(..., dry_run=True)`` first to inspect the score distribution
+Use ``dreaming(..., dry_run=True)`` first to inspect the score distribution
 on your data before committing to a threshold.
 """
 
@@ -68,7 +68,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from .schema import Memory, SweepStats
+from .schema import DreamStats, Memory
 from .storage import Storage
 
 DEFAULT_HALF_LIFE_DAYS = 90.0
@@ -82,7 +82,7 @@ DEFAULT_THRESHOLD = 0.05
 
 @dataclass(frozen=True)
 class ScoreWeights:
-    """Per-component weights for sweep's decay score. Must sum to 1.0.
+    """Per-component weights for dreaming's decay score. Must sum to 1.0.
 
     Defaults (v0.4.0):
       - frequency 0.40 — strongest single signal of value
@@ -91,7 +91,7 @@ class ScoreWeights:
       - conceptual 0.10 — entity-graph density
 
     Override per-call:
-        mc.sweep(weights=ScoreWeights(recency=0.50, frequency=0.30,
+        mc.dreaming(weights=ScoreWeights(recency=0.50, frequency=0.30,
                                       consolidation=0.10, conceptual=0.10))
     """
 
@@ -128,7 +128,7 @@ def _score_components(
     """Compute the four per-component scores in ``[0, 1]`` for ``memory``.
 
     Pure function. The component dict is also what an eventual
-    ``sweep.explain()`` would return.
+    ``dreaming.explain()`` would return.
     """
     # 1) Frequency — log-scale, saturates at 10 recalls.
     freq = min(math.log1p(memory.recall_count) / math.log1p(_FREQ_SATURATION), 1.0)
@@ -176,17 +176,17 @@ def _score(
     )
 
 
-def sweep(
+def dreaming(
     storage: Storage,
     threshold: float = DEFAULT_THRESHOLD,
     half_life_days: float = DEFAULT_HALF_LIFE_DAYS,
     *,
     weights: ScoreWeights | None = None,
     dry_run: bool = False,
-) -> SweepStats:
+) -> DreamStats:
     """Archive active memories whose weighted decay score is below ``threshold``.
 
-    v0.4.0 (commit 4 of sweep-full rollout): replaces the v0.3.x
+    v0.4.0 (commit 4 of dreaming-full rollout): replaces the v0.3.x
     2-factor ``(recall_count + 1) · exp(-age/h)`` formula with a 4-component
     weighted-sum model. See module docstring for component details.
 
@@ -206,7 +206,7 @@ def sweep(
                         perform no DB writes.
 
     Returns:
-        SweepStats describing scanned/archived/kept counts, elapsed time,
+        DreamStats describing scanned/archived/kept counts, elapsed time,
         the threshold/half_life used, and the archived memory IDs.
     """
     t0 = time.time()
@@ -214,7 +214,7 @@ def sweep(
     eff_weights = weights or DEFAULT_WEIGHTS
     memories = storage.list_active()
     # Batch JOIN once for the conceptual component — N+1 queries here would
-    # turn an O(N) sweep into O(N) round-trips. One GROUP BY beats a per-row
+    # turn an O(N) dreaming into O(N) round-trips. One GROUP BY beats a per-row
     # SELECT loop for any N > a handful.
     entity_counts = storage.entity_counts_for([m.id for m in memories])
 
@@ -233,7 +233,7 @@ def sweep(
     if not dry_run and archived_ids:
         storage.archive_many(archived_ids)
 
-    return SweepStats(
+    return DreamStats(
         scanned=len(memories),
         archived=len(archived_ids),
         kept=len(memories) - len(archived_ids),

@@ -17,22 +17,22 @@ Flags:
     --limit N       Only run the first N questions (smoke test).
     --skip-ingest   Reuse the existing DB (default removes & re-ingests).
 
-Sweep bench (commit 1 of the 5-commit sweep-full rollout):
-    --sweep-bench               Backdate a fraction of memories, run sweep,
-                                then answer. Captures the "sweep-on-aged-DB"
-                                baseline. See docs/plans/2026-05-12-sweep-full
+Dream bench (commit 1 of the 5-commit dreaming-full rollout):
+    --dreaming-bench               Backdate a fraction of memories, run dreaming,
+                                then answer. Captures the "dreaming-on-aged-DB"
+                                baseline. See docs/plans/2026-05-12-dreaming-full
                                 -implementation.md §7 for details.
-    --sweep-bench-seed N        RNG seed for the backdate sample (default: 42).
-    --sweep-bench-fraction F    Fraction of memories to backdate (default: 0.5).
-    --sweep-bench-days N        Days to backdate by (default: 250).
+    --dreaming-bench-seed N        RNG seed for the backdate sample (default: 42).
+    --dreaming-bench-fraction F    Fraction of memories to backdate (default: 0.5).
+    --dreaming-bench-days N        Days to backdate by (default: 250).
                                 The 250d default is calibrated so today's
-                                2-factor sweep at threshold=0.1, half_life=90d
+                                2-factor dreaming at threshold=0.1, half_life=90d
                                 actually archives the aged rows
                                 (score = exp(-250/90) ≈ 0.062 < 0.1). Drop to
                                 200 to test the threshold-boundary case
-                                (score ≈ 0.108 > 0.1; sweep archives ~zero).
-    --sweep-bench-threshold F   Sweep threshold (default: DEFAULT_THRESHOLD).
-    --sweep-bench-half-life N   Half-life days (default: DEFAULT_HALF_LIFE_DAYS).
+                                (score ≈ 0.108 > 0.1; dreaming archives ~zero).
+    --dreaming-bench-threshold F   Dream threshold (default: DEFAULT_THRESHOLD).
+    --dreaming-bench-half-life N   Half-life days (default: DEFAULT_HALF_LIFE_DAYS).
 """
 
 from __future__ import annotations
@@ -60,11 +60,12 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
 from memgc import MemGC
+from memgc.dreaming import DEFAULT_HALF_LIFE_DAYS, DEFAULT_THRESHOLD
 from memgc.llm.azure_openai import AzureOpenAIClient
 from memgc.llm.base import ChatMessage, ChatResponse, LlmClient
 from memgc.llm.cerebras import CerebrasClient
 from memgc.llm.deepseek import DeepSeekClient
-from memgc.sweep import DEFAULT_HALF_LIFE_DAYS, DEFAULT_THRESHOLD
+from memgc.llm.ollama import OllamaClient
 
 DATASET = (
     "/Users/carrickcheah/Project/root_ai/memory/memory-benchmarks/"
@@ -146,12 +147,12 @@ def _synthetic_age(
 ) -> int:
     """Backdate ``fraction`` of active memories by ``days`` (UPDATE created_at).
 
-    Activation energy for the sweep bench: LoCoMo ingests fresh memories with
-    ``created_at = today``; the decay score is 1.0 for every row and sweep at
+    Activation energy for the dreaming bench: LoCoMo ingests fresh memories with
+    ``created_at = today``; the decay score is 1.0 for every row and dreaming at
     any reasonable threshold archives 0. Backdating creates the realistic
-    "old DB, fresh activity on some rows" contrast that sweep is designed for.
+    "old DB, fresh activity on some rows" contrast that dreaming is designed for.
 
-    Only touches ``created_at`` — ``last_recalled_at`` is left alone so sweep
+    Only touches ``created_at`` — ``last_recalled_at`` is left alone so dreaming
     scores off the natural recall pattern produced by answer() itself. Uses
     a seeded RNG so runs are reproducible across bench invocations.
 
@@ -317,9 +318,23 @@ def main() -> int:
     parser.add_argument("--skip-ingest", action="store_true")
     parser.add_argument(
         "--llm",
-        choices=["azure", "deepseek", "cerebras"],
+        choices=["azure", "deepseek", "cerebras", "ollama"],
         default="azure",
         help="Which provider to use for the bench LLM (judge always uses Azure).",
+    )
+    parser.add_argument(
+        "--analyzer-llm",
+        choices=["azure", "deepseek", "cerebras", "ollama"],
+        default=None,
+        help="Override the LLM used for the Analyzer step only. "
+        "Useful for routing cheap stages to a local model (e.g. ollama) "
+        "while the heavy stages stay on the main --llm. Defaults to --llm.",
+    )
+    parser.add_argument(
+        "--verifier-llm",
+        choices=["azure", "deepseek", "cerebras", "ollama"],
+        default=None,
+        help="Override the LLM used for the Verifier step only. Defaults to --llm.",
     )
     parser.add_argument(
         "--concurrency",
@@ -378,28 +393,28 @@ def main() -> int:
         ),
     )
     parser.add_argument(
-        "--sweep-bench",
+        "--dreaming-bench",
         action="store_true",
-        help="Run sweep between ingest and answer (after synthetically aging "
-        "a fraction of memories). Captures the 'sweep-on-aged-DB' baseline. "
-        "See docs/plans/2026-05-12-sweep-full-implementation.md.",
+        help="Run dreaming between ingest and answer (after synthetically aging "
+        "a fraction of memories). Captures the 'dreaming-on-aged-DB' baseline. "
+        "See docs/plans/2026-05-12-dreaming-full-implementation.md.",
     )
-    parser.add_argument("--sweep-bench-seed", type=int, default=42)
-    parser.add_argument("--sweep-bench-fraction", type=float, default=0.5)
+    parser.add_argument("--dreaming-bench-seed", type=int, default=42)
+    parser.add_argument("--dreaming-bench-fraction", type=float, default=0.5)
     parser.add_argument(
-        "--sweep-bench-days",
+        "--dreaming-bench-days",
         type=int,
         default=250,
         help="Days to backdate by (default: 250 — past the boundary where the "
-        "v0.4.0 4-component sweep at threshold=0.05, half_life=90d starts "
+        "v0.4.0 4-component dreaming at threshold=0.05, half_life=90d starts "
         "archiving cold-and-entity-less rows. score ~= 0.30*exp(-ln(2)*250/90) "
         "~= 0.044 < 0.05 -> archived).",
     )
     parser.add_argument(
-        "--sweep-bench-threshold", type=float, default=DEFAULT_THRESHOLD
+        "--dreaming-bench-threshold", type=float, default=DEFAULT_THRESHOLD
     )
     parser.add_argument(
-        "--sweep-bench-half-life", type=float, default=DEFAULT_HALF_LIFE_DAYS
+        "--dreaming-bench-half-life", type=float, default=DEFAULT_HALF_LIFE_DAYS
     )
     args = parser.parse_args()
     if args.preset and args.qids:
@@ -430,15 +445,44 @@ def main() -> int:
     #
     # Bench LLM is swappable via --llm. Judge stays on Azure for consistent
     # grading across cross-provider runs.
+    def _build_llm(name: str) -> LlmClient:
+        if name == "deepseek":
+            return DeepSeekClient.from_env()
+        if name == "cerebras":
+            return CerebrasClient.from_env()
+        if name == "ollama":
+            return OllamaClient.from_env()
+        return AzureOpenAIClient.from_env()
+
     judge_llm = TokenTracker(AzureOpenAIClient.from_env(), label="judge")
-    if args.llm == "deepseek":
-        bench_llm = TokenTracker(DeepSeekClient.from_env(), label="bench-deepseek")
-    elif args.llm == "cerebras":
-        bench_llm = TokenTracker(CerebrasClient.from_env(), label="bench-cerebras")
-    else:
-        bench_llm = TokenTracker(AzureOpenAIClient.from_env(), label="bench-azure")
-    print(f"=== Bench LLM: {args.llm} ===", flush=True)
-    mc = MemGC.open(db_path, llm=bench_llm)
+    bench_llm = TokenTracker(_build_llm(args.llm), label=f"bench-{args.llm}")
+
+    # Per-stage overrides: only built when the user asked for a different
+    # backend than --llm. The same TokenTracker wraps each so token usage
+    # for each stage is counted toward the aggregate cost report below.
+    analyzer_llm: TokenTracker | None = None
+    verifier_llm: TokenTracker | None = None
+    if args.analyzer_llm and args.analyzer_llm != args.llm:
+        analyzer_llm = TokenTracker(
+            _build_llm(args.analyzer_llm), label=f"analyzer-{args.analyzer_llm}"
+        )
+    if args.verifier_llm and args.verifier_llm != args.llm:
+        verifier_llm = TokenTracker(
+            _build_llm(args.verifier_llm), label=f"verifier-{args.verifier_llm}"
+        )
+
+    print(
+        f"=== Bench LLM: {args.llm}"
+        f"  analyzer={args.analyzer_llm or args.llm}"
+        f"  verifier={args.verifier_llm or args.llm} ===",
+        flush=True,
+    )
+    mc = MemGC.open(
+        db_path,
+        llm=bench_llm,
+        analyzer_llm=analyzer_llm,
+        verifier_llm=verifier_llm,
+    )
 
     # 1. INGEST
     if not args.skip_ingest:
@@ -477,31 +521,31 @@ def main() -> int:
         print(f"=== Skipping ingest, using existing DB at {db_path} ===\n", flush=True)
         ingest_in = ingest_out = 0
 
-    # 1.5 SWEEP BENCH (optional)
-    sweep_summary: dict[str, Any] | None = None
-    if args.sweep_bench:
-        print("=== SWEEP BENCH ===", flush=True)
+    # 1.5 DREAMING BENCH (optional)
+    dreaming_summary: dict[str, Any] | None = None
+    if args.dreaming_bench:
+        print("=== DREAMING BENCH ===", flush=True)
         total_before = len(mc.storage.list_active())
         aged = _synthetic_age(
             mc,
-            fraction=args.sweep_bench_fraction,
-            days=args.sweep_bench_days,
-            seed=args.sweep_bench_seed,
+            fraction=args.dreaming_bench_fraction,
+            days=args.dreaming_bench_days,
+            seed=args.dreaming_bench_seed,
         )
         print(
             f"Backdated: {aged}/{total_before} memories aged "
-            f"{args.sweep_bench_days} days (seed={args.sweep_bench_seed}, "
-            f"fraction={args.sweep_bench_fraction})",
+            f"{args.dreaming_bench_days} days (seed={args.dreaming_bench_seed}, "
+            f"fraction={args.dreaming_bench_fraction})",
             flush=True,
         )
-        stats = mc.sweep(
-            threshold=args.sweep_bench_threshold,
-            half_life_days=args.sweep_bench_half_life,
+        stats = mc.dreaming(
+            threshold=args.dreaming_bench_threshold,
+            half_life_days=args.dreaming_bench_half_life,
         )
-        # v0.4.0: sweep() now returns SweepStats. Print the structured summary
+        # v0.4.0: dreaming() now returns DreamStats. Print the structured summary
         # directly (its __str__ is the one-line operator-friendly form).
         print(str(stats) + "\n", flush=True)
-        sweep_summary = {
+        dreaming_summary = {
             "backdated": aged,
             "scanned": stats.scanned,
             "archived": stats.archived,
@@ -509,9 +553,9 @@ def main() -> int:
             "elapsed_s": stats.elapsed_s,
             "threshold": stats.threshold,
             "half_life_days": stats.half_life_days,
-            "fraction": args.sweep_bench_fraction,
-            "days": args.sweep_bench_days,
-            "seed": args.sweep_bench_seed,
+            "fraction": args.dreaming_bench_fraction,
+            "days": args.dreaming_bench_days,
+            "seed": args.dreaming_bench_seed,
         }
 
     # 2. RUN QUESTIONS
@@ -670,24 +714,36 @@ def main() -> int:
         )
         print(f"Latency (per Q): p50={p50:.2f}s  p95={p95:.2f}s")
     print(f"Elapsed: {elapsed:.1f}s")
-    if sweep_summary is not None:
+    if dreaming_summary is not None:
         archived_pct = (
-            100.0 * sweep_summary["archived"] / sweep_summary["scanned"]
-            if sweep_summary["scanned"] else 0.0
+            100.0 * dreaming_summary["archived"] / dreaming_summary["scanned"]
+            if dreaming_summary["scanned"] else 0.0
         )
         print(
-            f"Sweep:   archived {sweep_summary['archived']}/{sweep_summary['scanned']} "
+            f"Dream:   archived {dreaming_summary['archived']}/{dreaming_summary['scanned']} "
             f"({archived_pct:.1f}%) after backdating "
-            f"{sweep_summary['backdated']} memories by {sweep_summary['days']}d "
-            f"(threshold={sweep_summary['threshold']} "
-            f"half_life={sweep_summary['half_life_days']}d, "
-            f"seed={sweep_summary['seed']})"
+            f"{dreaming_summary['backdated']} memories by {dreaming_summary['days']}d "
+            f"(threshold={dreaming_summary['threshold']} "
+            f"half_life={dreaming_summary['half_life_days']}d, "
+            f"seed={dreaming_summary['seed']})"
         )
     print(
         f"Bench tokens total: in={bench_llm.input_tokens - ingest_in:,} "
         f"out={bench_llm.output_tokens - ingest_out:,} "
         f"(plus ingest: in={ingest_in:,} out={ingest_out:,})"
     )
+    if analyzer_llm is not None:
+        print(
+            f"Analyzer tokens ({args.analyzer_llm}): "
+            f"in={analyzer_llm.input_tokens:,} out={analyzer_llm.output_tokens:,} "
+            f"(calls: {analyzer_llm.calls})"
+        )
+    if verifier_llm is not None:
+        print(
+            f"Verifier tokens ({args.verifier_llm}): "
+            f"in={verifier_llm.input_tokens:,} out={verifier_llm.output_tokens:,} "
+            f"(calls: {verifier_llm.calls})"
+        )
     # v0.3.7 P5: judge token cost reported separately so cost comparisons
     # against Mem0/MemMachine use the same denominator (we report total
     # = bench + judge for end-to-end, plus the breakdown so callers can

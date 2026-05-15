@@ -37,7 +37,7 @@ rotate across domains so no single bench dominates the prompt's voice.
 
 If a function, constant, prompt, or feature exists in the source tree but is not exercised by the public API or by an active test, it is dead. Dead code is forbidden:
 
-- **Wire it** — if a measurable benchmark / regression test demonstrates a lift, fold the feature into the relevant single-method-per-category surface (e.g. into `recall` / `extract` / `consolidate` / `sweep`) unconditionally or behind a config knob.
+- **Wire it** — if a measurable benchmark / regression test demonstrates a lift, fold the feature into the relevant single-method-per-category surface (e.g. into `recall` / `extract` / `consolidate` / `dreaming`) unconditionally or behind a config knob.
 - **Delete it** — if no test demonstrates a lift, or if a benchmark proves it regresses scores, remove it. Including its helpers, its constants, and its tests.
 
 A single `# noqa` to silence an unused-import warning is a code smell. Test-only scaffolding under `tests/` is fine; an unused production function tagged with `# pragma: no cover` is not. The library is a sharpened weapon, not a museum of half-finished ideas.
@@ -87,7 +87,7 @@ memgc exposes exactly **one** public method per primitive. No `*_basic` / `*_adv
 | Open / construct | `MemGC.open(path)` |
 | Extract (write atomic facts) | `extract(messages)` |
 | Compress (YAML snapshot) | `consolidate(messages)` |
-| Forget (decay GC) | `sweep()` |
+| Forget (decay GC) | `dreaming()` |
 | Search + answer (agentic spearhead) | `answer(question) → Answer` |
 
 **Why:** focus optimization. Three retrieve variants split engineering effort three ways and each ended up mediocre. One method gets every tuning knob, every prompt iteration, every benchmark, every regression test. The goal for each is **best-in-world for its category**, not "configurable."
@@ -125,6 +125,51 @@ Elapsed: XXXX.Xs
 Why: comparing against Mem0 / MemMachine / Backboard requires apples-to-apples (their reports always include tokens and latency p50). A score number alone is meaningless without the cost per query.
 
 How: instrument the answerer + judge + recall LLM calls to count tokens (most provider responses include `usage` fields). Track per-question wall time. Print summary at end. Update `examples/locomo_conv1.rs` first; later bench scripts inherit the pattern.
+
+### Bench output must also include a per-Q step breakdown
+
+After every bench run, generate a per-Q step breakdown table and save it to
+`docs/logs/<bench-name>-breakdown.md` alongside the raw log. Format:
+
+```
+Q01 breakdown (parsed from log)
+
+Step                       Where             Time     % of total
+─────────────────────────────────────────────────────────────
+Analyzer                   <client>          XXs      XX%
+Recall (Step 2)            Pure code         XXs      XX%
+Selector iter 1            <client>          XXs      XX%
+Adder iter 1               <client>          XXs      XX%
+Selector iter 2            <client>          XXs      XX%
+Adder iter 2               <client>          XXs      XX%
+Selector iter 3 (if run)   <client>          XXs      XX%
+Adder iter 3 (if run)      <client>          XXs      XX%
+Generator (N=7 parallel)   <client>          XXs      XX%
+Verifier                   <client> / SKIP   XXs      XX%
+                                            ─────
+                                              XXXs
+```
+
+One block per question (Q01, Q02, ...). Each row names which LLM client
+served that step (e.g. ``DeepSeek cloud``, ``gpt-oss:20b local`` via
+``OLLAMA_MODEL`` env, ``Cerebras cloud``). The annotation column on the
+right should call out the bottleneck (typically the Selector⇔Adder loop)
+so the user sees at a glance where to optimize.
+
+Why: a single per-Q latency number hides where the time goes. The
+step-level breakdown shows which stage is the bottleneck and informs
+optimization targets — e.g. swapping the Analyzer to local saves ~5s per Q,
+but moving the Selector to local could save 40-60s. Without the breakdown,
+the user can't see this; with it, every bench run produces actionable data
+on where the next perf win lives.
+
+How: parse the verbose log (the ``[prism] analyzer/selector/adder/
+generator/verifier (X.Xs)`` lines), pair each step with the LLM client
+that served it (from the bench launch flags ``--llm`` /
+``--analyzer-llm`` / ``--verifier-llm``), compute percentages relative to
+the per-Q wall time (``t=XXs`` in the result line), and write to
+``docs/logs/<bench-name>-breakdown.md``. Save NEXT TO the raw log; both
+artifacts live forever in ``docs/logs/``.
 
 ### Solution recommendations: power first, pricing later
 
@@ -195,7 +240,7 @@ If asking would feel faster, ask yourself first whether the answer is on disk. I
 
 We are studying Mem0's source (`/Users/carrickcheah/Project/root_ai/memory/mem0/`)
 and porting features that improve our 5 public methods. We do NOT clone Mem0's
-shape — we keep our own API surface (`open / extract / consolidate / sweep /
+shape — we keep our own API surface (`open / extract / consolidate / dreaming /
 answer`), our `Answer` dataclass return, and our PRISM agentic loop. We only
 take what genuinely lifts the capability of our existing methods.
 
@@ -227,7 +272,7 @@ take what genuinely lifts the capability of our existing methods.
 - N=7 Self-Consistency voting on the Generator step.
 - Cross-encoder reranker default ON.
 - `consolidate()` → YAML AgentState (no Mem0 equivalent).
-- `sweep()` → calibrated decay GC (no Mem0 equivalent).
+- `dreaming()` → calibrated decay GC (no Mem0 equivalent).
 - Temporal-rule + round-up + concrete-event prompts.
 
 **Refactor protocol:** when porting a Mem0 feature, the PR must (a) cite the
@@ -238,17 +283,17 @@ signature. New capability lives behind the existing surface.
 ### Other locked rules
 
 - **All Python code lives under `memgc-py/`.** Use `uv` exclusively. Do not write Python anywhere else in the repo.
-- **Public API is 5 primitive methods + lifecycle/DI scaffolding.** Primitives: `MemGC.open(path)`, `mc.extract(messages)`, `mc.consolidate(messages)`, `mc.sweep()`, `mc.answer(question) → Answer`. Retrieval is internal (`mc._recall()`); users get evidence via `answer.memories`. The `Answer` dataclass carries `text`, `memories`, `elapsed_s`, `tokens` and has `__str__` so `str(answer)` returns the synthesized text. Allowed beyond the 5: `mc.close()`, `__enter__`/`__exit__` (context-manager support), and the lazy-loading attributes `storage` / `db_path` / `embedder` / `llm` / `reranker` (so callers can inject custom backends or inspect storage directly).
+- **Public API is 5 primitive methods + lifecycle/DI scaffolding.** Primitives: `MemGC.open(path)`, `mc.extract(messages)`, `mc.consolidate(messages)`, `mc.dreaming()`, `mc.answer(question) → Answer`. Retrieval is internal (`mc._recall()`); users get evidence via `answer.memories`. The `Answer` dataclass carries `text`, `memories`, `elapsed_s`, `tokens` and has `__str__` so `str(answer)` returns the synthesized text. Allowed beyond the 5: `mc.close()`, `__enter__`/`__exit__` (context-manager support), and the lazy-loading attributes `storage` / `db_path` / `embedder` / `llm` / `reranker` (so callers can inject custom backends or inspect storage directly).
 - **`mc.answer()` is the spearhead.** Every question runs the full PRISM loop: 1 Analyzer + 6 Selector⇔Adder (3 iters × 2 calls) + 7 Generator (N=7 self-consistency, parallel) + 1 Verifier = **15 LLM calls per Q** (+1 if Verifier requests REGENERATE). No `mode` parameter, no auto-routing, no fast path — one method, one pipeline, no branching. If a question is simple, the loop costs ~80s; that's the price of being best-in-world for the category. Cheap variants are an opt-in extension, not a default.
 - **Scaling tiers (storage backend):**
   - **Tier 1 (default, ships today)** — `sqlite-vec` + FTS5. Suitable up to ~100K-500K memories on a single machine. Used by default in `MemGC.open(path)`. Brute-force KNN, sub-second at this scale.
   - **Tier 2 (enterprise, roadmap v0.4)** — `Postgres + pgvector` + tsvector BM25. Suitable for 1M-100M memories, multi-tenant, multi-writer. Auto-migrates with `memgc_` table prefix when a Postgres URL is passed. Adds HNSW indexing for vector queries at scale.
   - **Tier 3 (massive)** — externally-hosted vector DB (Pinecone, Weaviate, Qdrant) via a pluggable `Storage` interface. Not built; would be community PR territory.
-  - The same `Answer` API surface (`extract / consolidate / sweep / answer`) works across all tiers. Storage is the only thing that swaps.
+  - The same `Answer` API surface (`extract / consolidate / dreaming / answer`) works across all tiers. Storage is the only thing that swaps.
 - **Multi-tenancy** is not in v0.1/v0.2. Tier-2 enterprise builds add a `scope_id` column for per-tenant isolation. Until then, callers should use one DB per tenant.
 - **No framework integrations** in the README or first-party examples (LangChain, LlamaIndex, etc). MemGC is intentionally framework-agnostic; integrations belong as third-party PRs.
 - **No Docker, no `memgc serve` mode** unless explicitly asked. MemGC is a library that ships as a binary, not a hosted service.
-- **`answer()` is the spearhead.** When choosing what to demo, lead with `answer`. `extract` and `consolidate` are supporting cast. `sweep()` is the GC pass that makes the "memory decay" claim real. `extract()` dedups verbatim writes via SHA-1 hash, every `Memory` row carries `status` + `version` + `lineage_id` so updates archive-not-delete (lineage chain in `lineage_id`).
+- **`answer()` is the spearhead.** When choosing what to demo, lead with `answer`. `extract` and `consolidate` are supporting cast. `dreaming()` is the GC pass that makes the "memory decay" claim real. `extract()` dedups verbatim writes via SHA-1 hash, every `Memory` row carries `status` + `version` + `lineage_id` so updates archive-not-delete (lineage chain in `lineage_id`).
 - **Repo is private** on `github.com/carrickcheah/memgc`. README image refs only render to authenticated viewers — this is expected, not a bug. Do not flip visibility without explicit user instruction.
 - **Image assets live in `docs/images/`** with descriptive names. Do not create a parallel `images/` folder at the repo root — that pattern was deliberately consolidated.
 - **Conventional Commits.** No `Co-Authored-By` trailer — commits must show only the human author. MemGC's commit history must not advertise AI co-authorship.
@@ -264,7 +309,7 @@ plain-English pitch (do not soften without permission):
 > your own server.
 
 The technical positioning underneath: a **Python-native agentic memory
-library** with calibrated decay (`sweep()`), audit-trail-by-default
+library** with calibrated decay (`dreaming()`), audit-trail-by-default
 (version + lineage chain on every row), and a built-in PRISM agentic
 search-and-answer loop. Self-hosted by design; no cloud dependency.
 **`answer()` is the spearhead** — it runs Analyzer → entity-filtered
@@ -366,7 +411,7 @@ memgc/
     │   ├── storage.py               # sqlite-vec + FTS5 + entity/edge tables
     │   ├── extract.py               # LLM atomicize + dedup + entity tag
     │   ├── consolidate.py           # YAML AgentState snapshot
-    │   ├── sweep.py                 # decay-based GC
+    │   ├── dreaming.py                 # decay-based GC
     │   ├── entity.py                # regex entity extractor (Mem0 port)
     │   ├── rerank.py                # cross-encoder reranker
     │   ├── agent/

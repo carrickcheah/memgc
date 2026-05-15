@@ -46,12 +46,12 @@ Five methods. Five familiar mental models.
 | **`MemGC.open(path)`** | Open or create a memgc DB. Auto-migrates schema. | **Opening a notebook** — first time creates it, subsequent opens just find it. |
 | **`mc.extract(messages)`** | Distill atomic facts from a transcript; dedup by SHA-1; (v0.3) extract entities. | A **note-taker** writing one bullet per meeting. Skips small talk. Won't write the same note twice. |
 | **`mc.consolidate(messages)`** | Compress a noisy transcript into a dense YAML AgentState snapshot. Never persisted. | **Compressing a chaotic 8-hour meeting into a one-page summary** — minutes, decisions, open tasks. |
-| **`mc.sweep()`** | Score every memory by decay; archive the bottom-scorers. Audit trail intact. | **Cleaning out your photo library**: keep what you actually look at; delete blurry duplicates you haven't opened in years. |
+| **`mc.dreaming()`** | Score every memory by decay; archive the bottom-scorers. Audit trail intact. | **Cleaning out your photo library**: keep what you actually look at; delete blurry duplicates you haven't opened in years. |
 | **`mc.answer(question)`** | PRISM agentic loop — Analyzer + Selector⇔Adder×3 + Generator (N=7 self-consistency) + Verifier. Returns text + supporting evidence. | A **research assistant** who reads your notebook, picks the relevant pages, and writes a clean answer with citations. |
 
 ### The score formula in plain English
 
-`sweep()` doesn't just delete old rows. Every memory gets a 0–1 score made of four signals — like grading a student project on four rubrics:
+`dreaming()` doesn't just delete old rows. Every memory gets a 0–1 score made of four signals — like grading a student project on four rubrics:
 
 | Signal | What it measures | Default weight |
 |---|---|---|
@@ -66,7 +66,7 @@ The Rust prototype (M7b) shipped six signals; the Python port (v0.4.0) ships fou
 
 ### Why archived rows are immortal
 
-When `consolidate()` produces a new fact that supersedes an old one, the old row's `status` flips to `Archived`. Sweep ignores archived rows. `find_by_hash` ignores them too. They stay until you explicitly `delete()` them — that's the audit guarantee.
+When `consolidate()` produces a new fact that supersedes an old one, the old row's `status` flips to `Archived`. Dream ignores archived rows. `find_by_hash` ignores them too. They stay until you explicitly `delete()` them — that's the audit guarantee.
 
 The default `query()` filters them out, so your retrieval surface stays clean. Pass `Query::include_archived = true` for compliance/audit reads.
 
@@ -80,7 +80,7 @@ Your agent ran for 12 hours and produced a 200k-token log. Most systems' `consol
 |---|---|---|
 | 100-turn agent loop cost | **$0.07** | $7.37 (105× more) |
 | `consolidate()` compression ratio | **2.6× → 4×** | n/a |
-| Storage growth after 1000 extracts (with sweep) | **bounded by score threshold** | linear in writes |
+| Storage growth after 1000 extracts (with dreaming) | **bounded by score threshold** | linear in writes |
 | Verbatim duplicate rows | **zero** (SHA-1 dedup) | as many as the agent retried |
 | Recall after 2k-char system-prompt prefix | **near-baseline** | 89.8% → 1.0% cliff (mempalace measurement) |
 | Capabilities none of OMEGA / Mem0 / Mastra / Zep / OpenAI / Letta / MemOS / mempalace ship | **9** | n/a |
@@ -98,8 +98,8 @@ Numbers measured live against Azure gpt-5.5 in [`docs/validation/2026-05-04-cost
 | **M3** `consolidate()` — the spearhead | ✅ shipped | 4× compression of agent logs into YAML. Anthropic / OpenAI / Azure OpenAI clients ship in-tree. |
 | **M4** `extract()` + `retrieve()` | ✅ shipped | Atomic-fact extraction with SKIP sentinel; keyword retrieval with last-accessed touch. |
 | **M5** Governor | ✅ shipped | 1k free uses → 50k token cap. Ed25519-signed license keys remove cap. |
-| **M7b** Scored sweep (Rust) | ✅ shipped | Calibrated decay GC: 6-component weighted score, openclaw-derived weights, 14-day half-life. |
-| **v0.4.0** Scored sweep (Python port) | ✅ shipped | 4-component weighted score (frequency / recency / consolidation / conceptual), 90-day true half-life, `SweepStats` return + `dry_run` preview. |
+| **M7b** Scored dreaming (Rust) | ✅ shipped | Calibrated decay GC: 6-component weighted score, openclaw-derived weights, 14-day half-life. |
+| **v0.4.0** Scored dreaming (Python port) | ✅ shipped | 4-component weighted score (frequency / recency / consolidation / conceptual), 90-day true half-life, `DreamStats` return + `dry_run` preview. |
 | **M8a** Dedup + audit | ✅ shipped | SHA-1 verbatim dedup, status/version/lineage state machine — updates archive-not-delete. |
 | **M8b** Hybrid retrieval | ✅ shipped | sqlite-vec + FTS5 fused via Reciprocal Rank Fusion; cross-encoder reranker default ON. |
 | **M9** PyPI publish | 🟡 in progress | `uv add memgc` once published. |
@@ -124,7 +124,7 @@ Without context pruning, a 500-step coding agent's prompt inflates linearly. By 
 
 "Old means delete" is wrong. A row recalled 50 times across 16 different days is *more* valuable than a row created yesterday and never touched.
 
-- **Scored sweep** (M7b) ranks every row on six signals: frequency · relevance · diversity · recency · consolidation · conceptual. Defaults match openclaw production weights.
+- **Scored dreaming** (M7b) ranks every row on six signals: frequency · relevance · diversity · recency · consolidation · conceptual. Defaults match openclaw production weights.
 - **Calibrated decay** — 14-day half-life with documented math (`exp(-ln(2) · age / 14)`), not a magic number.
 - **Inspectable** — `Memory::score()` exposes per-component breakdown for debugging.
 
@@ -147,7 +147,7 @@ GDPR asks "show me what you knew about the user yesterday." Most memory systems 
 
 - **Status state machine** (M8a) — every row carries `status: 'active' | 'archived'`, `version: int`, `lineage_id: str`.
 - **Updates archive-not-delete** — archived rows stay in storage (immortal until explicit deletion); the next version inherits the lineage.
-- **Sweep skips archived rows** — that's the audit guarantee, not an accident.
+- **Dream skips archived rows** — that's the audit guarantee, not an accident.
 
 ---
 
@@ -241,10 +241,10 @@ mc.extract([
 state = mc.consolidate(messages)
 
 # 3. Decay-score every memory; archive cold rows. Audit trail preserved.
-stats = mc.sweep()                              # SweepStats(scanned=..., archived=..., kept=..., ...)
-print(stats)                                    # 'sweep: scanned=1002 archived=104 kept=898 elapsed=0.04s (...)'
+stats = mc.dreaming()                              # DreamStats(scanned=..., archived=..., kept=..., ...)
+print(stats)                                    # 'dreaming: scanned=1002 archived=104 kept=898 elapsed=0.04s (...)'
 # Preview without writing:
-preview = mc.sweep(threshold=0.05, dry_run=True)
+preview = mc.dreaming(threshold=0.05, dry_run=True)
 
 # 4. Agentic search + answer (PRISM loop, 9 LLM calls). Returns Answer.
 result = mc.answer("How did Gina lose her job?")
@@ -263,7 +263,7 @@ The Python implementation exposes 5 public methods. `recall` is private; users c
 | 1 | `MemGC.open(path)` | unchanged — auto-migrates new entity tables |
 | 2 | `mc.extract(messages)` | **enhanced** — also extracts entities, populates `memory_entity` table |
 | 3 | `mc.consolidate(messages)` | unchanged |
-| 4 | `mc.sweep()` | unchanged |
+| 4 | `mc.dreaming()` | unchanged |
 | 5 | `mc.answer(question)` | **enhanced** — internally filters by entity before vec search |
 
 ```python
@@ -298,7 +298,7 @@ The `answer()` method works identically across backends; the entity-filter step 
 │  │  MemGC  ← BYO storage / embedder / LLM / reranker     │  │
 │  │  ├─ extract()    LLM atomicize + dedup + entities*    │  │
 │  │  ├─ consolidate()  truncate + wrap + 1-shot YAML      │  │
-│  │  ├─ sweep()        decay-scored GC                    │  │
+│  │  ├─ dreaming()        decay-scored GC                    │  │
 │  │  └─ answer()       PRISM agentic loop:                │  │
 │  │       Analyzer → entity-filter recall → Selector ⇔    │  │
 │  │       Adder × 3 → Generator (N=7 self-consist) →      │  │
@@ -315,7 +315,7 @@ All active development is in `memgc-py/`.
 ```
 
 - **No telemetry, no cloud dependency** — local mode works completely offline.
-- **No daemon, no scheduler** — every operation is a sync function call. `sweep()` runs when the caller calls it.
+- **No daemon, no scheduler** — every operation is a sync function call. `dreaming()` runs when the caller calls it.
 - **No vendor lock-in** — `Storage` Protocol + `LlmClient` Protocol; sqlite-vec + Azure OpenAI ship as reference implementations.
 
 ---
@@ -353,7 +353,7 @@ Side-by-side capability matrix. Detailed analysis at [`docs/validation/competito
 | Stateless (BYO storage) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | partial | **✅** |
 | Query sanitizer | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | **✅** |
 | Recall-signal tracking | ❌ | partial | ❌ | partial | ❌ | ❌ | partial | ❌ | **✅** |
-| Scored sweep (6-component GC) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | **✅** |
+| Scored dreaming (6-component GC) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | **✅** |
 | Calibrated decay (documented half-life) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | **✅** |
 | Dedup-correct writes (verbatim hash) | ❌ | partial (LLM judge) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | **✅** |
 | Oversized-payload graceful degradation | ❌ | ❌ | ❌ | ❌ | ❌ | partial (server) | ❌ | ❌ | **✅** |
@@ -389,10 +389,10 @@ print(result.memories)     # supporting evidence rows
 print(result.mode)         # "agentic" or "fast" (auto-routed)
 
 # Forget — decay-based GC. Archives memories below the threshold; audit trail preserved.
-stats = mc.sweep(threshold=0.05, half_life_days=90)
+stats = mc.dreaming(threshold=0.05, half_life_days=90)
 # stats.scanned, stats.archived, stats.kept, stats.archived_ids, stats.elapsed_s
 # Override per-component weights:
-#   mc.sweep(weights=ScoreWeights(frequency=0.5, recency=0.3, consolidation=0.15, conceptual=0.05))
+#   mc.dreaming(weights=ScoreWeights(frequency=0.5, recency=0.3, consolidation=0.15, conceptual=0.05))
 ```
 
 ### Configuration
@@ -522,7 +522,7 @@ See [LICENSE](./LICENSE) for the full text.
 | **Letta** | `query_agent_passages_async` | streaming agent loop | vec + FTS → RRF | Postgres / Turbopuffer | tag filters, datetime range |
 | **Mempalace** | `search_memories()` | ✗ | vec + optional BM25 → closet rank-boost | ChromaDB | two-collection design (closets as rank signal) |
 | **Supermemory** | `searchMemories` (hosted) | hosted | hybrid chunk-level (opaque) | Hosted SaaS | container tags |
-| **memgc-py (us)** | `mc.answer()` | **✓ built in** | Analyzer → entity-filter recall → vec+BM25 RRF → cross-encoder rerank → Selector⇔Adder×3 → Generator (N=7 self-consistency) → Verifier | sqlite-vec (today) / pgvector / Qdrant (v0.4) | Mode auto-router, type-stable `Answer` dataclass, calibrated decay `sweep()` |
+| **memgc-py (us)** | `mc.answer()` | **✓ built in** | Analyzer → entity-filter recall → vec+BM25 RRF → cross-encoder rerank → Selector⇔Adder×3 → Generator (N=7 self-consistency) → Verifier | sqlite-vec (today) / pgvector / Qdrant (v0.4) | Mode auto-router, type-stable `Answer` dataclass, calibrated decay `dreaming()` |
 
 **Distinctive approaches:**
 - **Mem0** — minimalist pure-vector + entity index; banks on 25-backend pluggability over algorithm depth; user does synthesis externally

@@ -120,7 +120,8 @@ class CerebrasClient:
             content_parts: list[str] = []
             prompt_tokens = 0
             completion_tokens = 0
-            for chunk in self._client.chat.completions.create(**kwargs):
+            stream: Any = self._client.chat.completions.create(**kwargs)
+            for chunk in stream:
                 if chunk.choices:
                     delta = chunk.choices[0].delta
                     if delta and delta.content:
@@ -142,7 +143,7 @@ class CerebrasClient:
                 output_tokens=completion_tokens,
             )
 
-        response = self._client.chat.completions.create(**kwargs)
+        response: Any = self._client.chat.completions.create(**kwargs)
         choice = response.choices[0]
         usage = response.usage
         if usage is None:

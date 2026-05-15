@@ -1,6 +1,6 @@
-"""Tests for sweep() — decay-based archival.
+"""Tests for dreaming() — decay-based archival.
 
-v0.4.0 (commit 2 of sweep-full rollout): sweep() returns SweepStats instead
+v0.4.0 (commit 2 of dreaming-full rollout): dreaming() returns DreamStats instead
 of bare int. Tests carried over from v0.3.x switch to `.archived` access.
 """
 
@@ -11,16 +11,16 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from memgc import MemGC
-from memgc.schema import Memory, SweepStats
-from memgc.sweep import (
+from memgc.dreaming import (
     DEFAULT_HALF_LIFE_DAYS,
     DEFAULT_THRESHOLD,
     DEFAULT_WEIGHTS,
     ScoreWeights,
     _score,
     _score_components,
-    sweep,
+    dreaming,
 )
+from memgc.schema import DreamStats, Memory
 
 
 def _aged_iso(days_ago: float) -> str:
@@ -41,7 +41,7 @@ def test_score_fresh_memory_components() -> None:
     assert score == pytest.approx(0.30)
 
 
-def test_sweep_archives_old_low_recall(mc: MemGC) -> None:
+def test_dreaming_archives_old_low_recall(mc: MemGC) -> None:
     mem = Memory(
         text="ancient untouched fact",
         embedding=mc.embedder.embed_one("ancient untouched fact"),
@@ -49,7 +49,7 @@ def test_sweep_archives_old_low_recall(mc: MemGC) -> None:
     )
     mc.storage.insert(mem)
 
-    stats = sweep(mc.storage, threshold=0.1, half_life_days=90.0)
+    stats = dreaming(mc.storage, threshold=0.1, half_life_days=90.0)
     assert stats.archived == 1
     assert stats.scanned == 1
     assert stats.kept == 0
@@ -57,18 +57,18 @@ def test_sweep_archives_old_low_recall(mc: MemGC) -> None:
     assert len(mc.storage.list_active()) == 0
 
 
-def test_sweep_keeps_fresh_memory(mc: MemGC) -> None:
+def test_dreaming_keeps_fresh_memory(mc: MemGC) -> None:
     mem = Memory(text="fresh fact", embedding=mc.embedder.embed_one("fresh fact"))
     mc.storage.insert(mem)
 
-    stats = sweep(mc.storage, threshold=0.1)
+    stats = dreaming(mc.storage, threshold=0.1)
     assert stats.archived == 0
     assert stats.kept == 1
     assert stats.archived_ids == []
     assert len(mc.storage.list_active()) == 1
 
 
-def test_sweep_high_recall_count_protects_old(mc: MemGC) -> None:
+def test_dreaming_high_recall_count_protects_old(mc: MemGC) -> None:
     mem = Memory(
         text="popular old fact",
         embedding=mc.embedder.embed_one("popular old fact"),
@@ -80,12 +80,12 @@ def test_sweep_high_recall_count_protects_old(mc: MemGC) -> None:
     # v0.4.0 4-component: freq=log1p(100)/log1p(10)=1.0 (saturated),
     # recency=exp(-ln(2)*200/90)~=0.214 -> score = 0.40*1.0 + 0.30*0.214 = 0.464
     # -> well above threshold 0.1, kept.
-    stats = sweep(mc.storage, threshold=0.1, half_life_days=90.0)
+    stats = dreaming(mc.storage, threshold=0.1, half_life_days=90.0)
     assert stats.archived == 0
     assert len(mc.storage.list_active()) == 1
 
 
-def test_sweep_uses_last_recalled_at_when_set(mc: MemGC) -> None:
+def test_dreaming_uses_last_recalled_at_when_set(mc: MemGC) -> None:
     # Created long ago but recently recalled → should NOT be archived.
     mem = Memory(
         text="recalled recently",
@@ -95,20 +95,20 @@ def test_sweep_uses_last_recalled_at_when_set(mc: MemGC) -> None:
     )
     mc.storage.insert(mem)
 
-    stats = sweep(mc.storage, threshold=0.1, half_life_days=90.0)
+    stats = dreaming(mc.storage, threshold=0.1, half_life_days=90.0)
     assert stats.archived == 0
 
 
 # ---- v0.4.0 commit 2 additions ----
 
 
-def test_sweep_returns_sweepstats(mc: MemGC) -> None:
-    """The return shape itself is a SweepStats — not an int, not a tuple."""
+def test_dreaming_returns_dreamstats(mc: MemGC) -> None:
+    """The return shape itself is a DreamStats — not an int, not a tuple."""
     mem = Memory(text="any fact", embedding=mc.embedder.embed_one("any fact"))
     mc.storage.insert(mem)
 
-    stats = sweep(mc.storage)
-    assert isinstance(stats, SweepStats)
+    stats = dreaming(mc.storage)
+    assert isinstance(stats, DreamStats)
     # All fields populated and self-consistent.
     assert stats.scanned == 1
     assert stats.archived + stats.kept == stats.scanned
@@ -118,9 +118,9 @@ def test_sweep_returns_sweepstats(mc: MemGC) -> None:
     assert stats.dry_run is False  # commit 3 will add the dry_run param
 
 
-def test_sweep_stats_str_includes_key_fields() -> None:
+def test_dreaming_stats_str_includes_key_fields() -> None:
     """`str(stats)` is operator-friendly — one line, all key numbers."""
-    stats = SweepStats(
+    stats = DreamStats(
         scanned=100,
         archived=23,
         kept=77,
@@ -138,15 +138,15 @@ def test_sweep_stats_str_includes_key_fields() -> None:
     assert "90.0" in s
 
 
-def test_sweep_stats_dry_run_flag_appears_in_str() -> None:
+def test_dreaming_stats_dry_run_flag_appears_in_str() -> None:
     """The dry-run mode (commit 3) marks itself in the summary line."""
-    dry = SweepStats(
+    dry = DreamStats(
         scanned=10, archived=3, kept=7,
         elapsed_s=0.001, threshold=0.1, half_life_days=90.0,
         dry_run=True,
     )
     assert "(dry-run)" in str(dry)
-    wet = SweepStats(
+    wet = DreamStats(
         scanned=10, archived=3, kept=7,
         elapsed_s=0.001, threshold=0.1, half_life_days=90.0,
         dry_run=False,
@@ -174,7 +174,7 @@ def test_score_weights_custom_unit_sum_ok() -> None:
     assert w.recency == 0.40
 
 
-def test_sweep_dry_run_makes_no_db_writes(mc: MemGC) -> None:
+def test_dreaming_dry_run_makes_no_db_writes(mc: MemGC) -> None:
     """dry_run=True computes the archived set but mutates nothing."""
     mem = Memory(
         text="ancient untouched fact",
@@ -183,7 +183,7 @@ def test_sweep_dry_run_makes_no_db_writes(mc: MemGC) -> None:
     )
     mc.storage.insert(mem)
 
-    preview = sweep(mc.storage, threshold=0.1, half_life_days=90.0, dry_run=True)
+    preview = dreaming(mc.storage, threshold=0.1, half_life_days=90.0, dry_run=True)
     assert preview.dry_run is True
     assert preview.archived == 1
     assert preview.archived_ids == [mem.id]
@@ -194,13 +194,13 @@ def test_sweep_dry_run_makes_no_db_writes(mc: MemGC) -> None:
     assert fetched.status == "active"
 
     # Now actually run it. Same target should die.
-    real = sweep(mc.storage, threshold=0.1, half_life_days=90.0, dry_run=False)
+    real = dreaming(mc.storage, threshold=0.1, half_life_days=90.0, dry_run=False)
     assert real.dry_run is False
     assert real.archived_ids == preview.archived_ids
     assert len(mc.storage.list_active()) == 0
 
 
-def test_sweep_dry_run_archived_ids_match_real_run(mc: MemGC) -> None:
+def test_dreaming_dry_run_archived_ids_match_real_run(mc: MemGC) -> None:
     """Operator promise: preview tells you EXACTLY who will die, not roughly."""
     # 3 cold-old memories + 1 popular-old memory; preview should flag the 3.
     cold_ids: list[str] = []
@@ -220,24 +220,24 @@ def test_sweep_dry_run_archived_ids_match_real_run(mc: MemGC) -> None:
     )
     mc.storage.insert(hot)
 
-    preview = sweep(mc.storage, threshold=0.1, half_life_days=90.0, dry_run=True)
+    preview = dreaming(mc.storage, threshold=0.1, half_life_days=90.0, dry_run=True)
     assert preview.archived == 3
     assert sorted(preview.archived_ids) == sorted(cold_ids)
     assert hot.id not in preview.archived_ids
     # Sanity: real run matches preview exactly.
-    real = sweep(mc.storage, threshold=0.1, half_life_days=90.0)
+    real = dreaming(mc.storage, threshold=0.1, half_life_days=90.0)
     assert sorted(real.archived_ids) == sorted(preview.archived_ids)
 
 
-def test_mc_sweep_wrapper_threads_dry_run(mc: MemGC) -> None:
-    """The MemGC.sweep() public wrapper forwards dry_run correctly."""
+def test_mc_dreaming_wrapper_threads_dry_run(mc: MemGC) -> None:
+    """The MemGC.dreaming() public wrapper forwards dry_run correctly."""
     m = Memory(
         text="will-survive-dry-run",
         embedding=mc.embedder.embed_one("will-survive-dry-run"),
         created_at=_aged_iso(days_ago=300),
     )
     mc.storage.insert(m)
-    preview = mc.sweep(dry_run=True)
+    preview = mc.dreaming(dry_run=True)
     assert preview.dry_run is True
     assert preview.archived == 1
     assert len(mc.storage.list_active()) == 1  # unchanged
@@ -315,9 +315,9 @@ def test_score_components_conceptual_uses_entity_count() -> None:
     assert _score_components(mem, now, 90.0, entity_count=10)["conceptual"] == 1.0
 
 
-def test_sweep_entity_rich_memory_survives_aging(mc: MemGC) -> None:
+def test_dreaming_entity_rich_memory_survives_aging(mc: MemGC) -> None:
     """The conceptual component does real work: an old + cold but
-    entity-rich memory should survive a sweep that kills a plain old-cold."""
+    entity-rich memory should survive a dreaming that kills a plain old-cold."""
     # Plain cold-old (300d, rc=0, no entities): score = 0.30 * 0.099 = 0.0297
     plain = Memory(
         text="cold lonely fact",
@@ -345,7 +345,7 @@ def test_sweep_entity_rich_memory_survives_aging(mc: MemGC) -> None:
     )
 
     # Threshold 0.05 (the new default): kills plain (0.0297), keeps rich (0.130).
-    stats = sweep(mc.storage, threshold=0.05, half_life_days=90.0)
+    stats = dreaming(mc.storage, threshold=0.05, half_life_days=90.0)
     assert stats.archived == 1
     assert stats.archived_ids == [plain.id]
     survivors = {m.id for m in mc.storage.list_active()}
@@ -353,7 +353,7 @@ def test_sweep_entity_rich_memory_survives_aging(mc: MemGC) -> None:
     assert plain.id not in survivors
 
 
-def test_sweep_uses_default_threshold_below_old_threshold() -> None:
+def test_dreaming_uses_default_threshold_below_old_threshold() -> None:
     """v0.4.0 default threshold is 0.05 (down from 0.10).
 
     Regression guard so a refactor doesn't silently restore the old default
@@ -363,7 +363,7 @@ def test_sweep_uses_default_threshold_below_old_threshold() -> None:
     assert DEFAULT_HALF_LIFE_DAYS == 90.0
 
 
-def test_sweep_archives_using_combined_score(mc: MemGC) -> None:
+def test_dreaming_archives_using_combined_score(mc: MemGC) -> None:
     """Component compensation: each component is below threshold individually,
     but the weighted sum is above and the memory survives."""
     # Memory with mild signals across all four components:
@@ -384,12 +384,12 @@ def test_sweep_archives_using_combined_score(mc: MemGC) -> None:
         mem,
         entities=[("X", "person"), ("Y", "person"), ("Z", "person")],
     )
-    stats = sweep(mc.storage, threshold=0.05, half_life_days=90.0)
+    stats = dreaming(mc.storage, threshold=0.05, half_life_days=90.0)
     assert stats.archived == 0
     assert len(mc.storage.list_active()) == 1
 
 
-def test_sweep_weights_override_changes_outcome(mc: MemGC) -> None:
+def test_dreaming_weights_override_changes_outcome(mc: MemGC) -> None:
     """Custom weights actually change who lives — a high-frequency memory
     with no other signals dies under recency-heavy weights and survives
     under frequency-heavy weights.
@@ -411,7 +411,7 @@ def test_sweep_weights_override_changes_outcome(mc: MemGC) -> None:
     recency_heavy = ScoreWeights(
         frequency=0.10, recency=0.80, consolidation=0.05, conceptual=0.05
     )
-    preview_recency = sweep(
+    preview_recency = dreaming(
         mc.storage,
         threshold=0.15,
         half_life_days=90.0,
@@ -425,7 +425,7 @@ def test_sweep_weights_override_changes_outcome(mc: MemGC) -> None:
     freq_heavy = ScoreWeights(
         frequency=0.80, recency=0.10, consolidation=0.05, conceptual=0.05
     )
-    preview_freq = sweep(
+    preview_freq = dreaming(
         mc.storage,
         threshold=0.15,
         half_life_days=90.0,

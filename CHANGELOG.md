@@ -7,10 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Sweep (in-progress — see [docs/plans/2026-05-12-sweep-full-implementation.md](docs/plans/2026-05-12-sweep-full-implementation.md))
+### Dream (in-progress — see [docs/plans/2026-05-12-dreaming-full-implementation.md](docs/plans/2026-05-12-dreaming-full-implementation.md))
 
 Pending the commit-5 bench gate (the new score must match or beat the
-no-sweep baseline of 60/81 on LoCoMo conv-1 with no category dropping
+no-dreaming baseline of 60/81 on LoCoMo conv-1 with no category dropping
 more than 5 points). When that gate passes the changes below ship as
 `v0.4.0`.
 
@@ -18,16 +18,16 @@ more than 5 points). When that gate passes the changes below ship as
 
 ### Changed (BREAKING)
 
-- **`MemGC.sweep()` now returns `SweepStats`, not `int`.** The bare int
+- **`MemGC.dreaming()` now returns `DreamStats`, not `int`.** The bare int
   return through v0.3.x was a dead-end: operators couldn't see *which*
-  rows were archived, how long the sweep took, or what threshold ran.
-  `SweepStats` exposes scanned / archived / kept counts, elapsed time,
+  rows were archived, how long the dreaming took, or what threshold ran.
+  `DreamStats` exposes scanned / archived / kept counts, elapsed time,
   the threshold + half-life used, the list of archived memory IDs, and
   a `dry_run` flag. `str(stats)` returns an operator-friendly summary
-  line. Migration is one line: `archived = mc.sweep()` →
-  `stats = mc.sweep(); archived = stats.archived`.
+  line. Migration is one line: `archived = mc.dreaming()` →
+  `stats = mc.dreaming(); archived = stats.archived`.
 
-- **`sweep()` score model: 2-factor → 4-component weighted sum.** Replaces
+- **`dreaming()` score model: 2-factor → 4-component weighted sum.** Replaces
   the v0.3.x `(recall_count + 1) · exp(-age/half_life)` formula with a
   weighted sum of four components, each normalized to `[0, 1]`:
   - **frequency** (0.40): `log1p(recall_count) / log1p(10)` — saturates at 10 recalls
@@ -57,34 +57,34 @@ more than 5 points). When that gate passes the changes below ship as
 
 ### Added
 
-- **`dry_run=True` parameter on `sweep()`.** Preview a sweep without DB
-  writes. Returns the same `SweepStats` shape (with `dry_run=True` and
+- **`dry_run=True` parameter on `dreaming()`.** Preview a dreaming without DB
+  writes. Returns the same `DreamStats` shape (with `dry_run=True` and
   `archived_ids` populated) so callers can inspect the would-be
   archived set before committing.
 
 - **`ScoreWeights` dataclass.** Per-component weight override:
-  `mc.sweep(weights=ScoreWeights(frequency=0.5, recency=0.3,
+  `mc.dreaming(weights=ScoreWeights(frequency=0.5, recency=0.3,
   consolidation=0.15, conceptual=0.05))`. Weights must sum to 1.0
   (enforced in `__post_init__`).
 
-- **`Storage.archive_many(ids)`.** Batch-archive helper used by `sweep()`
-  internally. One commit per sweep, not one per archived row. Pure SQL,
+- **`Storage.archive_many(ids)`.** Batch-archive helper used by `dreaming()`
+  internally. One commit per dreaming, not one per archived row. Pure SQL,
   no schema change.
 
 - **`Storage.entity_counts_for(memory_ids)`.** Batched GROUP BY JOIN
   returning `{memory_id: entity_count}`. Used by the conceptual
   component to avoid N+1 queries during scoring.
 
-- **Sweep bench harness in `examples/locomo_conv1.py`.** Five new flags
-  (`--sweep-bench`, `--sweep-bench-seed`, `--sweep-bench-fraction`,
-  `--sweep-bench-days`, `--sweep-bench-threshold`,
-  `--sweep-bench-half-life`). Synthetically ages a fraction of the DB
-  (default 50%, 250 days, seeded `random.Random(42)`) then runs sweep
-  before answering. Reports a `SweepStats` summary line in the final
+- **Dream bench harness in `examples/locomo_conv1.py`.** Five new flags
+  (`--dreaming-bench`, `--dreaming-bench-seed`, `--dreaming-bench-fraction`,
+  `--dreaming-bench-days`, `--dreaming-bench-threshold`,
+  `--dreaming-bench-half-life`). Synthetically ages a fraction of the DB
+  (default 50%, 250 days, seeded `random.Random(42)`) then runs dreaming
+  before answering. Reports a `DreamStats` summary line in the final
   bench output. Default `HF_HUB_OFFLINE=1` so cached bge-m3 +
   reranker load without Hub round-trips.
 
-- **`SweepStats`, `ScoreWeights`, `DEFAULT_THRESHOLD`,
+- **`DreamStats`, `ScoreWeights`, `DEFAULT_THRESHOLD`,
   `DEFAULT_HALF_LIFE_DAYS` exported from `memgc.__init__`.**
 
 ### Known limitations
@@ -100,12 +100,12 @@ more than 5 points). When that gate passes the changes below ship as
 
 ```python
 # Before (v0.3.x)
-archived = mc.sweep()
+archived = mc.dreaming()
 print(f"archived {archived} rows")
 
 # After (v0.4.0)
-stats = mc.sweep()
-print(stats)                         # 'sweep: scanned=... archived=... kept=... ...'
+stats = mc.dreaming()
+print(stats)                         # 'dreaming: scanned=... archived=... kept=... ...'
 # or: print(f"archived {stats.archived} rows")
 ```
 
@@ -139,5 +139,5 @@ PRISM agentic loop ships.
 ## [0.1.0] — 2026-03
 
 Initial Python implementation. Five public methods
-(`open` / `extract` / `consolidate` / `sweep` / `answer`). sqlite-vec +
+(`open` / `extract` / `consolidate` / `dreaming` / `answer`). sqlite-vec +
 FTS5 hybrid storage. LoCoMo conv-1 bench harness.

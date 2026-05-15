@@ -176,7 +176,7 @@ CREATE UNIQUE INDEX idx_memgc_memories_one_active_per_lineage
 ```rust
 impl<S: Storage, L: LlmClient> MemGC<S, L> {
     /// Archive a memory by id. The row stays in storage but is filtered
-    /// out of `retrieve()` and the score-based sweep. Use `history()` to
+    /// out of `retrieve()` and the score-based dreaming. Use `history()` to
     /// see archived rows.
     pub async fn archive(&self, id: Uuid) -> Result<(), AgentError>;
 
@@ -195,7 +195,7 @@ impl<S: Storage, L: LlmClient> MemGC<S, L> {
 - `history(lineage_id)` returns the full chain, ordered by version.
 - Default `query()` excludes archived rows.
 - `Query::include_archived = true` includes them (admin/audit path).
-- `gc.sweep()` does not delete archived rows that already have `status=Archived` (they're already excluded — sweep operates on Active rows).
+- `gc.dreaming()` does not delete archived rows that already have `status=Archived` (they're already excluded — dreaming operates on Active rows).
 - 6 new contract tests pass on both adapters.
 - ~155 tests total (was 146 pre-M8a, +3 dedup +3 truncation +3 active filter +6 archive/history... let's say ~158).
 
@@ -203,7 +203,7 @@ impl<S: Storage, L: LlmClient> MemGC<S, L> {
 
 - **Backfill correctness.** The migration backfills `lineage_id = id` for existing rows. For an established database, this means every existing row becomes its own lineage chain (correct interpretation: "before M8a, every save was its own lineage"). Mitigation: documented in the migration comment.
 - **`record_recall` interactions with archive.** When `record_recall` is called with an id of an archived row, what happens? Easy answer: it's a no-op (caller shouldn't be touching archived rows) — but it could be confusing. Mitigation: `record_recall` writes regardless of status (so reads of archived rows for audit don't lose recall signals); document the behavior.
-- **Sweep on archived rows.** Today's sweep filters by score; archived rows have status='archived' so the default `WHERE status = 'active'` filter on the SELECT inside `sweep()` should also apply. Verify: a pure score-based collector should NOT delete archived rows it doesn't see. Decision: sweep only acts on Active rows. Archived rows are immortal (until explicit `delete()`). This preserves the audit guarantee.
+- **Dream on archived rows.** Today's dreaming filters by score; archived rows have status='archived' so the default `WHERE status = 'active'` filter on the SELECT inside `dreaming()` should also apply. Verify: a pure score-based collector should NOT delete archived rows it doesn't see. Decision: dreaming only acts on Active rows. Archived rows are immortal (until explicit `delete()`). This preserves the audit guarantee.
 
 ---
 
@@ -284,7 +284,7 @@ Phases are independent at the file level — phase 1 touches `extract.rs`, phase
 | UNIQUE `(scope, content_hash)` index conflict on race | 1 | Low | Low | `extract()` catches the conflict and re-fetches the existing row. |
 | Tiktoken encode/decode round-trip introduces drift | 2 | Low | Medium | Round-trip assertion in a unit test. |
 | Truncation marker counted as agent log content by the LLM | 2 | Low | Low | Marker is bracketed and clearly meta. System prompt could note "the truncation marker is from MemGC, not the agent" if reviewers flag this. |
-| Archive vs sweep interaction | 3 | Medium | Medium | Sweep excludes archived rows (filter on SELECT). Archived rows are immortal (until explicit delete). Documented and tested. |
+| Archive vs dreaming interaction | 3 | Medium | Medium | Dream excludes archived rows (filter on SELECT). Archived rows are immortal (until explicit delete). Documented and tested. |
 | Backfilling `lineage_id = id` produces single-row chains | 3 | Certain | Low | Correct interpretation. Documented in migration comment. |
 | Update workflow (consolidate decides what to archive) is deferred | 3 | Certain | Low | M8a ships primitives; M8b ships the policy. Document this clearly so users don't expect automatic archive-on-update. |
 | `record_recall` on archived row | 3 | Low | Low | No-op or write through — pick "write through" so audit reads update recall signals. Document. |
@@ -300,7 +300,7 @@ Phases are independent at the file level — phase 1 touches `extract.rs`, phase
 | SHA-1 for content_hash, not MD5 | Slight collision-resistance edge over MD5, both are equally fast. Mem0 used MD5 in 2024; SHA-1 is the more conservative 2026 choice. | ✅ |
 | Truncation threshold = 50_000 tokens (matches governor) | One number to tune. Aligning with the existing token cap means callers who hit the governor cap get truncation as the next layer of defense, not a separate failure mode. | ✅ |
 | Archive on update (M8b) deferred | The policy question (when to archive automatically) is design work, not code work. Ship the primitives first; ship the policy second. | ✅ |
-| Sweep excludes archived rows | Audit guarantee: once archived, a row stays in storage until explicit `delete()`. Sweep is for active-row pressure, not for tombstone reaping. | ✅ |
+| Dream excludes archived rows | Audit guarantee: once archived, a row stays in storage until explicit `delete()`. Dream is for active-row pressure, not for tombstone reaping. | ✅ |
 | `record_recall` writes through to archived rows | Audit reads should still update recall signals; otherwise compliance reports skew the numbers. | ✅ |
 | `Memory.lineage_id` defaults to `id` for first save | Every memory is its own lineage chain by default. Updates extend the chain. | ✅ |
 | `Query::include_archived: bool` defaults to false | Default-secure: archived rows are out unless explicitly requested. | ✅ |

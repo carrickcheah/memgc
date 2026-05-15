@@ -4,7 +4,7 @@ Public methods (5):
     MemGC.open(path)            — constructor
     mc.extract(messages)        — write atomic facts
     mc.consolidate(messages)    — YAML state snapshot
-    mc.sweep(...)               — decay-based GC
+    mc.dreaming(...)               — decay-based GC
     mc.answer(question)         — agentic RAG, returns ``Answer`` (text + evidence)
 
 The retrieval primitive ``_recall()`` is private — use ``answer()`` for the
@@ -18,14 +18,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .consolidate import consolidate as _consolidate
+from .dreaming import DEFAULT_HALF_LIFE_DAYS, DEFAULT_THRESHOLD, ScoreWeights
+from .dreaming import dreaming as _dreaming
 from .embedding import Embedder
 from .extract import extract as _extract
 from .llm.azure_openai import AzureOpenAIClient
 from .llm.base import LlmClient
-from .schema import Answer, Memory, SweepStats
+from .schema import Answer, DreamStats, Memory
 from .storage import Storage
-from .sweep import DEFAULT_HALF_LIFE_DAYS, DEFAULT_THRESHOLD, ScoreWeights
-from .sweep import sweep as _sweep
 
 if TYPE_CHECKING:
     from .rerank import Reranker
@@ -43,12 +43,20 @@ class MemGC:
         embedder: Embedder | None = None,
         llm: LlmClient | None = None,
         reranker: Reranker | None = None,
+        analyzer_llm: LlmClient | None = None,
+        verifier_llm: LlmClient | None = None,
     ) -> None:
         self.storage = storage
         self.db_path = storage.db_path
         self._embedder = embedder
         self._llm = llm
         self._reranker = reranker
+        # Per-stage LLM overrides — when None, fall back to ``llm``.
+        # Used by PrismAgent._chat() to route the small JSON-shaped stages
+        # (Analyzer + Verifier) to a cheaper/faster model while keeping
+        # the heavy stages (Selector / Adder / Generator) on the default.
+        self._analyzer_llm = analyzer_llm
+        self._verifier_llm = verifier_llm
 
     @property
     def embedder(self) -> Embedder:
@@ -78,6 +86,18 @@ class MemGC:
         return self._llm
 
     @property
+    def analyzer_llm(self) -> LlmClient:
+        """LLM used for the Analyzer step. Falls back to ``self.llm`` when
+        no override was injected via ``MemGC.open(analyzer_llm=...)``."""
+        return self._analyzer_llm if self._analyzer_llm is not None else self.llm
+
+    @property
+    def verifier_llm(self) -> LlmClient:
+        """LLM used for the Verifier step. Falls back to ``self.llm`` when
+        no override was injected via ``MemGC.open(verifier_llm=...)``."""
+        return self._verifier_llm if self._verifier_llm is not None else self.llm
+
+    @property
     def reranker(self) -> Reranker:
         """Lazy-load cross-encoder reranker on first use.
 
@@ -105,13 +125,23 @@ class MemGC:
         embedder: Embedder | None = None,
         llm: LlmClient | None = None,
         reranker: Reranker | None = None,
+        analyzer_llm: LlmClient | None = None,
+        verifier_llm: LlmClient | None = None,
     ) -> MemGC:
-        """Open or create a memgc database at ``path``."""
+        """Open or create a memgc database at ``path``.
+
+        ``analyzer_llm`` and ``verifier_llm`` are optional per-stage overrides
+        for the small JSON-shaped Analyzer + Verifier calls — leave ``None``
+        to use the same ``llm`` everywhere, or inject a cheaper/faster
+        client (e.g. local Ollama) when only those stages should run on it.
+        """
         return cls(
             storage=Storage(path),
             embedder=embedder,
             llm=llm,
             reranker=reranker,
+            analyzer_llm=analyzer_llm,
+            verifier_llm=verifier_llm,
         )
 
     def close(self) -> None:
@@ -135,38 +165,38 @@ class MemGC:
         """Compress a conversation into a dense YAML AgentState snapshot."""
         return _consolidate(messages, self.llm)
 
-    def sweep(
+    def dreaming(
         self,
         threshold: float = DEFAULT_THRESHOLD,
         half_life_days: float = DEFAULT_HALF_LIFE_DAYS,
         *,
         weights: ScoreWeights | None = None,
         dry_run: bool = False,
-    ) -> SweepStats:
+    ) -> DreamStats:
         """Decay-score every active memory and archive cold rows.
 
-        v0.4.0 promotes the return type from ``int`` to ``SweepStats``,
+        v0.4.0 promotes the return type from ``int`` to ``DreamStats``,
         replaces the v0.3.x 2-factor formula with a 4-component weighted-sum
         score (frequency / recency / consolidation / conceptual), fixes the
         half-life math (true half-life, not e-folding), and adds ``dry_run``
         for previewing.
 
             # Before (v0.3.x)
-            archived = mc.sweep()
+            archived = mc.dreaming()
 
             # After (v0.4.0)
-            stats = mc.sweep()
+            stats = mc.dreaming()
             archived = stats.archived   # or simply: print(stats)
 
-            # Preview a sweep config without touching the DB:
-            preview = mc.sweep(threshold=0.05, dry_run=True)
-            print(preview)  # 'sweep (dry-run): scanned=... archived=... ...'
+            # Preview a dreaming config without touching the DB:
+            preview = mc.dreaming(threshold=0.05, dry_run=True)
+            print(preview)  # 'dreaming (dry-run): scanned=... archived=... ...'
 
             # Override the default weights (must still sum to 1.0):
-            mc.sweep(weights=ScoreWeights(frequency=0.5, recency=0.3,
+            mc.dreaming(weights=ScoreWeights(frequency=0.5, recency=0.3,
                                           consolidation=0.15, conceptual=0.05))
         """
-        return _sweep(
+        return _dreaming(
             self.storage,
             threshold=threshold,
             half_life_days=half_life_days,

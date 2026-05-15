@@ -22,7 +22,7 @@ M9   ─── Python wheel; doesn't depend on M8b or LongMemEval, but
          ships better when the headline retrieval story is in
 
 Local UI  ─── last; needs M8b's per-component score data + new
-              dry_sweep + audit log primitives
+              dry_dreaming + audit log primitives
 ```
 
 **Total estimated effort:** ~13-17 focused days end-to-end.
@@ -443,34 +443,34 @@ Done when:
 
 ## Goal
 
-A read-only inspection tool for developers using MemGC. Visualize memory state, score breakdown per row, lineage chains, sweep dry-run preview, and recent operation activity.
+A read-only inspection tool for developers using MemGC. Visualize memory state, score breakdown per row, lineage chains, dreaming dry-run preview, and recent operation activity.
 
 This is **the first daemon-shaped thing MemGC ships**. It's a separate `memgc-ui` crate spawned ad-hoc by the developer (`memgc-ui --storage sqlite:///app.db`), not a long-running runtime component. The library itself stays sync + stateless.
 
 ## Out of scope
 
-- **Mutations.** Read-only. No archive button, no manual sweep trigger from the UI.
+- **Mutations.** Read-only. No archive button, no manual dreaming trigger from the UI.
 - **Authentication.** Localhost-only by default; SSO is Enterprise tier territory.
 - **Multi-tenant.** One UI instance per database.
 
 ## Phases
 
-### UI-A — `Storage::dry_sweep` + audit ring buffer primitives (~1 day, in `memgc`)
+### UI-A — `Storage::dry_dreaming` + audit ring buffer primitives (~1 day, in `memgc`)
 
 The UI needs two new core primitives:
 
 ```rust
 // rust-now/memgc/src/storage/mod.rs
-fn dry_sweep(&self, config: &SweepConfig)
-    -> impl Future<Output = Result<Vec<DrySweepRow>>> + Send;
+fn dry_dreaming(&self, config: &DreamConfig)
+    -> impl Future<Output = Result<Vec<DryDreamRow>>> + Send;
 ```
 
 ```rust
-pub struct DrySweepRow {
+pub struct DryDreamRow {
     pub memory: Memory,
     pub score: f64,
     pub component_breakdown: ScoreBreakdown,  // per-component values
-    pub action: SweepAction,                  // KeepActive / Collect / Expire
+    pub action: DreamAction,                  // KeepActive / Collect / Expire
 }
 
 pub struct ScoreBreakdown {
@@ -485,17 +485,17 @@ Plus an opt-in audit ring buffer:
 let gc = MemGC::new(storage, llm, "model").with_audit_log(1000);
 ```
 
-Records the last 1000 `extract`/`retrieve`/`consolidate`/`sweep`/`archive` operations as `AuditEntry { op, scope_or_id, ts, duration_ms }`. Pure in-process, no disk write, opt-in.
+Records the last 1000 `extract`/`retrieve`/`consolidate`/`dreaming`/`archive` operations as `AuditEntry { op, scope_or_id, ts, duration_ms }`. Pure in-process, no disk write, opt-in.
 
 Files touched:
 - `rust-now/memgc/src/memory.rs` (`Memory::score_breakdown` returning `ScoreBreakdown`)
-- `rust-now/memgc/src/storage/mod.rs` (`dry_sweep` trait method + `DrySweepRow` type)
+- `rust-now/memgc/src/storage/mod.rs` (`dry_dreaming` trait method + `DryDreamRow` type)
 - `rust-now/memgc/src/storage/{in_memory,sqlite,postgres}.rs` (overrides)
 - `rust-now/memgc/src/agent.rs` (`with_audit_log` + `audit_entries()`)
 - ~5 new contract tests
 
 Done when:
-- `dry_sweep` returns the same set of "would be deleted" ids as `sweep` would actually delete
+- `dry_dreaming` returns the same set of "would be deleted" ids as `dreaming` would actually delete
 - Score breakdown components sum to the score (within float epsilon)
 - Audit ring buffer is bounded and opt-in
 
@@ -513,7 +513,7 @@ rust-now/
     │   │   ├── scopes.rs
     │   │   ├── memory.rs
     │   │   ├── lineage.rs
-    │   │   ├── sweep.rs
+    │   │   ├── dreaming.rs
     │   │   └── audit.rs
     │   └── static/
     │       └── (built React SPA)
@@ -523,7 +523,7 @@ rust-now/
         │   ├── ScopeExplorer.tsx
         │   ├── RowInspector.tsx
         │   ├── LineageTimeline.tsx
-        │   └── SweepPreview.tsx
+        │   └── DreamPreview.tsx
         └── ...
 ```
 
@@ -545,7 +545,7 @@ GET  /api/scopes
 GET  /api/scopes/:scope/memories?status=active|archived|all&limit=...&offset=...
 GET  /api/memories/:id                         → full row + score_breakdown
 GET  /api/lineage/:lineage_id                  → ordered version chain
-GET  /api/sweep/preview?scope=...              → DrySweepRow list
+GET  /api/dreaming/preview?scope=...              → DryDreamRow list
 GET  /api/audit?limit=100                      → ring buffer
 ```
 
@@ -566,7 +566,7 @@ Five views:
 | **Scope explorer** | Tree of scopes; click to drill into memories. Status filter dropdown. |
 | **Row inspector** | Click a memory → sidebar with full content, score breakdown bar chart, recall_count, lineage_id, archive status. |
 | **Lineage timeline** | Vertical version chain. Click a version → row inspector for that version. |
-| **Sweep preview** | Live preview: "if you ran sweep with this config, N rows would be collected, M expired." |
+| **Dream preview** | Live preview: "if you ran dreaming with this config, N rows would be collected, M expired." |
 | **Recent activity** | Last 100 ops as a timeline (read-only audit log). |
 
 Files touched:
@@ -599,7 +599,7 @@ Done when:
 | "No daemon" rule violation | UI is a separate crate, opt-in, ad-hoc spawn. The library runtime stays sync. Documented clearly. |
 | React + Vite + Tailwind add `node_modules` weight | Acceptable — UI is a dev tool, not part of the production install. The Rust binary is what ships in production. |
 | Audit ring buffer has thread-safety concerns | `Arc<Mutex<VecDeque<AuditEntry>>>` — same pattern as `InMemoryStorage`. Tests cover concurrent writes. |
-| Score breakdown calculation in `dry_sweep` adds memory pressure | Same Q6-ADR scope-bound `~25 MB at 100k rows` analysis applies. |
+| Score breakdown calculation in `dry_dreaming` adds memory pressure | Same Q6-ADR scope-bound `~25 MB at 100k rows` analysis applies. |
 
 ---
 
@@ -642,7 +642,7 @@ If serial: **~13-17 days**.
 |---|---|---|
 | M8b before LongMemEval | LongMemEval's 80% target requires hybrid retrieval. Running it on keyword-only would produce a number we'd have to rerun. | ✅ |
 | LongMemEval before M9 | The README pitch is much stronger when "uv add memgc; here's our 85% R@5" lands together. | ✅ |
-| Local UI last | UI needs `dry_sweep` + `score_breakdown` + audit log primitives, all of which ship as part of UI-A's `memgc` work. Building UI first means bouncing between core + UI changes. | ✅ |
+| Local UI last | UI needs `dry_dreaming` + `score_breakdown` + audit log primitives, all of which ship as part of UI-A's `memgc` work. Building UI first means bouncing between core + UI changes. | ✅ |
 | TypeScript bindings deferred to M9b | uniffi doesn't generate TS natively. Choosing napi-rs vs WASM is its own ADR. Don't bundle. | ✅ |
 | SQLite vector backend rejected | sqlite-vss / libsql add deps and platform quirks for marginal value. Postgres is the answer. | Pending Q7 ADR |
 | `pgvector` ivfflat default `lists=100` | Standard pgvector tuning for ~10k-100k rows. Caller-tunable via URL. | Pending Q8 ADR |

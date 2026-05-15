@@ -1,7 +1,7 @@
-# Q6 — How does `Storage::sweep` compute the scored-sweep formula in SQL?
+# Q6 — How does `Storage::dreaming` compute the scored-dreaming formula in SQL?
 
 **Status:** ✅ Locked 2026-05-04 — **Option B (fetch + score in Rust + batch DELETE)**
-**Context:** [`docs/plans/M7-scored-sweep-and-injection-safety.md`](../plans/M7-scored-sweep-and-injection-safety.md) §M7b — "The decision that gates M7b"
+**Context:** [`docs/plans/M7-scored-dreaming-and-injection-safety.md`](../plans/M7-scored-dreaming-and-injection-safety.md) §M7b — "The decision that gates M7b"
 
 ---
 
@@ -15,7 +15,7 @@ One of those components is **recency**:
 recency = exp(-ln(2) · age_days / half_life_days)
 ```
 
-That `exp` has to be evaluated *somewhere*. Today's sweep runs three SQL
+That `exp` has to be evaluated *somewhere*. Today's dreaming runs three SQL
 statements (UPDATE + DELETE + DELETE) inside a single transaction. The
 decision is: do we keep score evaluation in SQL, or move it to Rust?
 
@@ -23,8 +23,8 @@ This decision is load-bearing for two reasons:
 
 1. **Portability.** MemGC plans a Postgres adapter (M2 followup). Whatever
    strategy we pick must work in both adapters or we end up with two divergent
-   sweep implementations.
-2. **Consistency.** The current sweep wraps three statements in `BEGIN
+   dreaming implementations.
+2. **Consistency.** The current dreaming wraps three statements in `BEGIN
    IMMEDIATE` so a concurrent `save()` cannot insert a low-importance row that
    phase 3 then deletes as collateral. M7a's reviewer flagged this as a real
    property worth preserving.
@@ -91,12 +91,12 @@ the IDs whose score falls at or below `survival_threshold`, then issue
 **Mitigations:**
 - Wrap fetch + delete in `BEGIN IMMEDIATE` (`pool.begin().await?` in
   sqlx) so the transaction sees a consistent snapshot, and concurrent
-  writers are serialized against the sweep. This restores the same
+  writers are serialized against the dreaming. This restores the same
   consistency property the M7a reviewer flagged.
 - Memory cost is bounded by `per-scope row count` × ~250 bytes. For an
   agent with 100k memory rows in one scope, that's ~25 MB — uncomfortable
-  but not catastrophic. Sweep is an infrequent operation; users with
-  larger fleets can sweep per-scope.
+  but not catastrophic. Dream is an infrequent operation; users with
+  larger fleets can dreaming per-scope.
 
 ### Option C — Piecewise SQL approximation
 
@@ -121,7 +121,7 @@ Bullet-by-bullet:
   makes it harder to reason about than Option B.
 - **`BEGIN IMMEDIATE` recovers the consistency property.** The reviewer's
   M7a concern was about a low-importance row being inserted between phases
-  and deleted as collateral. With the entire sweep (fetch + score + delete)
+  and deleted as collateral. With the entire dreaming (fetch + score + delete)
   inside one transaction, that concurrent insert is serialized — same
   observable behavior as today.
 - **Rust scoring is observable.** When we eventually add a `gc.dry_run()`
@@ -136,11 +136,11 @@ Bullet-by-bullet:
 
 ## Implementation contract
 
-When M7b lands, both `InMemoryStorage::sweep` and `SqliteStorage::sweep`
+When M7b lands, both `InMemoryStorage::dreaming` and `SqliteStorage::dreaming`
 follow this shape:
 
 ```rust
-async fn sweep(&self, config: &SweepConfig) -> Result<SweepStats> {
+async fn dreaming(&self, config: &DreamConfig) -> Result<DreamStats> {
     // 1. Open a transaction.
     let mut tx = self.pool.begin().await?;
 
@@ -168,7 +168,7 @@ async fn sweep(&self, config: &SweepConfig) -> Result<SweepStats> {
 ```
 
 The `InMemoryStorage` adapter holds a `Mutex` for the same atomicity
-guarantee; the existing M7a sweep already uses this pattern.
+guarantee; the existing M7a dreaming already uses this pattern.
 
 ---
 
@@ -178,7 +178,7 @@ This decision is reversible. If a future SQLite version makes
 `SQLITE_ENABLE_MATH_FUNCTIONS` a default, or if sqlx ships a portable
 math abstraction, we can move the score computation back into SQL by
 rewriting `Memory::score` as a pure SQL expression — the trait surface
-(`SweepConfig` in, `SweepStats` out) does not change.
+(`DreamConfig` in, `DreamStats` out) does not change.
 
 The 6-component formula and weights are independently revisable too;
 they are constants in `ScoreWeights::default()` and a caller can
@@ -192,7 +192,7 @@ override them per-call. We are locking the *strategy* here, not the
 - The actual coefficient values (locked at openclaw's defaults — see
   `MAX_QUERY_HASHES` / `MAX_RECALL_DAYS` decision in M7a Phase 1).
 - The `survival_threshold` default — to be locked in M7b implementation.
-- Whether sweep should be scope-restricted (today it scans everything;
+- Whether dreaming should be scope-restricted (today it scans everything;
   per-scope is a future API addition if memory pressure becomes real).
 - The deprecation policy for the old `decay_amount` / `decay_after` /
   `gc_threshold` fields — handled in M7b's PR description.
