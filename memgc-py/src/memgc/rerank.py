@@ -145,7 +145,16 @@ class CrossEncoderReranker:
         model_name: str = DEFAULT_MODEL,
         batch_size: int = 32,
     ) -> None:
-        from sentence_transformers import CrossEncoder
+        try:
+            from sentence_transformers import CrossEncoder
+        except ImportError as e:
+            raise ImportError(
+                "CrossEncoderReranker requires sentence-transformers. "
+                "Install the local profile:\n"
+                "    uv add 'memgc[local]'\n"
+                "Or inject a different reranker (e.g. LlmReranker) "
+                "via MemGC.open(reranker=...)."
+            ) from e
 
         self._model = CrossEncoder(model_name)
         self._batch_size = batch_size

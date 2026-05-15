@@ -43,7 +43,15 @@ class BgeEmbedder:
 
     def _ensure_model(self) -> SentenceTransformer:
         if self._model is None:
-            from sentence_transformers import SentenceTransformer
+            try:
+                from sentence_transformers import SentenceTransformer
+            except ImportError as e:
+                raise ImportError(
+                    "BgeEmbedder requires sentence-transformers. "
+                    "Install the local profile:\n"
+                    "    uv add 'memgc[local]'\n"
+                    "Or inject a custom Embedder via MemGC.open(embedder=...)."
+                ) from e
 
             self._model = SentenceTransformer(self._model_name)
         return self._model

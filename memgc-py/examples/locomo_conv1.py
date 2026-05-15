@@ -42,8 +42,10 @@ import json
 import os
 import random
 import sys
+import threading
 import time
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from statistics import median
@@ -60,6 +62,8 @@ os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 from memgc import MemGC
 from memgc.llm.azure_openai import AzureOpenAIClient
 from memgc.llm.base import ChatMessage, ChatResponse, LlmClient
+from memgc.llm.cerebras import CerebrasClient
+from memgc.llm.deepseek import DeepSeekClient
 from memgc.sweep import DEFAULT_HALF_LIFE_DAYS, DEFAULT_THRESHOLD
 
 DATASET = (
@@ -177,14 +181,72 @@ def _synthetic_age(
     return len(sample)
 
 
-class TokenTracker:
-    """LlmClient wrapper that accumulates token usage."""
+# Retry transient Azure / OpenAI errors so a single network blip doesn't
+# kill a 100+ Q bench. The judge call and any PRISM-internal call routed
+# through ``TokenTracker.chat`` get the same treatment. Exponential backoff
+# with jitter; on exhaustion the underlying exception re-raises so the caller
+# can decide (judge falls back to WRONG, mc.answer() is already wrapped).
+import openai as _openai  # noqa: E402  -- imported here to scope to the bench
 
-    def __init__(self, inner: LlmClient) -> None:
+_RETRYABLE_ERRORS: tuple[type[BaseException], ...] = (
+    _openai.APIConnectionError,
+    _openai.APITimeoutError,
+    _openai.RateLimitError,
+    _openai.InternalServerError,
+)
+_RETRY_ATTEMPTS = 3  # 1 initial + 3 retries = 4 total attempts
+_RETRY_BASE_S = 1.0  # 1s → 2s → 4s → 8s
+
+
+def _call_with_retry(label: str, fn: Any, *args: Any, **kwargs: Any) -> Any:
+    """Call ``fn(*args, **kwargs)`` with retries on transient Azure errors.
+
+    ``label`` is logged in the WARN line so it's clear which path retried
+    (e.g. ``"judge"`` vs ``"bench-llm"``).
+    """
+    last_exc: BaseException | None = None
+    for attempt in range(_RETRY_ATTEMPTS + 1):
+        try:
+            return fn(*args, **kwargs)
+        except _RETRYABLE_ERRORS as exc:
+            last_exc = exc
+            if attempt >= _RETRY_ATTEMPTS:
+                print(
+                    f"  [bench] WARN {label} {type(exc).__name__} on final attempt "
+                    f"{attempt + 1}/{_RETRY_ATTEMPTS + 1}; giving up",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                raise
+            sleep_s = _RETRY_BASE_S * (2 ** attempt)
+            print(
+                f"  [bench] WARN {label} {type(exc).__name__} on attempt "
+                f"{attempt + 1}/{_RETRY_ATTEMPTS + 1}; sleeping {sleep_s:.1f}s",
+                file=sys.stderr,
+                flush=True,
+            )
+            time.sleep(sleep_s)
+    # Unreachable — the loop either returns or re-raises — but appease the type
+    # checker so mypy doesn't complain about a missing return.
+    assert last_exc is not None
+    raise last_exc
+
+
+class TokenTracker:
+    """LlmClient wrapper that accumulates token usage.
+
+    Thread-safe: aggregate counters are guarded by an internal lock so
+    concurrent ``chat()`` calls from multiple worker threads
+    (``--concurrency N``) don't lose updates.
+    """
+
+    def __init__(self, inner: LlmClient, label: str = "bench-llm") -> None:
         self._inner = inner
+        self._label = label
         self.input_tokens = 0
         self.output_tokens = 0
         self.calls = 0
+        self._lock = threading.Lock()
 
     def chat(
         self,
@@ -195,16 +257,19 @@ class TokenTracker:
         response_format: dict[str, Any] | None = None,
         stream_cb: Any = None,
     ) -> ChatResponse:
-        response = self._inner.chat(
+        response = _call_with_retry(
+            self._label,
+            self._inner.chat,
             messages,
             temperature=temperature,
             max_tokens=max_tokens,
             response_format=response_format,
             stream_cb=stream_cb,
         )
-        self.input_tokens += response.input_tokens
-        self.output_tokens += response.output_tokens
-        self.calls += 1
+        with self._lock:
+            self.input_tokens += response.input_tokens
+            self.output_tokens += response.output_tokens
+            self.calls += 1
         return response
 
 
@@ -215,10 +280,25 @@ def _gold_to_str(gold: Any) -> str:
 
 
 def strict_judge(question: str, gold: Any, predicted: str, llm: LlmClient) -> bool:
+    """Score a prediction. On retry-exhausted Azure errors, returns False
+    (treat as WRONG) with a stderr warning — preferable to crashing the bench.
+    A TokenTracker-wrapped llm already retries internally; this try/except is
+    the belt-and-suspenders fallback for the rare case where retries are all
+    exhausted (e.g. sustained 30+ second Azure outage).
+    """
     prompt = JUDGE_PROMPT.format(
         question=question, gold=_gold_to_str(gold), predicted=predicted
     )
-    response = llm.chat([ChatMessage(role="user", content=prompt)])
+    try:
+        response = llm.chat([ChatMessage(role="user", content=prompt)])
+    except _RETRYABLE_ERRORS as exc:
+        print(
+            f"  [bench] WARN judge exhausted retries ({type(exc).__name__}); "
+            f"scoring as WRONG. Q={question[:80]!r}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return False
     verdict: str = response.content.strip().upper()
     return verdict.startswith("CORRECT")
 
@@ -235,6 +315,20 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--skip-ingest", action="store_true")
+    parser.add_argument(
+        "--llm",
+        choices=["azure", "deepseek", "cerebras"],
+        default="azure",
+        help="Which provider to use for the bench LLM (judge always uses Azure).",
+    )
+    parser.add_argument(
+        "--concurrency",
+        type=int,
+        default=1,
+        help="Run N questions in parallel. Default 1 (serial). Concurrency "
+        "8-10 works well within typical Azure GPT-5.5 rate limits and gives "
+        "~6-8x wall-time speedup on a full 81-Q bench. Use 1 for debugging.",
+    )
     parser.add_argument(
         "--conv-index",
         type=int,
@@ -333,8 +427,17 @@ def main() -> int:
 
     # v0.3.7 P5: judge tokens were uncounted, breaking apples-to-apples
     # cost comparisons vs Mem0/MemMachine. Wrap judge in its own tracker.
-    judge_llm = TokenTracker(AzureOpenAIClient.from_env())
-    bench_llm = TokenTracker(AzureOpenAIClient.from_env())  # tracked for per-Q metrics
+    #
+    # Bench LLM is swappable via --llm. Judge stays on Azure for consistent
+    # grading across cross-provider runs.
+    judge_llm = TokenTracker(AzureOpenAIClient.from_env(), label="judge")
+    if args.llm == "deepseek":
+        bench_llm = TokenTracker(DeepSeekClient.from_env(), label="bench-deepseek")
+    elif args.llm == "cerebras":
+        bench_llm = TokenTracker(CerebrasClient.from_env(), label="bench-cerebras")
+    else:
+        bench_llm = TokenTracker(AzureOpenAIClient.from_env(), label="bench-azure")
+    print(f"=== Bench LLM: {args.llm} ===", flush=True)
     mc = MemGC.open(db_path, llm=bench_llm)
 
     # 1. INGEST
@@ -445,15 +548,13 @@ def main() -> int:
         if qa is orig_qa
     }
 
-    t_bench_start = time.time()
-    for i, qa in enumerate(questions, 1):
-        cat = CATEGORY_NAME[qa["category"]]
-        total_by_cat[cat] += 1
+    def _run_one(i: int, qa: dict[str, Any]) -> dict[str, Any]:
+        """Run one question end-to-end: PRISM answer + judge. Thread-safe.
 
-        before_in = bench_llm.input_tokens
-        before_out = bench_llm.output_tokens
-
-        # Use original Qid for trace filename (P5: --qids preserves history).
+        Per-Q tokens come from ``Answer.tokens`` (PrismAgent's internal
+        counter, which is per-call and isolated), NOT from the shared
+        ``bench_llm`` deltas — those would race under concurrency.
+        """
         orig_qid = orig_qid_by_filter_idx.get(i, i)
         trace_path = trace_dir / f"q{orig_qid:02d}.json" if trace_dir else None
         t0 = time.time()
@@ -464,34 +565,74 @@ def main() -> int:
                 trace_path=trace_path,
             )
             predicted = result.text
+            in_q = result.tokens.get("input", 0) if result.tokens else 0
+            out_q = result.tokens.get("output", 0) if result.tokens else 0
         except Exception as exc:
             predicted = f"(error: {exc})"
+            in_q = 0
+            out_q = 0
         elapsed = time.time() - t0
-
-        in_q = bench_llm.input_tokens - before_in
-        out_q = bench_llm.output_tokens - before_out
-        per_q_in.append(in_q)
-        per_q_out.append(out_q)
-        latencies.append(elapsed)
-
         is_correct = strict_judge(qa["question"], qa["answer"], predicted, judge_llm)
-        qa_results.append((qa, predicted, is_correct))
-        if is_correct:
+        return {
+            "i": i,
+            "qa": qa,
+            "predicted": predicted,
+            "is_correct": is_correct,
+            "in_q": in_q,
+            "out_q": out_q,
+            "elapsed": elapsed,
+        }
+
+    def _record(res: dict[str, Any]) -> None:
+        """Aggregate one Q's result into shared state + print the per-Q line.
+
+        Called serially from the main thread regardless of concurrency, so
+        ``overall_correct``, ``correct_by_cat`` etc. don't need their own
+        locks.
+        """
+        nonlocal overall_correct
+        i = res["i"]
+        qa = res["qa"]
+        cat = CATEGORY_NAME[qa["category"]]
+        total_by_cat[cat] += 1
+        per_q_in.append(res["in_q"])
+        per_q_out.append(res["out_q"])
+        latencies.append(res["elapsed"])
+        qa_results.append((qa, res["predicted"], res["is_correct"]))
+        if res["is_correct"]:
             overall_correct += 1
             correct_by_cat[cat] += 1
-
-        sym = "[CORRECT ✅]" if is_correct else "[WRONG ❌]"
-        # v0.3.7 P5: bump per-Q line truncation 40 -> 100 chars so a near-miss
-        # is visible without grepping the per-Q table at the end.
+        sym = "[CORRECT ✅]" if res["is_correct"] else "[WRONG ❌]"
         gold_short = _gold_to_str(qa["answer"])[:100]
-        pred_short = predicted[:100]
+        pred_short = res["predicted"][:100]
+        denom = len(qa_results)
         print(
             f"{_YELLOW}[Q{i:02d}/{n_total}] [{cat:10s}] {sym} | "
-            f"overall={overall_correct}/{i} ({overall_correct / i * 100:.1f}%) | "
-            f"in={in_q:5d} out={out_q:4d} | t={elapsed:.1f}s | "
+            f"overall={overall_correct}/{denom} "
+            f"({overall_correct / denom * 100:.1f}%) | "
+            f"in={res['in_q']:5d} out={res['out_q']:4d} | t={res['elapsed']:.1f}s | "
             f"gold={gold_short!r} pred={pred_short!r}{_RESET}",
             flush=True,
         )
+
+    t_bench_start = time.time()
+    if args.concurrency <= 1:
+        # Serial path — unchanged behavior.
+        for i, qa in enumerate(questions, 1):
+            _record(_run_one(i, qa))
+    else:
+        # Batch path — run N Qs in parallel via ThreadPoolExecutor.
+        print(
+            f"=== Batch mode: --concurrency={args.concurrency} ===",
+            flush=True,
+        )
+        with ThreadPoolExecutor(max_workers=args.concurrency) as pool:
+            futures = {
+                pool.submit(_run_one, i, qa): i
+                for i, qa in enumerate(questions, 1)
+            }
+            for fut in as_completed(futures):
+                _record(fut.result())
 
     elapsed = time.time() - t_bench_start
 
