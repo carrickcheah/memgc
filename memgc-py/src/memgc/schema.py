@@ -128,3 +128,27 @@ class DreamStats:
             f"kept={self.kept} elapsed={self.elapsed_s:.3f}s "
             f"(threshold={self.threshold} half_life={self.half_life_days}d)"
         )
+
+
+@dataclass(frozen=True)
+class GateResult:
+    name: str
+    threshold: float | int
+    actual: float | int
+    passes: bool
+
+
+@dataclass(frozen=True)
+class MemoryExplanation:
+    """Per-memory score breakdown + gate evaluation. Returned by mc.explain()."""
+
+    memory: Memory
+    score_components: dict[str, float]
+    weighted_score: float
+    gates: dict[str, GateResult]
+    would_archive: bool
+    last_dream_decision: str | None = None
+    last_dream_reason: str | None = None
+    last_dreamed_at: str | None = None
+    related: list[Memory] = field(default_factory=list)
+    ambiguous: bool = False

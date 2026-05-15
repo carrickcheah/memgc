@@ -24,7 +24,7 @@ from .embedding import Embedder
 from .extract import extract as _extract
 from .llm.azure_openai import AzureOpenAIClient
 from .llm.base import LlmClient
-from .schema import Answer, Memory
+from .schema import Answer, Memory, MemoryExplanation
 from .storage import Storage
 
 if TYPE_CHECKING:
@@ -281,6 +281,27 @@ class MemGC:
             verbose=verbose,
             trace_path=trace_path,
         ).answer(question)
+
+    def explain(self, selector: str) -> MemoryExplanation:
+        """Explain a memory's score breakdown + gate evaluation.
+
+        ``selector`` can be:
+          - A UUID string (exact memory ID match)
+          - A text substring (matches active memories whose text contains the string)
+          - An entity name (matches memories tagged with that entity, case-insensitive)
+
+        Returns a :class:`MemoryExplanation` with:
+          - ``.memory``          : the matched Memory (or a placeholder on no match)
+          - ``.score_components``: the 6-component decay scores
+          - ``.weighted_score``  : the final weighted-sum score in [0, 1]
+          - ``.gates``           : per-gate pass/fail breakdown
+          - ``.would_archive``   : True when ALL three gates fail (= dreaming() would archive it)
+          - ``.ambiguous``       : True when the selector matched multiple rows (substring/entity)
+          - ``.related``         : the other matched rows when ambiguous
+        """
+        from .explain import explain as _explain
+
+        return _explain(self, selector)
 
     def _recall(
         self,

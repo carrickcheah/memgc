@@ -14,7 +14,7 @@ Public API (5 methods):
 from .dream.score import ScoreWeights
 from .dream.types import Dream, DreamError, DreamErrorType, DreamStats, PromotionGates
 from .memgc import MemGC
-from .schema import Answer, Memory, Status
+from .schema import Answer, GateResult, Memory, MemoryExplanation, Status
 
 __version__ = "0.4.0a1"  # 0.4 alpha — dreaming v1.0 orchestrator
 __all__ = [
@@ -23,8 +23,10 @@ __all__ = [
     "DreamError",
     "DreamErrorType",
     "DreamStats",
+    "GateResult",
     "MemGC",
     "Memory",
+    "MemoryExplanation",
     "PromotionGates",
     "ScoreWeights",
     "Status",
