@@ -42,6 +42,7 @@ def extract(
     embedder: Embedder,
     storage: Storage,
     session_date: str | None = None,
+    session_id: str | None = None,
 ) -> list[str]:
     """Extract atomic facts from ``messages`` and write them to ``storage``.
 
@@ -51,12 +52,19 @@ def extract(
         embedder: Embedder for the surviving facts.
         storage: Where to insert the new memories.
         session_date: Optional ISO 8601 date attached to every memory.
+        session_id: Optional session ID; auto-generated UUID if omitted.
 
     Returns:
         IDs of memories actually inserted (after dedup).
     """
+    import uuid
+
     if not messages:
         return []
+
+    if session_id is None:
+        session_id = f"sess_{uuid.uuid4().hex[:16]}"
+    storage.persist_session(session_id, messages, session_date)
 
     prompt = EXTRACT_PROMPT.format(
         transcript=_format_transcript(messages),
@@ -78,6 +86,7 @@ def extract(
         if existing is not None:
             # Dedup hit — bump version on the surviving row and skip insert.
             storage.bump_version(existing.id)
+            storage.link_memory_provenance(existing.id, session_id, 0)
             continue
         candidates.append(memory)
 
@@ -116,5 +125,6 @@ def extract(
                 file=__import__("sys").stderr,
             )
             raise
+        storage.link_memory_provenance(memory.id, session_id, 0)
         inserted.append(memory.id)
     return inserted

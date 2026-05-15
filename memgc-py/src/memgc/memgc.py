@@ -157,9 +157,24 @@ class MemGC:
         self,
         messages: list[dict[str, str]],
         session_date: str | None = None,
+        session_id: str | None = None,
     ) -> list[str]:
-        """Extract atomic memories from a transcript and store them."""
-        return _extract(messages, self.llm, self.embedder, self.storage, session_date)
+        """Extract atomic memories from a transcript and persist the
+        transcript + memories with provenance links.
+
+        ``session_id`` is optional; if omitted, a UUID is generated. The
+        session transcript is persisted alongside the extracted memories
+        so future ``dreaming()`` calls can mine insights from the raw
+        conversation.
+        """
+        return _extract(
+            messages,
+            self.llm,
+            self.embedder,
+            self.storage,
+            session_date,
+            session_id,
+        )
 
     def consolidate(self, messages: list[dict[str, str]]) -> str:
         """Compress a conversation into a dense YAML AgentState snapshot."""

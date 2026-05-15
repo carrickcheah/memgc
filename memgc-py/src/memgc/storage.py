@@ -652,6 +652,68 @@ class Storage:
         ).fetchall()
         return {r["memory_id"]: int(r["n"]) for r in rows}
 
+    def persist_session(
+        self,
+        session_id: str,
+        messages: list[dict[str, str]],
+        session_date: str | None = None,
+    ) -> None:
+        """Write a session row + its messages to the persistence tier used by
+        ``dreaming()``'s REM phase to mine insights.
+
+        Idempotent — passing the same session_id twice is a no-op via
+        INSERT OR IGNORE.
+        """
+        speakers: list[str] = []
+        for m in messages:
+            speaker = m.get("name") or m.get("speaker")
+            if speaker and speaker not in speakers:
+                speakers.append(speaker)
+        speaker_a = speakers[0] if speakers else None
+        speaker_b = speakers[1] if len(speakers) >= 2 else None
+        started_at = session_date or datetime.now(UTC).isoformat()
+
+        self.conn.execute(
+            "INSERT OR IGNORE INTO session "
+            "(id, started_at, speaker_a, speaker_b, extracted_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (
+                session_id,
+                started_at,
+                speaker_a,
+                speaker_b,
+                datetime.now(UTC).isoformat(),
+            ),
+        )
+        rows = [
+            (
+                session_id,
+                idx,
+                m.get("name") or m.get("speaker"),
+                m.get("date") or session_date,
+                m.get("content") or m.get("text") or "",
+            )
+            for idx, m in enumerate(messages)
+        ]
+        self.conn.executemany(
+            "INSERT OR IGNORE INTO session_message "
+            "(session_id, idx, speaker, date, text) VALUES (?, ?, ?, ?, ?)",
+            rows,
+        )
+        self.conn.commit()
+
+    def link_memory_provenance(
+        self, memory_id: str, session_id: str, message_idx: int
+    ) -> None:
+        """Link a memory back to the session message it was extracted from.
+        Idempotent — uses INSERT OR IGNORE."""
+        self.conn.execute(
+            "INSERT OR IGNORE INTO memory_provenance "
+            "(memory_id, session_id, message_idx) VALUES (?, ?, ?)",
+            (memory_id, session_id, message_idx),
+        )
+        self.conn.commit()
+
     def touch_recall(self, ids: list[str]) -> None:
         if not ids:
             return

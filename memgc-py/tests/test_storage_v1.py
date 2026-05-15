@@ -125,3 +125,89 @@ def test_storage_clone_to_path_refuses_existing_destination(tmp_path: Path) -> N
     dst.write_text("existing")
     with pytest.raises(FileExistsError):
         storage.clone_to_path(dst)
+
+
+def test_storage_persist_session_writes_session_and_messages(tmp_path: Path) -> None:
+    """persist_session writes a session row + N session_message rows."""
+    storage = Storage(tmp_path / "p.db")
+    session_id = "sess_test_001"
+    messages = [
+        {"role": "user", "name": "Alice", "content": "Hi Bob, how was Paris?"},
+        {"role": "user", "name": "Bob", "content": "Paris was great. Saw the Louvre."},
+    ]
+    storage.persist_session(session_id, messages, session_date="2026-01-15")
+    rows = storage.conn.execute(
+        "SELECT id, speaker_a, speaker_b FROM session WHERE id = ?", (session_id,)
+    ).fetchall()
+    assert len(rows) == 1
+    assert {rows[0][1], rows[0][2]} == {"Alice", "Bob"}
+    msg_rows = storage.conn.execute(
+        "SELECT idx, speaker, text FROM session_message WHERE session_id = ? ORDER BY idx",
+        (session_id,),
+    ).fetchall()
+    assert len(msg_rows) == 2
+    assert msg_rows[0][1] == "Alice"
+    assert "Paris" in msg_rows[0][2]
+
+
+def test_storage_persist_session_idempotent(tmp_path: Path) -> None:
+    """Persisting the same session_id twice does not duplicate messages."""
+    storage = Storage(tmp_path / "p.db")
+    session_id = "sess_idemp"
+    messages = [{"role": "user", "name": "Alice", "content": "Hi"}]
+    storage.persist_session(session_id, messages)
+    storage.persist_session(session_id, messages)
+    count = storage.conn.execute(
+        "SELECT COUNT(*) FROM session_message WHERE session_id = ?", (session_id,)
+    ).fetchone()[0]
+    assert count == 1
+
+
+def test_extract_links_memory_provenance_to_session(tmp_path: Path) -> None:
+    """After mc.extract(), each new memory has a memory_provenance row pointing
+    to the session that produced it."""
+    from memgc import MemGC
+
+    from .conftest import MockEmbedder, MockLlm
+
+    llm = MockLlm("Alice: loves hiking on weekends")
+    with MemGC.open(tmp_path / "prov.db", embedder=MockEmbedder(), llm=llm) as mc:  # type: ignore[arg-type]
+        ids = mc.extract(
+            [{"role": "user", "name": "Alice", "content": "I love hiking."}],
+            session_date="2026-01-15",
+        )
+        # At least one memory created
+        assert len(ids) >= 1
+        # Each memory has a provenance row
+        for mid in ids:
+            rows = mc.storage.conn.execute(
+                "SELECT session_id FROM memory_provenance WHERE memory_id = ?", (mid,)
+            ).fetchall()
+            assert len(rows) >= 1
+            session_id = rows[0][0]
+            # And the session itself exists
+            sess = mc.storage.conn.execute(
+                "SELECT speaker_a FROM session WHERE id = ?", (session_id,)
+            ).fetchone()
+            assert sess is not None
+            assert sess[0] == "Alice"
+
+
+def test_mc_extract_accepts_session_id_arg(tmp_path: Path) -> None:
+    """MemGC.extract() optionally accepts session_id; if given, provenance uses it."""
+    from memgc import MemGC
+
+    from .conftest import MockEmbedder, MockLlm
+
+    llm = MockLlm("Alice: loves hiking on weekends")
+    with MemGC.open(tmp_path / "sid.db", embedder=MockEmbedder(), llm=llm) as mc:  # type: ignore[arg-type]
+        ids = mc.extract(
+            [{"role": "user", "name": "Alice", "content": "I love hiking."}],
+            session_date="2026-01-15",
+            session_id="sess_explicit_123",
+        )
+        for mid in ids:
+            rows = mc.storage.conn.execute(
+                "SELECT session_id FROM memory_provenance WHERE memory_id = ?", (mid,)
+            ).fetchall()
+            assert any(r[0] == "sess_explicit_123" for r in rows)
