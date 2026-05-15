@@ -58,6 +58,9 @@ def _row_to_memory(row: sqlite3.Row, embedding: list[float] | None = None) -> Me
         recall_count=row["recall_count"],
         last_recalled_at=row["last_recalled_at"],
         embedding=embedding,
+        kind=row["kind"],
+        promoted_at=row["promoted_at"],
+        importance=row["importance"],
     )
 
 
@@ -176,9 +179,9 @@ class Storage:
                 ON session_message(session_id);
 
             CREATE TABLE IF NOT EXISTS memory_provenance (
-                memory_id       TEXT REFERENCES memory(id),
-                session_id      TEXT REFERENCES session(id),
-                message_idx     INTEGER,
+                memory_id       TEXT NOT NULL REFERENCES memory(id),
+                session_id      TEXT NOT NULL REFERENCES session(id),
+                message_idx     INTEGER NOT NULL,
                 PRIMARY KEY (memory_id, session_id, message_idx)
             );
 
@@ -201,7 +204,7 @@ class Storage:
 
             CREATE TABLE IF NOT EXISTS dream_log (
                 id               INTEGER PRIMARY KEY AUTOINCREMENT,
-                dream_id         TEXT NOT NULL,
+                dream_id         TEXT NOT NULL UNIQUE,
                 source_db_path   TEXT NOT NULL,
                 output_db_path   TEXT NOT NULL,
                 instructions     TEXT,
@@ -219,7 +222,7 @@ class Storage:
             );
 
             CREATE TABLE IF NOT EXISTS dream_decision (
-                dream_id     TEXT NOT NULL,
+                dream_id     TEXT NOT NULL REFERENCES dream_log(dream_id) ON DELETE CASCADE,
                 cluster_id   INTEGER NOT NULL,
                 decision     TEXT NOT NULL,
                 reason       TEXT,
@@ -299,8 +302,9 @@ class Storage:
                 """
                 INSERT INTO memory (
                     id, text, speaker, date, created_at, hash,
-                    status, version, lineage_id, recall_count, last_recalled_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    status, version, lineage_id, recall_count, last_recalled_at,
+                    kind, promoted_at, importance
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     memory.id,
@@ -314,6 +318,9 @@ class Storage:
                     memory.lineage_id,
                     memory.recall_count,
                     memory.last_recalled_at,
+                    memory.kind,
+                    memory.promoted_at,
+                    memory.importance,
                 ),
             )
             cur.execute(
