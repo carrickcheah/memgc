@@ -673,7 +673,7 @@ wheels = [
 
 [[package]]
 name = "memgc"
-version = "0.4.0a1"
+version = "1.0.0a1"
 source = { editable = "." }
 dependencies = [
     { name = "cerebras-cloud-sdk" },

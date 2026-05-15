@@ -5,6 +5,66 @@ All notable changes to memgc are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.0a1] - 2026-05-16
+
+### Added
+
+- **Agentic dreaming pipeline** — `mc.dreaming()` now runs a three-phase
+  (Light / REM / Deep) agentic pipeline that produces a NEW output DB
+  instead of mutating the input. Output is reviewable; original DB is
+  bit-for-bit unchanged after the call.
+- `mc.dreaming(into=path, instructions=..., sessions=[...])` accepts an
+  operator-supplied free-text instructions string and an optional list of
+  extra sessions to mine for insights.
+- 6-component weighted score (frequency, relevance, recency, query
+  diversity, consolidation, conceptual). Speaker is now excluded from
+  conceptual — closes Gap A from `docs/architecture/DREAMING_FLOW.md`.
+- New tables: `session`, `session_message`, `memory_provenance`,
+  `memory_recall_log`, `dream_log`, `dream_decision`. Migration on
+  `MemGC.open()`.
+- `Memory.kind` column distinguishes `extracted` / `summary` / `insight` /
+  `narrative`. Insights are non-recallable until promoted.
+- `Memory.promoted_at` distinguishes short-term provisional memories
+  from long-term durable ones.
+- `mc.explain(selector)` returns per-memory score components, gate
+  evaluation, and last dream decision. Selector matches by UUID,
+  text substring, or entity name.
+- `mc.health(deep=, fix=)` probes DB state with optional live embedding
+  roundtrip + legacy timezone fix-up.
+- Dream Diary — markdown narrative file emitted alongside every dream.
+- New return type `Dream` wrapping `DreamStats` + status + error + paths.
+- `extract()` bumps `Memory.version` on dedup-merge (closes Gap B);
+  optionally accepts `session_id` for provenance.
+- `extract()` persists session transcripts via `session` + `session_message`
+  + `memory_provenance` tables for dreaming's REM phase to mine.
+
+### Changed (breaking)
+
+- `mc.dreaming(threshold=, half_life_days=, weights=, dry_run=)` →
+  `mc.dreaming(into=path, instructions=, sessions=, gates=, ...)`.
+- Return type `DreamStats` → `Dream` (DreamStats lives at `.stats`).
+- `dry_run` removed; the new output-DB pattern is the preview.
+
+### Removed
+
+- Old `memgc.dreaming` module (replaced by `memgc.dream` package).
+- `DreamStats(threshold=, half_life_days=)` fields (echo of the
+  parameters now lives in the `dream_log` row).
+
+### Migration
+
+```python
+# v0.4.x
+stats = mc.dreaming(threshold=0.075)
+print(stats.archived)
+
+# v1.0
+dream = mc.dreaming(into="memory.dreamed.db")
+if dream.status == "completed":
+    print(dream.stats.archived)
+    mc2 = MemGC.open(dream.output_path)
+```
+
 ## [Unreleased]
 
 ### Dream (in-progress — see [docs/plans/2026-05-12-dreaming-full-implementation.md](docs/plans/2026-05-12-dreaming-full-implementation.md))

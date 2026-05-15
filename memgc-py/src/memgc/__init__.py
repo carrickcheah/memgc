@@ -1,34 +1,47 @@
-"""memgc — agentic memory for production AI agents.
+"""MemGC — self-hostable agentic memory.
 
-PRISM-based agentic search-and-answer (Analyzer + Selector⇔Adder + Generator
-+ Verifier), calibrated decay, audit trail by version + lineage chain.
+Public API:
+    MemGC.open(path)             — open or create a database
+    mc.extract(messages)         — write atomic facts from a transcript
+    mc.consolidate(messages)     — compress a conversation to YAML
+    mc.dreaming(into=path, ...)  — agentic decay GC; returns Dream
+    mc.answer(question)          — PRISM agentic search; returns Answer
 
-Public API (5 methods):
-    MemGC.open(path)         — constructor
-    mc.extract(messages)     — write memories
-    mc.consolidate(messages) — YAML state snapshot
-    mc.dreaming()            — GC pass (decay-based)
-    mc.answer(question)      — agentic RAG, returns Answer(text, memories, ...)
+Introspection:
+    mc.explain(selector)         — per-memory score + gate breakdown
+    mc.health(deep=, fix=)       — DB health probe
 """
 
 from .dream.score import ScoreWeights
-from .dream.types import Dream, DreamError, DreamErrorType, DreamStats, PromotionGates
+from .dream.types import Dream, DreamError, DreamErrorType, DreamEvent, DreamStats, PromotionGates
 from .memgc import MemGC
-from .schema import Answer, GateResult, HealthReport, Memory, MemoryExplanation, Status
+from .schema import (
+    Answer,
+    GateResult,
+    HealthReport,
+    Memory,
+    MemoryExplanation,
+    MemoryKind,
+    RecallSignals,
+    Status,
+)
 
-__version__ = "0.4.0a1"  # 0.4 alpha — dreaming v1.0 orchestrator
+__version__ = "1.0.0a1"  # 1.0 alpha — agentic dreaming pipeline + introspection
 __all__ = [
     "Answer",
     "Dream",
     "DreamError",
     "DreamErrorType",
+    "DreamEvent",
     "DreamStats",
     "GateResult",
     "HealthReport",
     "MemGC",
     "Memory",
     "MemoryExplanation",
+    "MemoryKind",
     "PromotionGates",
+    "RecallSignals",
     "ScoreWeights",
     "Status",
 ]
