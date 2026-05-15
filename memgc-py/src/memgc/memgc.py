@@ -24,7 +24,7 @@ from .embedding import Embedder
 from .extract import extract as _extract
 from .llm.azure_openai import AzureOpenAIClient
 from .llm.base import LlmClient
-from .schema import Answer, Memory, MemoryExplanation
+from .schema import Answer, HealthReport, Memory, MemoryExplanation
 from .storage import Storage
 
 if TYPE_CHECKING:
@@ -281,6 +281,12 @@ class MemGC:
             verbose=verbose,
             trace_path=trace_path,
         ).answer(question)
+
+    def health(self, *, deep: bool = False, fix: bool = False) -> HealthReport:
+        """Probe DB health. See ``memgc.health.health``."""
+        from .health import health as _health
+
+        return _health(self, deep=deep, fix=fix)
 
     def explain(self, selector: str) -> MemoryExplanation:
         """Explain a memory's score breakdown + gate evaluation.

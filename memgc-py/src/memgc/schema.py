@@ -152,3 +152,41 @@ class MemoryExplanation:
     last_dreamed_at: str | None = None
     related: list[Memory] = field(default_factory=list)
     ambiguous: bool = False
+
+
+@dataclass(frozen=True)
+class HealthReport:
+    """Return value of ``MemGC.health()`` — DB state + optional probes.
+
+    Attributes:
+        db_path:                  Absolute path to the SQLite file.
+        schema_version:           Internal schema version tag.
+        active_count:             Active extracted/summary memories.
+        archived_count:           Archived memories.
+        promoted_count:           Memories with ``promoted_at`` set.
+        pending_insight_count:    Memories with ``kind='insight'``.
+        last_dream_at:            ISO timestamp of the last dream_log entry,
+                                  or None if no dreaming pass has run.
+        embedding_dim:            Configured embedding dimension.
+        embedding_roundtrip_ms:   Wall-clock ms for one embed_one call.
+                                  None when ``deep=False``.
+        vec_index_healthy:        True if vec_memory table is readable.
+                                  None when ``deep=False``.
+        fts_index_healthy:        True if fts_memory table is readable.
+                                  None when ``deep=False``.
+        fixed:                    List of repair descriptions applied when
+                                  ``fix=True``. Empty on a clean DB.
+    """
+
+    db_path: str
+    schema_version: int
+    active_count: int
+    archived_count: int
+    promoted_count: int
+    pending_insight_count: int
+    last_dream_at: str | None
+    embedding_dim: int
+    embedding_roundtrip_ms: float | None = None
+    vec_index_healthy: bool | None = None
+    fts_index_healthy: bool | None = None
+    fixed: list[str] = field(default_factory=list)
