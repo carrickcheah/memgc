@@ -150,3 +150,82 @@ def test_dream_completed_writes_dream_log_row(tmp_path: Path) -> None:
         assert len(rows) == 1
         assert rows[0][0] == "completed"
         assert rows[0][1] >= 1
+
+
+def test_dream_phase5_does_not_crash_on_session_linked_memories(tmp_path: Path) -> None:
+    """C1 regression guard: dreaming() with session-linked memories must not
+    crash on Phase 5's ThreadPoolExecutor (SQLite check_same_thread).
+
+    Pre-v1.0a2 this raised sqlite3.ProgrammingError and returned
+    Dream(status='failed', error=INTERNAL_ERROR).
+    """
+    src = tmp_path / "s.db"
+    out = tmp_path / "o.db"
+    emb = _EchoEmbedder()
+
+    with MemGC.open(src, embedder=emb, llm=_MockLlm()) as mc:
+        # Persist a session and link a memory to it via provenance
+        mc.storage.persist_session(
+            "sess_test",
+            [{"role": "user", "name": "Alice", "content": "Hello world"}],
+        )
+        mem = Memory(
+            text="Alice greeted",
+            embedding=emb.embed_one("Alice greeted"),
+            created_at=_aged_iso(300),  # cold
+        )
+        mc.storage.insert(mem)
+        mc.storage.link_memory_provenance(mem.id, "sess_test", 0)
+
+        dream = mc.dreaming(into=out)
+
+    # Must NOT be 'failed' — pre-fix, this was Dream(status='failed', error=INTERNAL_ERROR)
+    assert dream.status == "completed", (
+        f"C1 regression: dreaming with session-linked memories failed — {dream.error}"
+    )
+
+
+def test_dream_decision_canonical_id_stores_uuid_not_text(tmp_path: Path) -> None:
+    """C5 regression: dream_decision.canonical_id must store the canonical
+    Memory's UUID (not the canonical text)."""
+    src = tmp_path / "s.db"
+    out = tmp_path / "o.db"
+    emb = _EchoEmbedder()
+
+    # Mock returns MERGE for the cluster
+    merge_response = json.dumps({
+        "decision": "MERGE",
+        "reason": "test merge",
+        "canonical_memory": "Speaker likes blue.",
+    })
+    mock = _MockLlm(judge_response=merge_response)
+
+    with MemGC.open(src, embedder=emb, llm=mock) as mc:
+        # Insert 2 obviously-similar cold memories (will cluster together)
+        for i in range(2):
+            mc.storage.insert(
+                Memory(
+                    text=f"speaker likes blue v{i}",
+                    embedding=emb.embed_one(f"speaker likes blue v{i}"),
+                    created_at=_aged_iso(300),
+                )
+            )
+        dream = mc.dreaming(into=out)
+
+    assert dream.status == "completed"
+    # Open the output DB and inspect dream_decision.canonical_id
+    with MemGC.open(out, embedder=emb, llm=mock) as mc2:
+        rows = mc2.storage.conn.execute(
+            "SELECT canonical_id FROM dream_decision "
+            "WHERE decision = 'MERGE' AND canonical_id IS NOT NULL"
+        ).fetchall()
+        if rows:  # MERGE happened
+            canonical_id = rows[0][0]
+            # The stored value should be a UUID (or at least, NOT the canonical text)
+            assert canonical_id != "Speaker likes blue."
+            # And the row should exist in the memory table
+            mem_row = mc2.storage.conn.execute(
+                "SELECT kind FROM memory WHERE id = ?", (canonical_id,)
+            ).fetchone()
+            assert mem_row is not None
+            assert mem_row[0] == "summary"

@@ -540,9 +540,18 @@ def main() -> int:
         import tempfile
 
         _dream_tmp = Path(tempfile.mkdtemp()) / "dream-bench-out.db"
-        dream_result = mc.dreaming(into=_dream_tmp)
+        dream_result = mc.dreaming(into=_dream_tmp, verbose=True)
         # v1.0: dreaming() returns Dream; stats live in dream_result.stats.
         print(str(dream_result) + "\n", flush=True)
+        if dream_result.status != "completed":
+            import sys as _sys
+            print(
+                f"\n[bench] FATAL: dreaming() failed with error={dream_result.error}\n"
+                f"[bench] Cannot proceed with bench against source DB — that would\n"
+                f"[bench] silently mask the dream failure as 'archives=0'.\n",
+                flush=True,
+            )
+            _sys.exit(2)
         dreaming_summary = {
             "backdated": aged,
             "scanned": dream_result.stats.scanned,

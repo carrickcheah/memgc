@@ -303,8 +303,15 @@ def _run_pipeline(
     all_insights: list[InsightFact] = []
     insight_summaries: list[dict[str, object]] = []
 
+    # Pre-load all session messages on the main thread so workers don't access
+    # out_storage's SQLite connection across threads (check_same_thread default).
+    pre_loaded_messages: dict[str, list[dict[str, str]]] = {
+        sid: out_storage.load_messages_for_session(sid)
+        for sid in all_session_ids
+    }
+
     def _mine_one(session_id: str) -> list[InsightFact]:
-        msgs = out_storage.load_messages_for_session(session_id)
+        msgs = pre_loaded_messages[session_id]
         if not msgs:
             return []
         return mine_insights_from_session(
@@ -339,7 +346,7 @@ def _run_pipeline(
     # Collect what to archive, merge, prune
     archive_ids: list[str] = []
     merged_ids: list[str] = []
-    canonical_ids_inserted: list[str] = []
+    canonical_per_cluster: dict[int, str] = {}  # cluster_id -> canon Memory.id (UUID)
     decision_summaries: list[dict[str, object]] = []
     decision_counts: dict[str, int] = {"KEEP": 0, "ARCHIVE": 0, "MERGE": 0, "PRUNE": 0}
 
@@ -388,7 +395,7 @@ def _run_pipeline(
                 )
                 try:
                     out_storage.insert(canon_mem)
-                    canonical_ids_inserted.append(canon_mem.id)
+                    canonical_per_cluster[cluster.cluster_id] = canon_mem.id
                 except Exception:
                     pass  # insert failure is non-fatal; keep originals
             merged_ids.extend(clus_outcome.archive_ids)
@@ -487,7 +494,7 @@ def _run_pipeline(
             decision=str(dec_outcome.decision),
             reason=dec_outcome.reason,
             archived_ids=dec_outcome.archive_ids,
-            canonical_id=dec_outcome.canonical_memory,
+            canonical_id=canonical_per_cluster.get(cluster.cluster_id),
         )
 
     # Write diary
