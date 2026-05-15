@@ -794,3 +794,121 @@ class Storage:
             [(now, id_) for id_ in ids],
         )
         self.conn.commit()
+
+    # ------------------------------------------------------------------
+    # Phase 1/6 helpers (dreaming v1.0 orchestrator)
+    # ------------------------------------------------------------------
+
+    def _row_to_memory(self, row: sqlite3.Row) -> Memory:
+        """Instance-method wrapper around the module-level ``_row_to_memory``
+        so callers can always use ``self._row_to_memory(r)`` regardless of
+        whether they have access to the module namespace.
+        """
+        return _row_to_memory(row)
+
+    def promote_many(self, ids: list[str], promoted_at: str | None = None) -> None:
+        """Stamp ``promoted_at`` on the given memories. Default = now()."""
+        if not ids:
+            return
+        ts = promoted_at or datetime.now(UTC).isoformat()
+        self.conn.executemany(
+            "UPDATE memory SET promoted_at = ? WHERE id = ?",
+            [(ts, i) for i in ids],
+        )
+        self.conn.commit()
+
+    def delete_orphan_entity_links(self, archived_ids: list[str]) -> None:
+        """Remove memory_entity rows for archived memories.
+
+        Recall already filters status='active' so these were dead weight;
+        this method makes the cleanup explicit so the entity graph stays
+        sized to live data.
+        """
+        if not archived_ids:
+            return
+        placeholders = ",".join("?" * len(archived_ids))
+        self.conn.execute(
+            f"DELETE FROM memory_entity WHERE memory_id IN ({placeholders})",
+            archived_ids,
+        )
+        self.conn.commit()
+
+    def list_active_extracted(self) -> list[Memory]:
+        """Return active memories that are recall-eligible: kind in
+        ('extracted', 'summary'). Excludes kind='insight' (pending) and
+        'narrative' (diary-only).
+        """
+        rows = self.conn.execute(
+            "SELECT * FROM memory "
+            "WHERE status = 'active' AND kind IN ('extracted', 'summary')"
+        ).fetchall()
+        return [self._row_to_memory(r) for r in rows]
+
+    def load_messages_for_session(self, session_id: str) -> list[dict[str, str]]:
+        """Load all messages for a session, in idx order."""
+        rows = self.conn.execute(
+            "SELECT idx, speaker, date, text FROM session_message "
+            "WHERE session_id = ? ORDER BY idx",
+            (session_id,),
+        ).fetchall()
+        return [
+            {
+                "idx": r[0],
+                "speaker": r[1] or "",
+                "date": r[2] or "",
+                "text": r[3],
+            }
+            for r in rows
+        ]
+
+    def list_sessions_linked_to_memories(
+        self, memory_ids: list[str]
+    ) -> list[str]:
+        """Distinct session IDs referenced by these memories' provenance."""
+        if not memory_ids:
+            return []
+        placeholders = ",".join("?" * len(memory_ids))
+        rows = self.conn.execute(
+            f"SELECT DISTINCT session_id FROM memory_provenance "
+            f"WHERE memory_id IN ({placeholders})",
+            memory_ids,
+        ).fetchall()
+        return [r[0] for r in rows]
+
+    def append_dream_log(self, **fields: object) -> None:
+        """Insert one row into dream_log. Caller passes named fields."""
+        cols = list(fields.keys())
+        vals = [fields[c] for c in cols]
+        placeholders = ",".join("?" * len(cols))
+        self.conn.execute(
+            f"INSERT INTO dream_log ({','.join(cols)}) VALUES ({placeholders})",
+            vals,
+        )
+        self.conn.commit()
+
+    def append_dream_decision(
+        self,
+        dream_id: str,
+        cluster_id: int,
+        decision: str,
+        reason: str | None,
+        archived_ids: list[str] | None,
+        canonical_id: str | None,
+    ) -> None:
+        """Insert one dream_decision row."""
+        import json
+
+        self.conn.execute(
+            "INSERT INTO dream_decision "
+            "(dream_id, cluster_id, decision, reason, archived_ids, canonical_id) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                dream_id,
+                cluster_id,
+                decision,
+                reason,
+                json.dumps(archived_ids or []),
+                canonical_id,
+            ),
+        )
+        self.conn.commit()
