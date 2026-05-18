@@ -36,3 +36,6 @@ dist/
 # also track it under the React source dir if someone runs vite
 # without --outDir override.
 rust-now/memgc-ui/ui/static/
+
+# Cached LoCoMo ingest DBs (large binary, recreatable via bench)
+data/locomo-cache/
