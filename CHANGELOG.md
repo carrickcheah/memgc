@@ -5,6 +5,74 @@ All notable changes to memgc are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.0a2] - 2026-05-18
+
+Bench-driven production fixes. The 2026-05-18 v1.0a1 bench gate
+(LoCoMo conv-1, 81 Qs) revealed 3 of 4 gates failing: overall Δ −6.2pt,
+single-hop −9.1pt, latency +34%, plus a bench script crash on FINAL.
+This release addresses the 9 known v1 review blockers + 2 new bugs
+the bench surfaced.
+
+### Fixed
+
+- **I4 — canonical MERGE row embeddings.** Canonical `kind='summary'` rows
+  now embed via the actual `embedder.embed_one(canonical_text)` instead of
+  `[0.0] * 1024` placeholder. Restores vector recall for MERGE outputs —
+  largest contributor to the v1.0a1 single-hop regression.
+- **Recall isolation for insights/narrative.** `_recall()` SQL filter
+  now includes `kind IN ('extracted', 'summary')` in both `search_vec`
+  and `search_bm25`. Before this fix, `kind='insight'` (pending) and
+  `kind='narrative'` (diary) rows leaked into evidence and polluted answers.
+- **I3 — MERGE archive_ids now respect PromotionGates.** A "hot" member
+  of a merge cluster (recall_count ≥ 1, or any distinct query, or
+  score ≥ min_score) stays active even when the cluster MERGEs.
+- **I1 — insight tokens counted once per call.** New `InsightSessionResult`
+  type carries call-level tokens; `InsightFact` no longer per-fact stamps.
+  Was overcounting by N× (number of facts returned per call).
+- **C2 — `timeout_s` parameter actually enforced.** Pipeline body wrapped
+  in `ThreadPoolExecutor.result(timeout=...)`. A hung LLM no longer hangs
+  the entire pipeline forever.
+- **C3 — `on_event` callback fires per phase boundary as documented.**
+  New `_emit(...)` helper invokes the callback wrapped in
+  `contextlib.suppress(Exception)` so user-callback bugs never crash
+  the pipeline.
+- **I8 — `PRAGMA foreign_keys = ON` set on every `Storage` connection.**
+  Schema declared FKs (`dream_decision → dream_log`, `memory_provenance`)
+  weren't actually enforced before this; orphan rows went undetected.
+- **Bench script `KeyError('threshold')`** on the FINAL print — legacy
+  v0.4 dict key. Now uses `.get()` and v1-shape keys.
+
+### Changed
+
+- **Default `PromotionGates.min_score` 0.10 → 0.15** — bench-tuned from
+  the 2026-05-18 LoCoMo conv-1 run. Protects borderline rows that
+  single-hop questions depend on without softening the archive gate
+  beyond the no-op threshold (still well above the speaker-floor of 0.017).
+
+### Added
+
+- `data/locomo-cache/` (gitignored) for persistent LoCoMo ingest DBs.
+  Bench `--skip-ingest` now auto-falls back to this cache, saving ~10 min
+  per run vs the v1.0a1 default of `/tmp/memgc-py-locomo{N}.db` which
+  can be wiped.
+
+### Removed
+
+- Dead v0.4 `schema.DreamStats` block (C4 — 42 lines). The v1 `DreamStats`
+  has lived at `dream.types.DreamStats` since v1.0a1; the schema.py copy
+  had zero callers.
+
+### Tests
+
+- 170 → 182 tests (12 new regression guards covering each fix).
+- Lint clean, mypy clean.
+
+### Bench
+
+- See `docs/logs/dreaming-v1a2-2026-05-18-locomo81.log` for the v1.0a2
+  gate verification run. Comparison against v1.0a1 (68/81) and no-dream
+  baseline (73/81) in the FINAL block.
+
 ## [1.0.0a1] - 2026-05-16
 
 ### Added

@@ -26,7 +26,7 @@ from .schema import (
     Status,
 )
 
-__version__ = "1.0.0a1"  # 1.0 alpha — agentic dreaming pipeline + introspection
+__version__ = "1.0.0a2"  # bench-driven production fixes (I1/I3/I4/I8/C2/C3/C4 + gate tuning)
 __all__ = [
     "Answer",
     "Dream",
