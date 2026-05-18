@@ -25,7 +25,7 @@ function Locomo() {
 
 <span style="color:#7A6E63"># 3. Full 10-conv bench (~6-8 hours on Azure GPT-5.5)</span>
 <span style="color:#A89B8E">$</span> <span style="color:#A89B8E">for</span> conv <span style="color:#A89B8E">in</span> 0 1 2 3 4 5 6 7 8 9; <span style="color:#A89B8E">do</span>
-<span style="color:#A89B8E">    </span>uv run python examples/locomo_conv${conv}.py --skip-ingest --verbose
+<span style="color:#A89B8E">    </span>uv run python examples/locomo_conv\${conv}.py --skip-ingest --verbose
 <span style="color:#A89B8E">  done</span>
 
 <span style="color:#7A6E63"># 4. Single conversation (~30-90 min depending on length)</span>
@@ -43,7 +43,7 @@ AZURE_OPENAI_API_VERSION=2025-04-01-preview
 
 # 3. Full 10-conv bench (~6-8 hours on Azure GPT-5.5)
 $ for conv in 0 1 2 3 4 5 6 7 8 9; do
-    uv run python examples/locomo_conv${conv}.py --skip-ingest --verbose
+    uv run python examples/locomo_conv\${conv}.py --skip-ingest --verbose
   done
 
 # 4. Single conversation (~30-90 min depending on length)
