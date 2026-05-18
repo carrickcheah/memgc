@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Parse a memgc LoCoMo bench log → produce per-Q step breakdown (CLAUDE.md rule).
+
+Usage:
+    scripts/bench-breakdown <log-file>
+
+Writes:
+    <log-file with .log replaced by -breakdown.md>
+
+Output format (per CLAUDE.md hard rule):
+
+    Q01 breakdown
+    Step                       Where             Time     % of total
+    ─────────────────────────────────────────────────────────────
+    Analyzer                   DeepSeek cloud    XXs      XX%
+    Recall (Step 2)            Pure code         XXs      XX%
+    Selector iter 1            DeepSeek cloud    XXs      XX%
+    ...
+    Generator (N=7 parallel)   DeepSeek cloud    XXs      XX%
+    Verifier                   DeepSeek / SKIP   XXs      XX%
+                                                ─────
+                                                  XXXs
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _strip_ansi(s: str) -> str:
+    return _ANSI_RE.sub("", s)
+
+
+_Q_RESULT_RE = re.compile(
+    r"\[Q(\d+)/\d+\]\s+\[([\w\- ]+?)\]\s+\[(CORRECT|WRONG)[^\]]*\]"
+    r".*?\|\s*t=([\d.]+)s"
+)
+
+
+_STEP_RE = re.compile(
+    r"\[prism\]\s+(\w[\w\- ]*?)(?:\s+iter\s+(\d+)/\d+)?\s+\(([\d.]+)s\)"
+)
+
+
+def parse_log(log_path: Path) -> list[dict[str, object]]:
+    """Return a list of {qid, category, status, steps[], total_s} dicts."""
+    lines = [_strip_ansi(l) for l in log_path.read_text(encoding="utf-8").splitlines()]
+    out: list[dict[str, object]] = []
+    current_steps: list[tuple[str, float]] = []
+    for line in lines:
+        step = _STEP_RE.search(line)
+        if step:
+            name, iter_n, secs = step.groups()
+            label = f"{name.strip()} iter {iter_n}" if iter_n else name.strip()
+            current_steps.append((label, float(secs)))
+            continue
+        result = _Q_RESULT_RE.search(line)
+        if result:
+            qn, cat, status, total = result.groups()
+            out.append({
+                "qid": f"Q{qn.zfill(2)}",
+                "category": cat,
+                "status": status,
+                "total_s": float(total),
+                "steps": current_steps[:],
+            })
+            current_steps = []
+    return out
+
+
+def render_breakdown(records: list[dict[str, object]]) -> str:
+    lines: list[str] = ["# Per-Q step breakdown", ""]
+    for r in records:
+        steps = r["steps"]  # type: ignore[index]
+        total = float(r["total_s"])  # type: ignore[arg-type]
+        lines.append(f"## {r['qid']} [{r['category']}] [{r['status']}] — {total:.1f}s total")
+        lines.append("")
+        lines.append("```")
+        lines.append(f"{'Step':<28} {'Time':<10} {'%':<6}")
+        lines.append("─" * 50)
+        step_sum = 0.0
+        for label, secs in steps:  # type: ignore[union-attr]
+            pct = 100.0 * secs / total if total > 0 else 0.0
+            lines.append(f"{label:<28} {secs:>7.2f}s   {pct:>5.1f}%")
+            step_sum += secs
+        other = max(0.0, total - step_sum)
+        if other > 0.1:
+            lines.append(f"{'(other / overhead)':<28} {other:>7.2f}s   {100*other/total:>5.1f}%")
+        lines.append("─" * 50)
+        lines.append(f"{'Total':<28} {total:>7.2f}s")
+        lines.append("```")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        sys.stderr.write("usage: bench-breakdown <log-file>\n")
+        return 2
+    log_path = Path(sys.argv[1])
+    if not log_path.exists():
+        sys.stderr.write(f"not found: {log_path}\n")
+        return 1
+    out_path = log_path.with_name(log_path.stem + "-breakdown.md")
+    records = parse_log(log_path)
+    if not records:
+        sys.stderr.write("no Q results found in log\n")
+        return 1
+    out_path.write_text(render_breakdown(records), encoding="utf-8")
+    sys.stdout.write(f"wrote {out_path} ({len(records)} questions)\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
