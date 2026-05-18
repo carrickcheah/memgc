@@ -82,6 +82,10 @@ class Storage:
         self.conn.enable_load_extension(True)
         sqlite_vec.load(self.conn)
         self.conn.enable_load_extension(False)
+        # v1.0a2 fix: enable FK enforcement — schema declares FKs (dream_decision →
+        # dream_log, memory_provenance → memory/session) but SQLite has FK
+        # enforcement OFF by default.
+        self.conn.execute("PRAGMA foreign_keys = ON")
         self._init_schema()
 
     def close(self) -> None:
