@@ -15,9 +15,11 @@ All mutations land on the COPY (out_storage); the source DB is never touched.
 from __future__ import annotations
 
 import concurrent.futures
+import contextlib
 import sys
 import time
 import uuid
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,6 +35,7 @@ from .types import (
     Dream,
     DreamError,
     DreamErrorType,
+    DreamEvent,
     DreamStats,
     PromotionGates,
 )
@@ -56,6 +59,34 @@ def _log(verbose: bool, msg: str) -> None:
     if verbose:
         sys.stderr.write(f"[dream] {msg}\n")
         sys.stderr.flush()
+
+
+def _emit(
+    on_event: Callable[[DreamEvent], None] | None,
+    verbose: bool,
+    phase: str,
+    sub_phase: int,
+    summary: str,
+    elapsed_s: float,
+    **detail: object,
+) -> None:
+    """Emit a DreamEvent: stderr if verbose, callback if given.
+
+    Callback exceptions are caught and silenced — never let a user callback
+    crash the pipeline.
+    """
+    if verbose:
+        sys.stderr.write(f"[dream] {phase}.{sub_phase} ({elapsed_s:.2f}s): {summary}\n")
+        sys.stderr.flush()
+    if on_event is not None:
+        with contextlib.suppress(Exception):
+            on_event(DreamEvent(
+                phase=phase,  # type: ignore[arg-type]
+                sub_phase=sub_phase,
+                summary=summary,
+                elapsed_s=elapsed_s,
+                detail=dict(detail),
+            ))
 
 
 def dreaming(
@@ -137,7 +168,8 @@ def dreaming(
         _log(verbose, f"phase0.copy: FAILED — {exc}")
         return _fail(DreamErrorType.INTERNAL_ERROR, str(exc), 0)
 
-    _log(verbose, f"phase0.copy ({time.time()-t0:.2f}s): clone complete")
+    _emit(on_event, verbose, phase="light", sub_phase=0,
+          summary="copy complete", elapsed_s=time.time() - t0)
 
     # Open the cloned DB for mutations
     from ..storage import Storage  # local import avoids circularity
@@ -162,6 +194,7 @@ def dreaming(
             eff_weights=eff_weights,
             started_at=started_at,
             verbose=verbose,
+            on_event=on_event,
             t0=t0,
         )
         try:
@@ -194,6 +227,7 @@ def _run_pipeline(
     eff_weights: ScoreWeights,
     started_at: str,
     verbose: bool,
+    on_event: Callable[[DreamEvent], None] | None,
     t0: float,
 ) -> Dream:
     """Inner pipeline — runs on the already-cloned out_storage."""
@@ -212,11 +246,10 @@ def _run_pipeline(
     linked_session_ids = out_storage.list_sessions_linked_to_memories(memory_ids)
 
     phase_times["load"] = time.time() - t1
-    _log(
-        verbose,
-        f"phase1.load ({phase_times['load']:.2f}s): "
-        f"{len(memories)} memories, {len(linked_session_ids)} linked sessions",
-    )
+    _emit(on_event, verbose, phase="light", sub_phase=1,
+          summary=f"{len(memories)} memories, {len(linked_session_ids)} linked sessions",
+          elapsed_s=phase_times["load"],
+          memory_count=len(memories), session_count=len(linked_session_ids))
 
     # ------------------------------------------------------------------ #
     # Phase 2 — Score + Partition                                          #
@@ -236,11 +269,10 @@ def _run_pipeline(
             candidate_memories.append(m)
 
     phase_times["score"] = time.time() - t2
-    _log(
-        verbose,
-        f"phase2.score ({phase_times['score']:.2f}s): "
-        f"hot={len(hot_ids)} candidates={len(candidate_memories)}",
-    )
+    _emit(on_event, verbose, phase="light", sub_phase=2,
+          summary=f"hot={len(hot_ids)} candidates={len(candidate_memories)}",
+          elapsed_s=phase_times["score"],
+          hot=len(hot_ids), candidates=len(candidate_memories))
 
     # ------------------------------------------------------------------ #
     # Phase 3 — Cluster                                                    #
@@ -262,11 +294,10 @@ def _run_pipeline(
 
     clusters = cluster_candidates(candidate_memories, entity_links)
     phase_times["cluster"] = time.time() - t3
-    _log(
-        verbose,
-        f"phase3.cluster ({phase_times['cluster']:.2f}s): "
-        f"{len(clusters)} clusters from {len(candidate_memories)} candidates",
-    )
+    _emit(on_event, verbose, phase="rem", sub_phase=3,
+          summary=f"{len(clusters)} clusters from {len(candidate_memories)} candidates",
+          elapsed_s=phase_times["cluster"],
+          clusters=len(clusters), candidates=len(candidate_memories))
 
     # ------------------------------------------------------------------ #
     # Phase 4 — Judge (parallel)                                           #
@@ -314,7 +345,10 @@ def _run_pipeline(
                 )
 
     phase_times["judge"] = time.time() - t4
-    _log(verbose, f"phase4.judge ({phase_times['judge']:.2f}s): {len(judge_outcomes)} outcomes")
+    _emit(on_event, verbose, phase="deep", sub_phase=4,
+          summary=f"{len(judge_outcomes)} outcomes",
+          elapsed_s=phase_times["judge"],
+          outcomes=len(judge_outcomes))
 
     # ------------------------------------------------------------------ #
     # Phase 5 — Insight Mining (parallel)                                  #
@@ -350,11 +384,10 @@ def _run_pipeline(
                 all_insights.extend(facts)
 
     phase_times["insight"] = time.time() - t5
-    _log(
-        verbose,
-        f"phase5.insight ({phase_times['insight']:.2f}s): "
-        f"{len(all_insights)} insights from {len(all_session_ids)} sessions",
-    )
+    _emit(on_event, verbose, phase="rem", sub_phase=5,
+          summary=f"{len(all_insights)} insights from {len(all_session_ids)} sessions",
+          elapsed_s=phase_times["insight"],
+          insights=len(all_insights), sessions=len(all_session_ids))
 
     # ------------------------------------------------------------------ #
     # Phase 6 — Commit                                                     #
@@ -531,10 +564,13 @@ def _run_pipeline(
     )
 
     phase_times["commit"] = time.time() - t6
-    _log(
-        verbose,
-        f"phase6.commit ({phase_times['commit']:.2f}s): "
-        f"archived={len(archive_ids)} promoted={len(hot_ids)} insights={len(insight_ids)}",
+    _emit(
+        on_event, verbose, phase="deep", sub_phase=6,
+        summary=(
+            f"archived={len(archive_ids)} promoted={len(hot_ids)} insights={len(insight_ids)}"
+        ),
+        elapsed_s=phase_times["commit"],
+        archived=len(archive_ids), promoted=len(hot_ids), insights=len(insight_ids),
     )
 
     ended_at = _now_iso()
