@@ -291,6 +291,14 @@ def _run_pipeline(
             for judge_future in as_completed(judge_futures):
                 cid, judge_out = judge_future.result()
                 judge_outcomes[cid] = judge_out
+                # Per-cluster decision visibility (per CLAUDE.md "ALWAYS verbose")
+                cluster_obj = next(c for c in clusters if c.cluster_id == cid)
+                n_members = len(cluster_obj.memory_ids)
+                preview = (judge_out.reason or "")[:60]
+                _log(
+                    verbose,
+                    f"  cluster {cid} ({n_members} mem) → {judge_out.decision.value}: {preview}",
+                )
 
     phase_times["judge"] = time.time() - t4
     _log(verbose, f"phase4.judge ({phase_times['judge']:.2f}s): {len(judge_outcomes)} outcomes")
@@ -390,7 +398,7 @@ def _run_pipeline(
             if clus_outcome.canonical_memory:
                 canon_mem = Memory(
                     text=clus_outcome.canonical_memory,
-                    embedding=[0.0] * 1024,  # placeholder — no embedder call in v1
+                    embedding=mc.embedder.embed_one(clus_outcome.canonical_memory),
                     kind="summary",
                 )
                 try:
