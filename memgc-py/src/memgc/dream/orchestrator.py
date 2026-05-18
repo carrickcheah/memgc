@@ -452,8 +452,21 @@ def _run_pipeline(
                     canonical_per_cluster[cluster.cluster_id] = canon_mem.id
                 except Exception:
                     pass  # insert failure is non-fatal; keep originals
-            merged_ids.extend(clus_outcome.archive_ids)
-            archive_ids.extend(clus_outcome.archive_ids)
+            # I3 fix: MERGE archive_ids must respect PromotionGates — same check
+            # as ARCHIVE/PRUNE so a gate-protected member is not silently archived.
+            for mid in clus_outcome.archive_ids:
+                merged_ids.append(mid)
+                mem_m: Memory | None = mem_by_id.get(mid)
+                sig_m = recall_sig_by_id.get(mid, RecallSignals(0.0, 0, 0))
+                ec_m = entity_counts.get(mid, 0)
+                if mem_m is not None:
+                    score_m = weighted_score(
+                        mem_m, now, DEFAULT_HALF_LIFE_DAYS, eff_weights, ec_m, sig_m
+                    )
+                else:
+                    score_m = 0.0
+                if eff_gates.archives(score_m, sig_m.total_hits, sig_m.distinct_queries):
+                    archive_ids.append(mid)
 
         elif dec is JudgeDecision.PRUNE:
             for mid in clus_outcome.archive_ids:
