@@ -24,8 +24,15 @@ _MAX_FACTS = 5
 class InsightFact:
     text: str
     speaker: str | None
-    tokens_in: int = 0
-    tokens_out: int = 0
+
+
+@dataclass(frozen=True)
+class InsightSessionResult:
+    """One LLM call's output: facts + call-level token counts (counted once, not Nx)."""
+
+    facts: list[InsightFact]
+    tokens_in: int
+    tokens_out: int
 
 
 def _load_prompt_template() -> str:
@@ -78,7 +85,7 @@ def mine_insights_from_session(
     llm: LlmClient,
     *,
     temperature: float = 0.0,
-) -> list[InsightFact]:
+) -> InsightSessionResult:
     """Mine up to 5 new atomic facts from a session transcript.
 
     Args:
@@ -90,7 +97,9 @@ def mine_insights_from_session(
         temperature:       LLM sampling temperature (default 0.0 for determinism).
 
     Returns:
-        Up to 5 InsightFact objects. Empty list on parse failure or LLM error.
+        InsightSessionResult with up to 5 InsightFact objects and call-level token
+        counts (tokens are counted once per call, not once per fact).
+        On parse failure or LLM error, returns an empty result with zero tokens.
     """
     template = _load_prompt_template()
     user_prompt = (
@@ -115,7 +124,7 @@ def mine_insights_from_session(
         tokens_out = resp.output_tokens
         raw_facts = _parse_facts(resp.content or "")
         if raw_facts is None:
-            return []
+            return InsightSessionResult(facts=[], tokens_in=tokens_in, tokens_out=tokens_out)
 
         results: list[InsightFact] = []
         for item in raw_facts[:_MAX_FACTS]:
@@ -124,15 +133,8 @@ def mine_insights_from_session(
                 continue
             speaker_raw = item.get("speaker")
             speaker = str(speaker_raw).strip() if speaker_raw is not None else None
-            results.append(
-                InsightFact(
-                    text=text,
-                    speaker=speaker or None,
-                    tokens_in=tokens_in,
-                    tokens_out=tokens_out,
-                )
-            )
-        return results
+            results.append(InsightFact(text=text, speaker=speaker or None))
+        return InsightSessionResult(facts=results, tokens_in=tokens_in, tokens_out=tokens_out)
 
     except Exception:
-        return []
+        return InsightSessionResult(facts=[], tokens_in=0, tokens_out=0)

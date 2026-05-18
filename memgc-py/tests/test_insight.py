@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-from memgc.dream.insight import mine_insights_from_session
+from memgc.dream.insight import InsightSessionResult, mine_insights_from_session
 from memgc.llm.base import ChatMessage, ChatResponse
 
 
@@ -50,39 +50,45 @@ def test_insight_returns_new_facts() -> None:
             )
         ]
     )
-    facts = mine_insights_from_session(
+    result = mine_insights_from_session(
         session_messages=_msgs(), existing_memories=[], instructions=None, llm=llm,
     )
-    assert len(facts) == 1
-    assert facts[0].text == "Bob sent the report on Tuesday morning."
-    assert facts[0].speaker == "Bob"
+    assert isinstance(result, InsightSessionResult)
+    assert len(result.facts) == 1
+    assert result.facts[0].text == "Bob sent the report on Tuesday morning."
+    assert result.facts[0].speaker == "Bob"
 
 
 def test_insight_empty_new_facts() -> None:
     llm = _MockLlm(responses=[json.dumps({"new_facts": []})])
-    facts = mine_insights_from_session(
+    result = mine_insights_from_session(
         session_messages=_msgs(), existing_memories=[], instructions=None, llm=llm,
     )
-    assert facts == []
+    assert isinstance(result, InsightSessionResult)
+    assert result.facts == []
 
 
 def test_insight_malformed_returns_empty() -> None:
-    """Malformed LLM JSON → empty list (no data corruption)."""
+    """Malformed LLM JSON → empty result with non-zero tokens (call still happened)."""
     llm = _MockLlm(responses=["garbage"])
-    facts = mine_insights_from_session(
+    result = mine_insights_from_session(
         session_messages=_msgs(), existing_memories=[], instructions=None, llm=llm,
     )
-    assert facts == []
+    assert isinstance(result, InsightSessionResult)
+    assert result.facts == []
+    # tokens were spent even though parsing failed
+    assert result.tokens_in == 100
+    assert result.tokens_out == 30
 
 
 def test_insight_caps_at_five_facts() -> None:
     """LLM returning 10 facts is capped at 5 to enforce the prompt's 0-5 bound."""
     too_many = [{"text": f"fact {i}", "speaker": "X"} for i in range(10)]
     llm = _MockLlm(responses=[json.dumps({"new_facts": too_many})])
-    facts = mine_insights_from_session(
+    result = mine_insights_from_session(
         session_messages=_msgs(), existing_memories=[], instructions=None, llm=llm,
     )
-    assert len(facts) == 5
+    assert len(result.facts) == 5
 
 
 def test_insight_threads_instructions() -> None:
@@ -100,10 +106,10 @@ def test_insight_threads_instructions() -> None:
 def test_insight_handles_markdown_wrapped_json() -> None:
     wrapped = "```json\n" + json.dumps({"new_facts": [{"text": "t", "speaker": "S"}]}) + "\n```"
     llm = _MockLlm(responses=[wrapped])
-    facts = mine_insights_from_session(
+    result = mine_insights_from_session(
         session_messages=_msgs(), existing_memories=[], instructions=None, llm=llm,
     )
-    assert len(facts) == 1
+    assert len(result.facts) == 1
 
 
 def test_insight_filters_empty_text() -> None:
@@ -121,8 +127,8 @@ def test_insight_filters_empty_text() -> None:
             )
         ]
     )
-    facts = mine_insights_from_session(
+    result = mine_insights_from_session(
         session_messages=_msgs(), existing_memories=[], instructions=None, llm=llm,
     )
-    assert len(facts) == 1
-    assert facts[0].text == "valid fact"
+    assert len(result.facts) == 1
+    assert result.facts[0].text == "valid fact"

@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Any
 from ..schema import Memory, RecallSignals
 from .cluster import Cluster, cluster_candidates
 from .diary import write_diary
-from .insight import InsightFact, mine_insights_from_session
+from .insight import InsightFact, InsightSessionResult, mine_insights_from_session
 from .judge import JudgeDecision, JudgeOutcome, judge_cluster
 from .score import DEFAULT_HALF_LIFE_DAYS, DEFAULT_WEIGHTS, ScoreWeights, weighted_score
 from .types import (
@@ -356,6 +356,7 @@ def _run_pipeline(
     t5 = time.time()
     all_session_ids = list(dict.fromkeys(linked_session_ids + sessions))  # dedupe + preserve order
     all_insights: list[InsightFact] = []
+    all_insight_results: list[InsightSessionResult] = []  # for accurate per-call token counting
     insight_summaries: list[dict[str, object]] = []
 
     # Pre-load all session messages on the main thread so workers don't access
@@ -365,10 +366,10 @@ def _run_pipeline(
         for sid in all_session_ids
     }
 
-    def _mine_one(session_id: str) -> list[InsightFact]:
+    def _mine_one(session_id: str) -> InsightSessionResult:
         msgs = pre_loaded_messages[session_id]
         if not msgs:
-            return []
+            return InsightSessionResult(facts=[], tokens_in=0, tokens_out=0)
         return mine_insights_from_session(
             session_messages=msgs,
             existing_memories=memories,
@@ -380,8 +381,9 @@ def _run_pipeline(
         with ThreadPoolExecutor(max_workers=8) as executor:
             insight_futures = {executor.submit(_mine_one, sid): sid for sid in all_session_ids}
             for ins_future in as_completed(insight_futures):
-                facts: list[InsightFact] = ins_future.result()
-                all_insights.extend(facts)
+                ins_result: InsightSessionResult = ins_future.result()
+                all_insight_results.append(ins_result)
+                all_insights.extend(ins_result.facts)
 
     phase_times["insight"] = time.time() - t5
     _emit(on_event, verbose, phase="rem", sub_phase=5,
@@ -407,9 +409,10 @@ def _run_pipeline(
     total_llm_calls = len(judge_outcomes) + len(all_session_ids)
     total_tokens_in = sum(o.tokens_in for o in judge_outcomes.values())
     total_tokens_out = sum(o.tokens_out for o in judge_outcomes.values())
-    for f in all_insights:
-        total_tokens_in += f.tokens_in
-        total_tokens_out += f.tokens_out
+    # Sum tokens once per session call (not once per fact — that was the Nx overcount bug).
+    for r in all_insight_results:
+        total_tokens_in += r.tokens_in
+        total_tokens_out += r.tokens_out
 
     for cluster in clusters:
         clus_outcome: JudgeOutcome | None = judge_outcomes.get(cluster.cluster_id)
