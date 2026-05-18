@@ -14,6 +14,7 @@ All mutations land on the COPY (out_storage); the source DB is never touched.
 
 from __future__ import annotations
 
+import concurrent.futures
 import sys
 import time
 import uuid
@@ -146,8 +147,10 @@ def dreaming(
     except Exception as exc:
         return _fail(DreamErrorType.INTERNAL_ERROR, f"failed to open output DB: {exc}", 0)
 
+    ex = concurrent.futures.ThreadPoolExecutor(max_workers=1)
     try:
-        return _run_pipeline(
+        future = ex.submit(
+            _run_pipeline,
             mc=mc,
             out_storage=out_storage,
             into_path=into_path,
@@ -161,10 +164,20 @@ def dreaming(
             verbose=verbose,
             t0=t0,
         )
-    except Exception as exc:
-        _log(verbose, f"UNEXPECTED error: {exc}")
-        return _fail(DreamErrorType.INTERNAL_ERROR, str(exc), -1)
+        try:
+            return future.result(timeout=timeout_s)
+        except concurrent.futures.TimeoutError:
+            _log(verbose, f"pipeline exceeded {timeout_s}s budget — aborting")
+            return _fail(
+                DreamErrorType.TIMEOUT,
+                f"pipeline exceeded {timeout_s}s budget",
+                -1,
+            )
+        except Exception as exc:
+            _log(verbose, f"UNEXPECTED error in pipeline: {exc}")
+            return _fail(DreamErrorType.INTERNAL_ERROR, str(exc), -1)
     finally:
+        ex.shutdown(wait=False, cancel_futures=True)
         out_storage.close()
 
 
