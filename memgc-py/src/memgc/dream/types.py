@@ -42,11 +42,13 @@ class DreamError:
 class PromotionGates:
     """Multi-gate promotion criteria. Memory archived iff ALL three gates fail.
 
-    Default thresholds bias toward conservative archiving — any recall or any
-    distinct query protects a memory from archive. Bench tunes final defaults.
+    Default thresholds tuned 2026-05-18 from LoCoMo conv-1 bench evidence:
+    at min_score=0.10 the bench failed Gate 1 (Δ -6.2 pt, single-hop dropped
+    9.1 pt). Raising to 0.15 protects borderline rows that single-hop questions
+    depend on, while still archiving the long tail of clearly-stale rows.
     """
 
-    min_score: float = 0.10
+    min_score: float = 0.15
     min_recall_count: int = 1
     min_unique_queries: int = 1
 

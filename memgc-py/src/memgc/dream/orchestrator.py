@@ -85,7 +85,7 @@ def dreaming(
         sessions:              Extra session IDs to mine insights from (beyond those
                                linked to candidate memories by provenance).
         gates:                 Multi-gate promotion criteria. Defaults to
-                               PromotionGates() (min_score=0.10, min_recall=1,
+                               PromotionGates() (min_score=0.15, min_recall=1,
                                min_queries=1).
         timeout_s:             Wall-clock timeout for the full pipeline (default 600s).
         diary_path:            Where to write the narrative diary. Defaults to

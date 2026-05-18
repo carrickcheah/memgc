@@ -208,7 +208,7 @@ class MemGC:
             sessions:              Extra session IDs to mine insights from, beyond
                                    those linked to candidate memories.
             gates:                 Multi-gate promotion criteria. Default:
-                                   PromotionGates(min_score=0.10, min_recall=1,
+                                   PromotionGates(min_score=0.15, min_recall=1,
                                    min_queries=1). A memory is archived only when
                                    ALL three gates fail.
             timeout_s:             Wall-clock timeout (default 600s).

@@ -27,7 +27,7 @@ def test_dream_stats_default_zero() -> None:
 
 def test_promotion_gates_default_values() -> None:
     g = PromotionGates()
-    assert g.min_score == 0.10
+    assert g.min_score == 0.15
     assert g.min_recall_count == 1
     assert g.min_unique_queries == 1
 
@@ -42,7 +42,7 @@ def test_promotion_gates_archive_iff_all_three_fail() -> None:
     assert not g.archives(score=0.05, recall_count=2, distinct_queries=0)
     assert not g.archives(score=0.05, recall_count=0, distinct_queries=3)
     # Boundary: equal to threshold is "pass" (passes gate)
-    assert not g.archives(score=0.10, recall_count=0, distinct_queries=0)
+    assert not g.archives(score=0.15, recall_count=0, distinct_queries=0)
 
 
 def test_dream_completed_str_includes_status() -> None:
