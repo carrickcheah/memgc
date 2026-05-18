@@ -435,7 +435,16 @@ def main() -> int:
     speaker_a = conv["conversation"]["speaker_a"]
     speaker_b = conv["conversation"]["speaker_b"]
 
-    db_path = Path(args.db_path or f"/tmp/memgc-py-locomo{conv_index}.db")
+    # v1.0a2: prefer persistent cache when --skip-ingest is set and no explicit --db-path
+    _cache_dir = Path("/Users/carrickcheah/Project/root_ai/memgc/data/locomo-cache")
+    _cached = _cache_dir / f"conv-{conv_index}.db"
+    if args.db_path:
+        db_path = Path(args.db_path)
+    elif args.skip_ingest and _cached.exists():
+        db_path = _cached
+        print(f"=== Using persistent cache: {db_path} ===\n", flush=True)
+    else:
+        db_path = Path(f"/tmp/memgc-py-locomo{conv_index}.db")
     if not args.skip_ingest:
         db_path.unlink(missing_ok=True)
 
@@ -556,6 +565,8 @@ def main() -> int:
             "backdated": aged,
             "scanned": dream_result.stats.scanned,
             "archived": dream_result.stats.archived,
+            "merged": dream_result.stats.merged,
+            "promoted": dream_result.stats.promoted,
             "kept": dream_result.stats.kept,
             "elapsed_s": dream_result.stats.elapsed_s,
             "fraction": args.dreaming_bench_fraction,
@@ -728,8 +739,8 @@ def main() -> int:
             f"Dream:   archived {dreaming_summary['archived']}/{dreaming_summary['scanned']} "
             f"({archived_pct:.1f}%) after backdating "
             f"{dreaming_summary['backdated']} memories by {dreaming_summary['days']}d "
-            f"(threshold={dreaming_summary['threshold']} "
-            f"half_life={dreaming_summary['half_life_days']}d, "
+            f"(merged={dreaming_summary.get('merged', 0)} "
+            f"promoted={dreaming_summary.get('promoted', 0)} "
             f"seed={dreaming_summary['seed']})"
         )
     print(
