@@ -523,7 +523,7 @@ class Storage:
         # We over-fetch (k * 4, capped at 200) inside the KNN to compensate
         # for downstream filtering trimming the result.
         knn_k = min(k * 4, 200)
-        clauses = ["m.status = 'active'"]
+        clauses = ["m.status = 'active'", "m.kind IN ('extracted', 'summary')"]
         params: list[Any] = [_emb_to_bytes(query_embedding), knn_k]
         if speaker is not None:
             clauses.append("m.speaker = ?")
@@ -554,7 +554,7 @@ class Storage:
         fts_query = _to_fts_query(query_text)
         if not fts_query:
             return []
-        clauses = ["m.status = 'active'"]
+        clauses = ["m.status = 'active'", "m.kind IN ('extracted', 'summary')"]
         params: list[Any] = [fts_query]
         if speaker is not None:
             clauses.append("m.speaker = ?")
