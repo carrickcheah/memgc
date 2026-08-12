@@ -5,6 +5,17 @@ All notable changes to memgc are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **I2 — gate semantic consistency between `explain()` and the orchestrator.**
+  `explain().would_archive` (and the reported `min_recall_count` gate) now feeds
+  `RecallSignals.total_hits` (the `memory_recall_log` COUNT the dream pipeline
+  uses) to `PromotionGates.archives()` instead of the denormalized
+  `Memory.recall_count` column. The two can diverge, so `explain()` could
+  predict an archive decision `dreaming()` would not actually take.
+
 ## [1.0.0a2] - 2026-05-18
 
 Bench-driven production fixes. The 2026-05-18 v1.0a1 bench gate

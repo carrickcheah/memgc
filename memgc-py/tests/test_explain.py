@@ -81,6 +81,31 @@ def test_explain_gates_indicate_would_archive_for_cold_row(mc) -> None:
     assert exp.gates["min_unique_queries"].passes is False
 
 
+def test_explain_recall_gate_uses_log_hits_not_column(mc) -> None:
+    """I2: the min_recall_count gate must read RecallSignals.total_hits (the
+    recall-log COUNT the orchestrator uses), not the denormalized
+    Memory.recall_count column. A cold row with an inflated column but zero
+    logged recalls still archives, matching what dreaming() would do."""
+    old_iso = (datetime.now(UTC) - timedelta(days=300)).isoformat()
+    m = Memory(
+        text="stale fact with a stale counter",
+        embedding=mc.embedder.embed_one("stale fact with a stale counter"),
+        created_at=old_iso,
+        recall_count=1,  # column ≥ threshold, but no memory_recall_log rows
+    )
+    mc.storage.insert(m)
+    exp = mc.explain(m.id)
+    # Gate reports the log-hit count (0), not the column (1), so the gate fails —
+    # matching the value the orchestrator feeds PromotionGates.archives().
+    assert exp.gates["min_recall_count"].actual == 0
+    assert exp.gates["min_recall_count"].passes is False
+    # A column of 1 only lifts frequency to ~0.07, so the score gate also fails;
+    # before the I2 fix the column made the recall gate pass and would_archive
+    # was wrongly False, disagreeing with what dreaming() would do.
+    assert exp.gates["min_score"].passes is False
+    assert exp.would_archive is True
+
+
 def test_explain_unknown_id_returns_empty_explanation(mc) -> None:
     """Selector with no match returns a placeholder explanation."""
     exp = mc.explain("00000000-0000-0000-0000-000000000000")

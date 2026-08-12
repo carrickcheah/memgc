@@ -100,6 +100,12 @@ def explain(mc: MemGC, selector: str) -> MemoryExplanation:
         entity_count, signals,
     )
     gates = PromotionGates()
+    # I2 — recall_count gate must use the same signal the orchestrator feeds
+    # ``PromotionGates.archives()``: ``RecallSignals.total_hits`` (COUNT(*) from
+    # ``memory_recall_log``), NOT the denormalized ``Memory.recall_count`` column.
+    # The two can diverge, so using the column here made ``would_archive`` predict
+    # a decision the dream pipeline would not actually take.
+    recall_hits = signals.total_hits
     gate_results: dict[str, GateResult] = {
         "min_score": GateResult(
             name="min_score",
@@ -110,8 +116,8 @@ def explain(mc: MemGC, selector: str) -> MemoryExplanation:
         "min_recall_count": GateResult(
             name="min_recall_count",
             threshold=gates.min_recall_count,
-            actual=primary.recall_count,
-            passes=primary.recall_count >= gates.min_recall_count,
+            actual=recall_hits,
+            passes=recall_hits >= gates.min_recall_count,
         ),
         "min_unique_queries": GateResult(
             name="min_unique_queries",
@@ -120,7 +126,7 @@ def explain(mc: MemGC, selector: str) -> MemoryExplanation:
             passes=signals.distinct_queries >= gates.min_unique_queries,
         ),
     }
-    would_archive = gates.archives(score, primary.recall_count, signals.distinct_queries)
+    would_archive = gates.archives(score, recall_hits, signals.distinct_queries)
 
     return MemoryExplanation(
         memory=primary,
