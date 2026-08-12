@@ -460,7 +460,7 @@ The v0.4.0 architecture was a pure-Python 4-component scorer with `dry_run`. It 
 - **Code:** shipped on `main` at `c6f741b` (v1.0.0a1, 2026-05-16).
 - **Tests:** 170/170 passing including session-linked C1 regression. Ruff + mypy clean.
 - **Bench gate:** pending operator-triggered run. Instructions in [`docs/logs/dreaming-v1-bench-instructions.md`](../logs/dreaming-v1-bench-instructions.md). Four gates: overall score delta ≥ −2pt, archives ≥ 30/1000, latency ≤ +20%, no category drops > 5pt.
-- **Known follow-ups (Important, not blockers):** I1 token overcounting in insight aggregation, I2 gate semantic consistency between `explain()` and orchestrator, I3 MERGE bypasses gates, I4 canonical merged row has placeholder embedding (BM25-only recall), I5 mining runs every dream, I8 `PRAGMA foreign_keys = ON` not set. Tracked for v1.0a2.
+- **Known follow-ups (Important, not blockers):** I1 token overcounting in insight aggregation, I2 gate semantic consistency between `explain()` and orchestrator (**closed** — `explain()` feeds `RecallSignals.total_hits` to the gate, matching the orchestrator), I3 MERGE bypasses gates, I4 canonical merged row has placeholder embedding (BM25-only recall), I5 mining runs every dream, I8 `PRAGMA foreign_keys = ON` not set. Tracked for v1.0a2.
 
 ---
 
